@@ -130,6 +130,7 @@ final class NotchController {
         let p = NSEvent.mouseLocation
         let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+        model.setHovering(inside && !model.expanded && model.shown != .hud)
 
         if model.expanded {
             let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p)

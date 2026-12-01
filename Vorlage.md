@@ -1,0 +1,43 @@
+# Vorlage: gemessen an Alcove 1.7.9 (MacBook Air, Notch 178 × 32 pt)
+
+Gemessen am 2026-12-01 aus Bildschirmfotos und Videos (60 fps). Alle Werte in pt.
+
+## Formen
+| Zustand | Körperbreite | Höhe | Ohren oben | Ecke unten |
+|---|---|---|---|---|
+| Zu (Hardware) | 178 | 32 | ~3,5 | ~8 |
+| Kompakt (Musik) | 252 (Notch + 2 × 37) | 32 | 6 | ~9 (Rundung ab y 23) |
+| HUD | 363 (Notch + 2 × 92,5) | 32 | 6 | ~9 |
+| Geöffnet (Musik, Kalender) | 345 | 175 | 17,5 breit, 18 hoch | ~30, fließend (Rundung ab y 129) |
+
+Schatten nur geöffnet: weich, groß, nach unten.
+
+## Bewegung
+- Zeiger auf der Notch: sofort leichtes Anschwellen (+22 Breite, +5 Höhe) in ~0,18 s.
+- Nach ~0,3 s öffnet sie: Anstieg ~0,25 s, Überschwingen auf 351 × 185, Ruhe nach ~0,55 s (Feder, leicht unterdämpft).
+- Schließen: ~0,5 s ohne Überschwingen.
+- Wechsel der Aktivität (z. B. Musik → HUD): erst in die Notch zusammenziehen (~0,3 s), dann neu herauswachsen (~0,5 s, weich).
+- Inhalt: starke Unschärfe und Ausblenden beim Wechsel, wächst mit der Form.
+- HUD am Anschlag (max./min.): Balken und Notch dehnen sich kurz ein paar pt und federn zurück (Gummiband).
+
+## Geöffnet: Now Playing (x ab linker Körperkante, y ab Oberkante)
+- Cover: x 18, y 31, Breite 55,5 (Video 16:9 → 31 hoch), Ecken ~6.
+- Titel: x 87,5, 15 pt Semibold weiß, läuft als Lauftext mit weichen Rändern. Künstler darunter 15 pt grau.
+- Wellenform oben rechts: 6 dünne Striche (~2 pt), grau bzw. Coverfarbe; pausiert als Punkte.
+- Zeitleiste: Mitte y 94. Zeiten 12 pt Medium grau, links x 21, rechts bis 21 vor Kante. Balken 4 pt hoch, Füllung grau (#8a8a8a), Spur dunkel (#2c2c2e).
+- Steuerung: Mitte y 136. -15 s / Play-Pause / +15 s mit 65 pt Abstand mittig; rechts Ausgabegerät (Laptop-Symbol) bei Mitte + 130. Symbole ~20 pt, Play/Pause ~26 pt.
+- Darüberfahren: Fläche 47 × 46, Ecken ~12, #1c1c1e.
+
+## Kompakt: Now Playing
+- Cover 20 breit, 6 vom linken Rand. Wellenform rechts, 8,5 vom Rand, Höhe ~12.
+
+## HUD
+- Links: Symbol (Sonne, Lautsprecher) 18 vom Rand, daneben Name „Display“/„Sound“ 15 pt Semibold weiß.
+- Rechts: Balken 67,5 × 4,5, 11,5 vom Rand, weiß auf #3a3a3a.
+
+## Einstellungen
+- Fenster 620 × 687, grau durchscheinend, Ampel mit drei Knöpfen (Minimieren, Vergrößern ausgegraut).
+- Seitenleiste mit Gruppen (Benachrichtigungen, Live-Aktivitäten, App), Zeilen 38 hoch, Kacheln 22.
+- Jede Seite: Kopf mit Kachel und Titel, erste Karte = Hauptschalter mit kleinem blauen Zeichen.
+- Auswahl als Kacheln mit kleiner Vorschau darunter beschriftet (White/Accent/Glow, Smooth/Fast/Instant), keine Segmentschalter.
+- Schalter blau, Regler mit Wertfeld rechts (0,3 s).

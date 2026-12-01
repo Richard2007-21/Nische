@@ -45,7 +45,9 @@ cat > $APP/Contents/Info.plist <<P
 </dict></plist>
 P
 
-ID="${NISCHE_SIGN_ID:-Nische Signatur}"
+# Eigene lokale Signatur (Zertifikat „BarDrop Signatur“ aus dem Schlüsselbund): Die Freigaben
+# für Bedienungshilfen bleiben dann auch nach dem Neubauen gültig. Fehlt es, ad hoc.
+ID="${NISCHE_SIGN_ID:-BarDrop Signatur}"
 if security find-identity -p codesigning | grep -q "$ID"; then
   codesign --force --deep --sign "$ID" $APP
 else

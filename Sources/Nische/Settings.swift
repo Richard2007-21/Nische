@@ -55,7 +55,7 @@ enum Pref {
             enableNowPlaying: true,
             swipeToSkip: true,
             artworkFlip: true,
-            nowPlayingColor: "artwork",
+            nowPlayingColor: "mono",
             compactWaveform: true,
             enableVolume: true,
             enableBrightness: true,

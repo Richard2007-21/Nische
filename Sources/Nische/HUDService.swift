@@ -100,12 +100,15 @@ enum SystemBrightness {
 /// ändert den Wert selbst und unterdrückt so die Systemanzeige.
 @MainActor
 final class HUDService {
-    var onChange: ((HUDState) -> Void)?
+    var onChange: ((HUDState, Bool) -> Void)?
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var brightnessTarget: Double?
     private var brightnessTimer: Timer?
     private var trustTimer: Timer?
+    /// Tasten, deren Drücken wir abgefangen haben. Nur deren Loslassen wird ebenfalls abgefangen;
+    /// sonst bleibt bei macOS eine Taste „gedrückt“ und die Lautstärke läuft bis zum Anschlag.
+    private var swallowedDown: Set<Int> = []
 
     private static let step = 1.0 / 16.0
     private static let fineStep = 1.0 / 64.0
@@ -148,12 +151,16 @@ final class HUDService {
             let down = ((ns.data1 & 0xFF00) >> 8) == 0xA
             switch code {
             case 0, 1, 7: // NX_KEYTYPE_SOUND_UP, _DOWN, _MUTE
+                if !down { return swallowedDown.remove(code) != nil }
                 guard Pref.bool(Pref.enableVolume), SystemVolume.isControllable else { return false }
-                if down { volumeKey(code, fine: fine) }
+                volumeKey(code, fine: fine)
+                swallowedDown.insert(code)
                 return true
             case 2, 3: // NX_KEYTYPE_BRIGHTNESS_UP, _DOWN
+                if !down { return swallowedDown.remove(code) != nil }
                 guard Pref.bool(Pref.enableBrightness), SystemBrightness.isAvailable else { return false }
-                if down { brightnessKey(up: code == 2, fine: fine) }
+                brightnessKey(up: code == 2, fine: fine)
+                swallowedDown.insert(code)
                 return true
             default: return false
             }
@@ -161,8 +168,11 @@ final class HUDService {
         // Neuere Apple-Tastaturen schicken Helligkeit als normale Taste (144/145).
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if key == 144 || key == 145 {
+            let id = Int(key)
+            if type == .keyUp { return swallowedDown.remove(id) != nil }
             guard Pref.bool(Pref.enableBrightness), SystemBrightness.isAvailable else { return false }
-            if type == .keyDown { brightnessKey(up: key == 144, fine: fine) }
+            brightnessKey(up: key == 144, fine: fine)
+            swallowedDown.insert(id)
             return true
         }
         return false
@@ -172,6 +182,7 @@ final class HUDService {
         let step = fine ? Self.fineStep : Self.step
         var v = SystemVolume.volume
         var m = SystemVolume.muted
+        let before = v
         switch code {
         case 7: m.toggle(); SystemVolume.muted = m
         case 0:
@@ -181,7 +192,8 @@ final class HUDService {
             v = max(0, (v / step).rounded() * step - step); SystemVolume.volume = v
             if v == 0 { m = true; SystemVolume.muted = true } else if m { m = false; SystemVolume.muted = false }
         }
-        onChange?(HUDState(kind: .volume, level: v, muted: m))
+        let atLimit = (code == 0 && before >= 0.999) || (code == 1 && before <= 0.001)
+        onChange?(HUDState(kind: .volume, level: v, muted: m), atLimit)
     }
 
     private func brightnessKey(up: Bool, fine: Bool) {
@@ -189,7 +201,8 @@ final class HUDService {
         let current = brightnessTarget ?? SystemBrightness.brightness
         let target = min(1, max(0, (current / step).rounded() * step + (up ? step : -step)))
         brightnessTarget = target
-        onChange?(HUDState(kind: .brightness, level: target, muted: false))
+        let atLimit = (up && current >= 0.999) || (!up && current <= 0.001)
+        onChange?(HUDState(kind: .brightness, level: target, muted: false), atLimit)
         animateBrightness(to: target)
     }
 

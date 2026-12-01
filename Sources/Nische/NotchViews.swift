@@ -1,7 +1,15 @@
 import AppKit
 import SwiftUI
 
-private let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
+// Maße und Abstände aus Vorlage.md (an Alcove gemessen).
+
+enum Palette {
+    static let secondary = Color(white: 0.56)
+    static let tertiary = Color(white: 0.36)
+    static let track = Color(white: 0.17)
+    static let fill = Color(white: 0.54)
+    static let hover = Color(white: 0.11)
+}
 
 struct NotchRootView: View {
     @ObservedObject var model: NotchModel
@@ -9,43 +17,47 @@ struct NotchRootView: View {
 
     var body: some View {
         let size = model.shapeSize
+        let shape = NotchShape(ear: model.ear, corner: model.corner)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                NotchShape(top: model.topRadius, bottom: model.bottomRadius)
-                    .fill(Color.black)
+                shape.fill(Color.black)
+                    .shadow(color: .black.opacity(model.expanded ? 0.32 : 0), radius: 22, y: 10)
                 content
-                    .padding(.horizontal, model.topRadius)
+                    .padding(.horizontal, model.ear)
                     .frame(width: size.width, height: size.height, alignment: .top)
+                    .clipShape(shape)
             }
             .frame(width: size.width, height: size.height)
-            .clipShape(NotchShape(top: model.topRadius, bottom: model.bottomRadius))
-            .shadow(color: .black.opacity(model.expanded ? 0.45 : 0), radius: 18, y: 6)
-            .contentShape(NotchShape(top: model.topRadius, bottom: model.bottomRadius))
+            .contentShape(shape)
             .onTapGesture { if !model.expanded { model.setExpanded(true) } }
             .contextMenu { NotchMenu(media: media) }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(model.hidden ? 0 : 1)
-        .animation(spring, value: model.phaseKey)
-        .animation(spring, value: model.notchSize)
         .environment(\.colorScheme, .dark)
     }
 
     @ViewBuilder private var content: some View {
-        if model.expanded {
+        switch model.shown {
+        case .expanded:
             ExpandedView(model: model, media: media, agents: model.agents)
-                .transition(.blurFade(scale: 0.86))
-        } else if let hud = model.hud {
-            HUDCompactView(state: hud, notch: model.notchSize, wing: model.hudWing)
+                .transition(.blurFade(scale: 0.9))
+        case .hud:
+            if let hud = model.hud {
+                HUDCompactView(state: hud, notch: model.notchSize, stretch: model.stretch)
+                    .transition(.blurFade(scale: 0.85))
+            }
+        case .peek:
+            if let alert = model.agents.alert {
+                AgentPeekView(alert: alert, notch: model.notchSize, agents: model.agents)
+                    .transition(.blurFade(scale: 0.9))
+            }
+        case .media, .ai:
+            CompactView(model: model, media: media, notch: model.notchSize)
                 .transition(.blurFade(scale: 0.8))
-        } else if let alert = model.peek {
-            AgentPeekView(alert: alert, notch: model.notchSize, agents: model.agents)
-                .id(alert.id)
-                .transition(.blurFade(scale: 0.85))
-        } else if model.hasCompact {
-            CompactView(model: model, media: media, notch: model.notchSize, wing: model.mediaWing)
-                .transition(.blurFade(scale: 0.8))
+        case .closed:
+            EmptyView()
         }
     }
 }
@@ -57,7 +69,7 @@ private struct BlurFade: ViewModifier {
     let scale: CGFloat
     func body(content: Content) -> some View {
         content
-            .blur(radius: active ? 8 : 0)
+            .blur(radius: active ? 14 : 0)
             .opacity(active ? 0 : 1)
             .scaleEffect(active ? scale : 1, anchor: .top)
     }
@@ -69,70 +81,76 @@ extension AnyTransition {
     }
 }
 
-// MARK: - Kompakt: links Cover oder KI, rechts Wellenform oder KI-Zustand
+// MARK: - Kompakt: links Cover (oder KI), rechts Wellenform (oder KI-Zustand)
 
 struct CompactView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
     let notch: CGSize
-    let wing: CGFloat
 
     var body: some View {
         let ai = model.agentIndicator
-        let music = model.showsCompactMedia
         HStack(spacing: 0) {
             Group {
-                if music {
-                    Artwork(image: media.artwork, size: notch.height - 12, radius: 5, flipKey: media.trackChange)
+                if model.shown == .media {
+                    Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 4, flipKey: media.trackChange)
                 } else {
-                    AgentMark(size: 15)
+                    AgentMark(size: 14)
                 }
             }
-            .frame(width: wing, height: notch.height)
-            Color.clear.frame(width: notch.width)
+            .padding(.leading, 7)
+            Spacer(minLength: 0)
             Group {
-                if let ai {
-                    AgentStateGlyph(indicator: ai)
+                if let ai, model.shown == .ai || ai != .done {
+                    AgentStateGlyph(indicator: ai, dot: 3.6)
                 } else if Pref.bool(Pref.compactWaveform) {
-                    Waveform(playing: media.track?.playing ?? false, color: barColor, barWidth: 2.6, maxHeight: 13)
+                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10)
                 }
             }
-            .frame(width: wing, height: notch.height)
+            .padding(.trailing, 9)
         }
+        .frame(height: notch.height)
     }
 
-    private var barColor: Color { Pref.string(Pref.nowPlayingColor) == "mono" ? .white : media.artworkColor }
+    private var waveColor: Color { Pref.string(Pref.nowPlayingColor) == "artwork" ? media.artworkColor : Palette.secondary }
 }
 
-// MARK: - HUD: Symbol links, Balken rechts
+// MARK: - HUD: Symbol und Name links, Balken rechts
 
 struct HUDCompactView: View {
     let state: HUDState
     let notch: CGSize
-    let wing: CGFloat
+    let stretch: CGFloat
 
     var body: some View {
         HStack(spacing: 0) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: wing, height: notch.height)
-            Color.clear.frame(width: notch.width)
-            HStack(spacing: 6) {
-                LevelBar(level: state.muted ? 0 : state.level)
-                    .frame(height: 6)
-                if Pref.bool(Pref.hudShowPercentage) {
-                    Text("\(Int((state.muted ? 0 : state.level) * 100))")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.8))
-                        .frame(width: 22, alignment: .trailing)
-                }
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 20)
+                Text(state.kind == .volume ? "Ton" : "Display")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
             }
-            .padding(.horizontal, 14)
-            .frame(width: wing, height: notch.height)
+            .padding(.leading, 9)
+            Spacer(minLength: 0)
+            HStack(spacing: 7) {
+                if Pref.bool(Pref.hudShowPercentage) {
+                    Text("\(Int((shownLevel * 100).rounded()))")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Palette.secondary)
+                }
+                LevelBar(level: shownLevel)
+                    .frame(width: 67.5 + stretch, height: 4.5)
+            }
+            .padding(.trailing, 11.5)
         }
+        .frame(height: notch.height)
     }
+
+    private var shownLevel: Double { state.muted ? 0 : state.level }
 
     private var symbol: String {
         switch state.kind {
@@ -152,25 +170,25 @@ struct LevelBar: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.18))
+                Capsule().fill(Color(white: 0.23))
                 Capsule()
                     .fill(fill)
-                    .frame(width: max(0, g.size.width * level))
-                    .shadow(color: glow, radius: 4)
+                    .frame(width: max(g.size.height, g.size.width * level))
+                    .opacity(level > 0 ? 1 : 0)
+                    .shadow(color: glow, radius: 5)
             }
         }
-        .animation(.spring(response: 0.25, dampingFraction: 0.9), value: level)
+        .animation(.spring(response: 0.22, dampingFraction: 0.9), value: level)
     }
 
-    private var fill: AnyShapeStyle {
+    private var fill: Color {
         switch Pref.string(Pref.hudProgressStyle) {
-        case "white": return AnyShapeStyle(Color.white)
-        case "accent": return AnyShapeStyle(Color.accentColor)
-        default: return AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.75), .white], startPoint: .leading, endPoint: .trailing))
+        case "accent": return .accentColor
+        default: return .white
         }
     }
 
-    private var glow: Color { Pref.string(Pref.hudProgressStyle) == "stylized" ? .white.opacity(0.45) : .clear }
+    private var glow: Color { Pref.string(Pref.hudProgressStyle) == "stylized" ? .white.opacity(0.55) : .clear }
 }
 
 // MARK: - Geöffnet
@@ -181,73 +199,99 @@ struct ExpandedView: View {
     @ObservedObject var agents: AgentMonitor
 
     var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: model.notchSize.height)
-            let chats = agents.relevant
-            let showMedia = Pref.bool(Pref.enableNowPlaying) && media.track != nil
-            Group {
-                if showMedia, let track = media.track, !chats.isEmpty {
-                    HStack(alignment: .top, spacing: 18) {
-                        ExpandedMediaView(media: media, track: track)
-                        Rectangle().fill(.white.opacity(0.08)).frame(width: 1).padding(.vertical, 4)
-                        AgentListView(chats: chats, agents: agents)
-                            .frame(width: 210)
-                    }
-                } else if showMedia, let track = media.track {
-                    ExpandedMediaView(media: media, track: track)
-                } else if !chats.isEmpty {
+        let chats = agents.relevant
+        let showMedia = Pref.bool(Pref.enableNowPlaying) && media.track != nil
+        Group {
+            if showMedia, let track = media.track, !chats.isEmpty {
+                HStack(alignment: .top, spacing: 0) {
+                    ExpandedMediaView(media: media, track: track, notch: model.notchSize)
+                        .frame(width: 345)
                     AgentListView(chats: chats, agents: agents)
-                } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.35))
-                        Text("Nichts wird abgespielt")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.5))
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.top, model.notchSize.height + 2)
+                        .padding(.trailing, 16)
                 }
+            } else if showMedia, let track = media.track {
+                ExpandedMediaView(media: media, track: track, notch: model.notchSize)
+            } else if !chats.isEmpty {
+                AgentListView(chats: chats, agents: agents)
+                    .padding(.top, model.notchSize.height + 2)
+                    .padding(.horizontal, 14)
+            } else {
+                VStack(spacing: 5) {
+                    Text("Nichts läuft")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("Musik und KI-Chats erscheinen hier.")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Palette.tertiary)
+                }
+                .padding(.top, model.notchSize.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 14)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
 struct ExpandedMediaView: View {
     @ObservedObject var media: NowPlayingService
     let track: Track
+    let notch: CGSize
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Artwork(image: media.artwork, size: 62, radius: 12, flipKey: media.trackChange)
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: notch.height - 1)
+            // Cover, Titel, Wellenform
+            HStack(alignment: .top, spacing: 0) {
+                Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 6, flipKey: media.trackChange)
                     .onTapGesture { media.openSourceApp() }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Text(track.artist.isEmpty ? track.album : track.artist)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.55))
+                    .frame(width: 55.5, height: 44, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: -2) {
+                    Marquee(text: track.title, font: .system(size: 14, weight: .semibold), color: .white)
+                    Marquee(text: track.artist.isEmpty ? track.album : track.artist,
+                            font: .system(size: 14), color: Palette.secondary)
                 }
-                .lineLimit(1)
-                Spacer(minLength: 8)
-                Waveform(playing: track.playing, color: color, barWidth: 3, maxHeight: 18)
-                    .frame(width: 26, height: 22)
+                .padding(.leading, 14)
+                .padding(.top, 8)
+                Spacer(minLength: 10)
+                Waveform(playing: track.playing, color: waveColor, height: 14)
+                    .padding(.top, 9)
+                    .padding(.trailing, 25)
             }
+            .frame(height: 44)
+            .padding(.leading, 18)
+
             ProgressRow(media: media, track: track)
-            HStack(spacing: 34) {
-                ControlButton(symbol: "backward.fill", size: 17) { media.previous() }
-                ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 24) { media.togglePlayPause() }
-                ControlButton(symbol: "forward.fill", size: 17) { media.next() }
-            }
+                .padding(.horizontal, 21)
+                .padding(.top, 13)
+
+            ControlsRow(media: media, track: track)
+                .padding(.top, 10)
+            Spacer(minLength: 0)
         }
     }
 
-    private var color: Color { Pref.string(Pref.nowPlayingColor) == "mono" ? .white : media.artworkColor }
+    private var waveColor: Color { Pref.string(Pref.nowPlayingColor) == "artwork" ? media.artworkColor : Palette.secondary }
+}
+
+struct ControlsRow: View {
+    @ObservedObject var media: NowPlayingService
+    let track: Track
+    @State private var device = AudioOutput.currentSymbol
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 18) {
+                ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : "gobackward.15", size: 20) { media.previous() }
+                ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 25) { media.togglePlayPause() }
+                ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : "goforward.15", size: 20) { media.next() }
+            }
+            ControlButton(symbol: device, size: 18, dim: true) { AudioOutput.showMenu() }
+                .offset(x: 130.5)
+        }
+        .frame(maxWidth: .infinity)
+        .onAppear { device = AudioOutput.currentSymbol }
+    }
 }
 
 struct ProgressRow: View {
@@ -260,14 +304,15 @@ struct ProgressRow: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
             let elapsed = dragValue ?? track.elapsed(at: ctx.date)
             HStack(spacing: 10) {
-                Text(format(elapsed)).frame(width: 38, alignment: .leading)
+                Text(format(elapsed))
                 GeometryReader { g in
-                    let p = track.duration > 0 ? elapsed / track.duration : 0
+                    let p = track.duration > 0 ? min(max(elapsed / track.duration, 0), 1) : 0
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.18))
-                        Capsule().fill(.white).frame(width: g.size.width * min(max(p, 0), 1))
+                        Capsule().fill(Palette.track)
+                        Capsule().fill(dragValue != nil || hovering ? Color.white : Palette.fill)
+                            .frame(width: g.size.width * p)
                     }
-                    .frame(height: hovering || dragValue != nil ? 8 : 5)
+                    .frame(height: hovering || dragValue != nil ? 7 : 4)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
@@ -280,12 +325,12 @@ struct ProgressRow: View {
                             dragValue = nil
                         })
                 }
-                .frame(height: 14)
-                .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
-                Text("-" + format(max(0, track.duration - elapsed))).frame(width: 42, alignment: .trailing)
+                .frame(height: 12)
+                .onHover { h in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovering = h } }
+                Text("-" + format(max(0, track.duration - elapsed)))
             }
             .font(.system(size: 11, weight: .medium).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.5))
+            .foregroundStyle(Palette.secondary)
         }
     }
 
@@ -297,90 +342,142 @@ struct ProgressRow: View {
     }
 }
 
+/// Knopf wie im Original: beim Darüberfahren eine dunkelgraue, abgerundete Fläche, beim Drücken kleiner.
 struct ControlButton: View {
     let symbol: String
     let size: CGFloat
+    var dim = false
     let action: () -> Void
     @State private var hover = false
     @State private var pressed = false
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: size, weight: size > 24 ? .bold : .semibold))
+            .foregroundStyle(dim && !hover ? Color(white: 0.6) : .white)
             .contentTransition(.symbolEffect(.replace))
-            .frame(width: size + 18, height: size + 10)
-            .background(Circle().fill(.white.opacity(hover ? 0.12 : 0)))
-            .scaleEffect(pressed ? 0.86 : 1)
-            .contentShape(Circle())
-            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
-            .onTapGesture {
-                withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) { pressed = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            .frame(width: 47, height: 46)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.hover.opacity(hover ? 1 : 0)))
+            .scaleEffect(pressed ? 0.88 : 1)
+            .contentShape(Rectangle())
+            .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover = h } }
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !pressed { withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { pressed = true } } }
+                .onEnded { _ in
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pressed = false }
-                }
-                action()
-            }
+                    if hover { action() }
+                })
     }
 }
 
 // MARK: - Bausteine
 
+/// Lauftext mit weichen Rändern, nur wenn der Text nicht passt.
+struct Marquee: View {
+    let text: String
+    let font: Font
+    let color: Color
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+
+    var body: some View {
+        let overflow = textWidth > boxWidth + 1 && boxWidth > 0
+        GeometryReader { g in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow)) { ctx in
+                let gap: CGFloat = 36
+                let cycle = Double(textWidth + gap) / 30 + 2.5 // 30 pt/s, 2,5 s Pause
+                let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+                let x = overflow ? -CGFloat(max(0, t - 2.5) * 30) : 0
+                HStack(spacing: gap) {
+                    label
+                    if overflow { label }
+                }
+                .offset(x: x)
+            }
+            .frame(width: g.size.width, alignment: .leading)
+            .clipped()
+            .mask(
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: overflow ? 10 : 0)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: overflow ? 14 : 0)
+                }
+            )
+            .onAppear { boxWidth = g.size.width }
+            .onChange(of: g.size.width) { _, w in boxWidth = w }
+        }
+        .frame(height: 19)
+        .background(label.fixedSize().hidden().background(GeometryReader { tg in
+            Color.clear.onAppear { textWidth = tg.size.width }
+                .onChange(of: tg.size.width) { _, w in textWidth = w }
+        }))
+    }
+
+    private var label: some View {
+        Text(text).font(font).foregroundStyle(color).lineLimit(1).fixedSize()
+    }
+}
+
 struct Artwork: View {
     let image: NSImage?
-    let size: CGFloat
+    let width: CGFloat
+    let maxHeight: CGFloat
     let radius: CGFloat
     let flipKey: Int
     @State private var angle: Double = 0
 
     var body: some View {
+        let aspect = image.map { $0.size.height / max($0.size.width, 1) } ?? 1
+        let h = min(maxHeight, width * aspect)
         Group {
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
-                    Color.white.opacity(0.1)
+                    Color(white: 0.14)
                     Image(systemName: "music.note")
-                        .font(.system(size: size * 0.42, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(.system(size: width * 0.4, weight: .semibold))
+                        .foregroundStyle(Palette.secondary)
                 }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: width, height: h)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
         .onChange(of: flipKey) { _, _ in
             guard Pref.bool(Pref.artworkFlip) else { return }
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.75)) { angle += 360 }
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { angle += 360 }
         }
     }
 }
 
-/// Animierte Balken (keine echte Audioanalyse).
+/// Sechs dünne Striche; pausiert werden sie zu Punkten.
 struct Waveform: View {
     let playing: Bool
     let color: Color
-    let barWidth: CGFloat
-    let maxHeight: CGFloat
-    private let speeds: [Double] = [5.1, 7.3, 6.2, 8.4]
-    private let phases: [Double] = [0, 1.7, 3.1, 4.6]
+    let height: CGFloat
+    private let bar: CGFloat = 2
+    private let speeds: [Double] = [4.7, 6.9, 5.6, 7.8, 5.1, 6.3]
+    private let phases: [Double] = [0, 1.3, 2.9, 4.1, 0.7, 3.6]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: barWidth * 0.9) {
-                ForEach(0..<4, id: \.self) { i in
+            HStack(alignment: .center, spacing: 2.2) {
+                ForEach(0..<6, id: \.self) { i in
                     let v = playing
-                        ? 0.35 + 0.65 * abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 1) % 4] * 0.23))
-                        : 0.18
+                        ? 0.25 + 0.75 * abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
+                        : 0
                     Capsule()
                         .fill(color)
-                        .frame(width: barWidth, height: max(barWidth, maxHeight * v))
+                        .frame(width: bar, height: max(bar, height * v))
                 }
             }
-            .animation(.easeOut(duration: 0.25), value: playing)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: playing)
         }
-        .frame(height: maxHeight)
+        .frame(height: height)
     }
 }
 

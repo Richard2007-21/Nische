@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = NotchController(model: model)
         media.start()
         agents.start()
-        hud.onChange = { [weak self] s in self?.model.showHUD(s) }
+        hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
         hud.start()
         updateStatusItem()
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in

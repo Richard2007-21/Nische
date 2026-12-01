@@ -37,7 +37,7 @@ struct AgentStateGlyph: View {
 
     @ViewBuilder private var glyph: some View {
         switch indicator {
-        case .working: Marquee(dot: dot)
+        case .working: DotMarquee(dot: dot)
         case .waiting: WaitingDot(dot: dot)
         case .done: Circle().fill(.white).frame(width: dot * 1.5, height: dot * 1.5)
         case .error:
@@ -52,7 +52,7 @@ struct AgentStateGlyph: View {
 }
 
 /// Drei Punkte gleiten gleichmäßig nach rechts und werden am Rand kleiner und blasser.
-private struct Marquee: View {
+private struct DotMarquee: View {
     let dot: CGFloat
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in

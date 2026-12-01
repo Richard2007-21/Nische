@@ -12,6 +12,11 @@ struct Track: Equatable {
     var rate: Double
     var playing: Bool
     var isLiked: Bool?
+    /// Freigegebene MediaRemote-Befehle (4/5 = Titel weiter/zurück, 17/18 = Sprung vor/zurück)
+    var commands: Set<Int> = []
+    var skipInterval: Double = 15
+
+    var hasTrackSkip: Bool { commands.contains(4) || commands.contains(5) }
 
     var identity: String { "\(bundleID)|\(title)|\(artist)|\(album)" }
 
@@ -112,7 +117,7 @@ final class NowPlayingService: ObservableObject {
             return
         }
         let ts = (p["timestamp"] as? String).flatMap { Self.iso.date(from: $0) ?? Self.isoPlain.date(from: $0) } ?? Date()
-        let t = Track(
+        let t0 = Track(
             title: title,
             artist: p["artist"] as? String ?? "",
             album: p["album"] as? String ?? "",
@@ -124,6 +129,14 @@ final class NowPlayingService: ObservableObject {
             playing: p["playing"] as? Bool ?? false,
             isLiked: p["isLiked"] as? Bool
         )
+        var t2 = t0
+        for c in p["supportedCommands"] as? [[String: Any]] ?? [] {
+            guard (c["enabled"] as? Bool) ?? true, let id = c["id"] as? Int else { continue }
+            t2.commands.insert(id)
+            if id == 17, let o = c["options"] as? [String: Any],
+               let iv = (o["kMRMediaRemoteOptionSkipInterval"] as? [Double])?.first { t2.skipInterval = iv }
+        }
+        let t = t2
         let changed = t.identity != lastIdentity
         if changed {
             if lastIdentity != nil { trackChange += 1 }
@@ -155,8 +168,16 @@ final class NowPlayingService: ObservableObject {
         }
         send(2)
     }
-    func next() { send(4) }
-    func previous() { send(5) }
+    func next() {
+        if let t = track, !t.hasTrackSkip, t.commands.contains(17) { skip(t.skipInterval) } else { send(4) }
+    }
+    func previous() {
+        if let t = track, !t.hasTrackSkip, t.commands.contains(18) { skip(-t.skipInterval) } else { send(5) }
+    }
+    private func skip(_ d: Double) {
+        guard let t = track else { return }
+        seek(to: max(0, min(t.duration, t.elapsed(at: Date()) + d)))
+    }
     func seek(to seconds: Double) {
         if var t = track { t.elapsed = seconds; t.timestamp = Date(); track = t }
         run(["seek", String(Int(seconds * 1_000_000))])
