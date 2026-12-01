@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let agents = AgentMonitor()
     lazy var model = NotchModel(media: media, agents: agents)
     let hud = HUDService()
+    let battery = BatteryWatcher()
+    let output = OutputWatcher()
     private var controller: NotchController?
     private var settingsWindow: NSWindow?
 
@@ -20,6 +22,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.start()
         hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
         hud.start()
+        battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
+        battery.start()
+        output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }
+        output.start()
+        model.calendar.onSoon = { [weak self] e in
+            let mins = max(1, Int((e.start.timeIntervalSinceNow / 60).rounded()))
+            self?.model.showNotice(Notice(symbol: "calendar", label: "In \(mins) Min", tint: e.color,
+                                          trailing: .text(e.title.count > 12 ? String(e.title.prefix(11)) + "…" : e.title)), duration: 5)
+        }
+        model.calendar.start()
     }
 
     func applicationWillTerminate(_ n: Notification) { media.stop() }

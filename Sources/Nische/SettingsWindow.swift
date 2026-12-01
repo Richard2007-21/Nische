@@ -59,12 +59,15 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, display, sound, nowPlaying, ai
+    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "Allgemein"
+        case .battery: "Akku"
+        case .connectivity: "Kopfhörer"
+        case .calendar: "Kalender"
         case .display: "Display"
         case .sound: "Ton"
         case .nowPlaying: "Now Playing"
@@ -75,6 +78,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape.fill"
+        case .battery: "bolt.fill"
+        case .connectivity: "headphones"
+        case .calendar: "calendar"
         case .display: "sun.max.fill"
         case .sound: "speaker.wave.2.fill"
         case .nowPlaying: "play.fill"
@@ -85,6 +91,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: Color(white: 0.55)
+        case .battery: Color(red: 0.98, green: 0.52, blue: 0.24)
+        case .connectivity: Color(red: 0.2, green: 0.78, blue: 0.5)
+        case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
         case .display: Color(red: 0.66, green: 0.38, blue: 0.98)
         case .sound: Color(red: 0.86, green: 0.33, blue: 0.9)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
@@ -138,10 +147,13 @@ struct SettingsRoot: View {
         VStack(alignment: .leading, spacing: 0) {
             row(.general)
             group("Mitteilungen")
+            row(.battery)
+            row(.connectivity)
             row(.display)
             row(.sound)
             group("Live-Aktivitäten")
             row(.nowPlaying)
+            row(.calendar)
             row(.ai)
             Spacer(minLength: 0)
         }
@@ -183,6 +195,9 @@ struct SettingsRoot: View {
         Group {
             switch navigation.pane {
             case .general: GeneralPane()
+            case .battery: BatteryPane()
+            case .connectivity: ConnectivityPane()
+            case .calendar: CalendarPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
@@ -330,6 +345,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
     @AppStorage(Pref.displayChoice) var display = "builtin"
+    @AppStorage(Pref.idleActivity) var idle = "calendar"
     @AppStorage(Pref.notchWidthAdjust) var widthAdjust = 0.0
     @AppStorage(Pref.notchHeightAdjust) var heightAdjust = 0.0
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -342,6 +358,8 @@ private struct GeneralPane: View {
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
                 ToggleRow("In Aufnahmen ausblenden", isOn: $hideFromCapture)
                 ToggleRow("Notch simulieren", isOn: $simulated)
+                PickerRow("Ruhe-Aktivität", selection: $idle,
+                          options: [("calendar", "Kalender"), ("none", "Keine")], menu: true)
                 PickerRow("Anzeigen auf", selection: $display,
                           options: [("builtin", "Integriertes Display"), ("main", "Hauptbildschirm")], menu: true)
             }
@@ -409,7 +427,7 @@ private struct BarStylePicker: View {
 
 private struct DisplayPane: View {
     @AppStorage(Pref.enableBrightness) var enabled = true
-    @AppStorage(Pref.hudDuration) var duration = 1.5
+    @AppStorage(Pref.brightnessDuration) var duration = 1.5
     @AppStorage(Pref.hudShowPercentage) var percentage = false
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.hudProgressStyle) var style = "stylized"
@@ -438,7 +456,7 @@ private struct DisplayPane: View {
 
 private struct SoundPane: View {
     @AppStorage(Pref.enableVolume) var enabled = true
-    @AppStorage(Pref.hudDuration) var duration = 1.5
+    @AppStorage(Pref.volumeDuration) var duration = 1.5
     @AppStorage(Pref.hudShowPercentage) var percentage = false
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.hudProgressStyle) var style = "stylized"
@@ -548,6 +566,79 @@ private struct AIPane: View {
                             }
                     }
                     ToggleRow("Chat-Apps", info: "ChatGPT, Gemini, Claude und andere, über die Bedienungshilfen.", isOn: $chatApps)
+                }
+            }
+        }
+    }
+}
+
+
+private struct BatteryPane: View {
+    @AppStorage(Pref.enableBattery) var enabled = true
+    @AppStorage(Pref.hideBatteryPercentage) var hidePercent = false
+    @AppStorage(Pref.warnOnLowBattery) var warn = true
+    @AppStorage(Pref.lowBatteryThreshold) var threshold = 20.0
+    @AppStorage(Pref.playSoundOnLowBattery) var sound = false
+    @AppStorage(Pref.notifyOnLowPowerMode) var lowPower = true
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .battery, isOn: $enabled)
+                if enabled {
+                    ToggleRow("Prozent ausblenden", isOn: $hidePercent)
+                    ToggleRow("Bei Stromsparmodus melden", isOn: $lowPower)
+                }
+            }
+            if enabled {
+                SettingsSection("Schwacher Akku") {
+                    ToggleRow("Warnen", isOn: $warn)
+                    if warn {
+                        SliderRow("Schwelle", value: $threshold, range: 5...50, step: 5) { "\(Int($0)) %" }
+                        ToggleRow("Ton", isOn: $sound)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ConnectivityPane: View {
+    @AppStorage(Pref.enableConnectivity) var enabled = true
+    @AppStorage(Pref.connectivityDuration) var duration = 4.5
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .connectivity, isOn: $enabled)
+                if enabled {
+                    SliderRow("Dauer", value: $duration, range: 1...8, step: 0.5, format: seconds)
+                }
+            }
+        }
+    }
+}
+
+private struct CalendarPane: View {
+    @AppStorage(Pref.enableCalendar) var enabled = true
+    @AppStorage(Pref.calendarPeek) var peek = true
+    @AppStorage(Pref.timeBeforeEvent) var before = 10.0
+    @AppStorage(Pref.useCalendarColor) var color = true
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .calendar, isOn: $enabled)
+                if enabled {
+                    ToggleRow("Kalenderfarbe", isOn: $color)
+                }
+            }
+            if enabled {
+                SettingsSection("Vor Terminen") {
+                    ToggleRow("Hinweis", isOn: $peek)
+                    if peek {
+                        SliderRow("Vorlauf", value: $before, range: 1...60, step: 1) { "\(Int($0)) Min" }
+                    }
                 }
             }
         }

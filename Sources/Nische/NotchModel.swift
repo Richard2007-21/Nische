@@ -4,9 +4,9 @@ import Combine
 
 /// Was die Notch gerade zeigt. Werte aus Vorlage.md (an Alcove gemessen).
 enum Activity: Equatable {
-    case closed, media, ai, hud, peek, expanded
+    case closed, media, ai, hud, notice, peek, expanded
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice }
 }
 
 enum Motion {
@@ -30,6 +30,8 @@ final class NotchModel: ObservableObject {
     @Published private(set) var shown: Activity = .closed
     @Published var hovering = false
     @Published var hud: HUDState?
+    @Published var notice: Notice?
+    private var noticeHide: DispatchWorkItem?
     /// Kurzes Dehnen am Anschlag (pt)
     @Published var stretch: CGFloat = 0
     /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm, wie bei Alcove
@@ -39,6 +41,7 @@ final class NotchModel: ObservableObject {
 
     let media: NowPlayingService
     let agents: AgentMonitor
+    let calendar = CalendarService()
     private var wantsExpanded = false
     private var hudHide: DispatchWorkItem?
     private var pending: DispatchWorkItem?
@@ -49,6 +52,7 @@ final class NotchModel: ObservableObject {
         self.agents = agents
         media.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         agents.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        calendar.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
     }
 
     var expanded: Bool { shown == .expanded }
@@ -66,6 +70,7 @@ final class NotchModel: ObservableObject {
     private var desired: Activity {
         if wantsExpanded { return .expanded }
         if hud != nil { return .hud }
+        if notice != nil { return .notice }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
         if showsCompactMedia { return .media }
         if agentIndicator != nil { return .ai }
@@ -135,10 +140,10 @@ final class NotchModel: ObservableObject {
         case .closed: s = n
         case .media, .ai: s = CGSize(width: n.width + mediaWing * 2, height: n.height)
         case .hud: s = CGSize(width: n.width + hudWing * 2 + stretch * 2, height: n.height)
-        case .peek: s = CGSize(width: n.width + hudWing * 2, height: n.height)
+        case .peek, .notice: s = CGSize(width: n.width + hudWing * 2, height: n.height)
         case .expanded: s = CGSize(width: 345, height: n.height + 143)
         }
-        if hovering, shown != .expanded, shown != .hud, shown != .peek {
+        if hovering, shown != .expanded, shown != .hud, shown != .peek, shown != .notice {
             s.width += 22; s.height += 5
         }
         if pull != 0 {
@@ -176,7 +181,8 @@ final class NotchModel: ObservableObject {
         hudHide?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.hud = nil; self?.update() }
         hudHide = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, Pref.double(Pref.hudDuration)), execute: w)
+        let d = Pref.double(s.kind == .volume ? Pref.volumeDuration : Pref.brightnessDuration)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, d), execute: w)
         update()
         if atLimit, shown == .hud {
             withAnimation(Motion.rubber) { stretch = 4 }
@@ -189,6 +195,16 @@ final class NotchModel: ObservableObject {
     /// Etwas zum Zeigen da? Ohne Inhalt bleibt die Notch zu, statt eine leere Fläche zu öffnen.
     var hasExpandedContent: Bool {
         (Pref.bool(Pref.enableNowPlaying) && media.track != nil) || !agents.relevant.isEmpty
+            || (Pref.bool(Pref.enableCalendar) && Pref.string(Pref.idleActivity) == "calendar" && calendar.authorized)
+    }
+
+    func showNotice(_ n: Notice, duration: Double) {
+        notice = n
+        noticeHide?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.notice = nil; self?.update() }
+        noticeHide = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, duration), execute: w)
+        update()
     }
 
     func setExpanded(_ on: Bool) {

@@ -71,6 +71,12 @@ struct NotchRootView: View {
                 HUDCompactView(state: hud, notch: model.notchSize, stretch: model.stretch)
                     .transition(.blurFade(scale: 0.85))
             }
+        case .notice:
+            if let n = model.notice {
+                NoticeView(notice: n, notch: model.notchSize)
+                    .id(n.id)
+                    .transition(.blurFade(scale: 0.85))
+            }
         case .peek:
             if let alert = model.agents.alert {
                 AgentPeekView(alert: alert, notch: model.notchSize, agents: model.agents)
@@ -272,6 +278,8 @@ struct ExpandedView: View {
                 AgentListView(chats: chats, agents: agents)
                     .padding(.top, model.notchSize.height + 4)
                     .padding(.horizontal, 18)
+            } else if Pref.bool(Pref.enableCalendar), Pref.string(Pref.idleActivity) == "calendar" {
+                CalendarIdleView(calendar: model.calendar, notch: model.notchSize)
             } else {
                 VStack(spacing: 5) {
                     Text("Nichts läuft")

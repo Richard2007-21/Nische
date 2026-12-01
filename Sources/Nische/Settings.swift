@@ -21,6 +21,21 @@ enum Pref {
     static let hideWhenSourceFront = "hideWhenSourceFront"
     static let hideTitleExtras = "hideTitleExtras"
     static let extraControl = "extraControl" // none, shuffle, repeat, copy
+    static let enableBattery = "enableBattery"
+    static let lowBatteryThreshold = "lowBatteryThreshold"
+    static let warnOnLowBattery = "warnOnLowBattery"
+    static let playSoundOnLowBattery = "playSoundOnLowBattery"
+    static let notifyOnLowPowerMode = "notifyOnLowPowerMode"
+    static let hideBatteryPercentage = "hideBatteryPercentage"
+    static let enableConnectivity = "enableConnectivity"
+    static let connectivityDuration = "connectivityDuration"
+    static let volumeDuration = "volumeDuration"
+    static let brightnessDuration = "brightnessDuration"
+    static let enableCalendar = "enableCalendar"
+    static let calendarPeek = "calendarPeek"
+    static let timeBeforeEvent = "timeBeforeEvent"
+    static let useCalendarColor = "useCalendarColor"
+    static let idleActivity = "idleActivity" // calendar, none
     static let notchWidthAdjust = "notchWidthAdjust"
     static let notchHeightAdjust = "notchHeightAdjust"
 
@@ -68,6 +83,21 @@ enum Pref {
             hideWhenSourceFront: false,
             hideTitleExtras: false,
             extraControl: "none",
+            enableBattery: true,
+            lowBatteryThreshold: 20.0,
+            warnOnLowBattery: true,
+            playSoundOnLowBattery: false,
+            notifyOnLowPowerMode: true,
+            hideBatteryPercentage: false,
+            enableConnectivity: true,
+            connectivityDuration: 4.5,
+            volumeDuration: 1.5,
+            brightnessDuration: 1.5,
+            enableCalendar: true,
+            calendarPeek: true,
+            timeBeforeEvent: 10.0,
+            useCalendarColor: true,
+            idleActivity: "calendar",
             notchWidthAdjust: 0.0,
             notchHeightAdjust: 0.0,
             enableNowPlaying: true,

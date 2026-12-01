@@ -1,0 +1,191 @@
+import AppKit
+import SwiftUI
+import IOKit.ps
+import CoreAudio
+
+/// Kurze Mitteilung im Stil der HUDs (Akku, Kopfhörer), wie Alcoves „Notifications“.
+struct Notice: Equatable {
+    enum Trailing: Equatable {
+        case battery(level: Int, charging: Bool)
+        case text(String)
+        case none
+    }
+    var symbol: String
+    var label: String
+    var tint: Color = .white
+    var trailing: Trailing = .none
+    var id = UUID()
+}
+
+// MARK: - Akku
+
+@MainActor
+final class BatteryWatcher {
+    var onNotice: ((Notice) -> Void)?
+    private var source: CFRunLoopSource?
+    private var lastCharging: Bool?
+    private var lastLevel: Int?
+    private var warned = false
+
+    static func read() -> (level: Int, charging: Bool, plugged: Bool)? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        for ps in list {
+            guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
+                  (d[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType else { continue }
+            let cur = d[kIOPSCurrentCapacityKey] as? Int ?? 0
+            let max = d[kIOPSMaxCapacityKey] as? Int ?? 100
+            let charging = d[kIOPSIsChargingKey] as? Bool ?? false
+            let plugged = (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
+            return (Int((Double(cur) / Double(Swift.max(max, 1)) * 100).rounded()), charging, plugged)
+        }
+        return nil
+    }
+
+    func start() {
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        if let s = IOPSNotificationCreateRunLoopSource({ ctx in
+            guard let ctx else { return }
+            let w = Unmanaged<BatteryWatcher>.fromOpaque(ctx).takeUnretainedValue()
+            MainActor.assumeIsolated { w.changed() }
+        }, me)?.takeRetainedValue() {
+            source = s
+            CFRunLoopAddSource(CFRunLoopGetMain(), s, .defaultMode)
+        }
+        if let b = Self.read() { lastCharging = b.plugged; lastLevel = b.level }
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.powerModeChanged() }
+        }
+    }
+
+    private func changed() {
+        guard Pref.bool(Pref.enableBattery), let b = Self.read() else { return }
+        if let was = lastCharging, was != b.plugged, b.plugged {
+            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
+                             trailing: .battery(level: b.level, charging: true)))
+        }
+        lastCharging = b.plugged
+        let threshold = Int(Pref.double(Pref.lowBatteryThreshold))
+        if !b.plugged, b.level <= threshold, (lastLevel ?? 100) > threshold || !warned, Pref.bool(Pref.warnOnLowBattery) {
+            warned = true
+            onNotice?(Notice(symbol: "battery.25percent", label: "Akku schwach", tint: AlcoveColor.lowBattery,
+                             trailing: .battery(level: b.level, charging: false)))
+            if Pref.bool(Pref.playSoundOnLowBattery) { NSSound(named: "Funk")?.play() }
+        }
+        if b.plugged || b.level > threshold { warned = false }
+        lastLevel = b.level
+    }
+
+    private func powerModeChanged() {
+        guard Pref.bool(Pref.enableBattery), Pref.bool(Pref.notifyOnLowPowerMode) else { return }
+        let on = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let level = Self.read()?.level ?? 0
+        onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? "Stromsparen" : "Stromsparen aus",
+                         tint: on ? AlcoveColor.amber : .white, trailing: .battery(level: level, charging: false)))
+    }
+}
+
+// MARK: - Kopfhörer und Lautsprecher
+
+/// Meldet, wenn die Tonausgabe auf ein anderes Gerät wechselt (AirPods verbunden, Kopfhörer eingesteckt …).
+/// Braucht keine Bluetooth-Freigabe.
+@MainActor
+final class OutputWatcher {
+    var onNotice: ((Notice) -> Void)?
+    private var last: AudioDeviceID?
+
+    func start() {
+        last = SystemVolume.defaultOutput()
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.changed() }
+        }
+    }
+
+    private func changed() {
+        guard let id = SystemVolume.defaultOutput(), id != last else { return }
+        last = id
+        guard Pref.bool(Pref.enableConnectivity) else { return }
+        let symbol = AudioOutput.symbol(for: id)
+        let name = AudioOutput.name(id)
+        let short = name.count > 18 ? String(name.prefix(17)) + "…" : name
+        onNotice?(Notice(symbol: symbol, label: short, trailing: .text("Verbunden")))
+    }
+}
+
+// MARK: - Ansicht
+
+struct NoticeView: View {
+    let notice: Notice
+    let notch: CGSize
+
+    var body: some View {
+        let wing = 92.5
+        HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Image(systemName: notice.symbol)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(notice.tint)
+                    .frame(width: 18)
+                Text(notice.label)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 9)
+            .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            Group {
+                switch notice.trailing {
+                case .battery(let level, let charging):
+                    HStack(spacing: 5) {
+                        if !Pref.bool(Pref.hideBatteryPercentage) {
+                            Text("\(level) %")
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(charging ? notice.tint : .white)
+                        }
+                        BatteryGlyph(level: level, tint: charging || level <= 20 ? notice.tint : .white)
+                    }
+                case .text(let t):
+                    Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.secondary)
+                case .none:
+                    EmptyView()
+                }
+            }
+            .padding(.trailing, 11.5)
+            .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+    }
+}
+
+/// Kleiner Akku wie in der Menüleiste
+struct BatteryGlyph: View {
+    let level: Int
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(Color.white.opacity(0.45), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(tint)
+                    .frame(width: max(2, 19 * CGFloat(level) / 100))
+                    .padding(2)
+            }
+            .frame(width: 23, height: 11)
+            RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.45)).frame(width: 1.5, height: 4)
+        }
+    }
+}
+
+
+/// Farben aus Alcoves Asset-Katalog (per REA ausgelesen, siehe Farben-Alcove.txt)
+enum AlcoveColor {
+    static let charging = Color(.sRGB, red: 0.553, green: 0.922, blue: 0.573)
+    static let lowBattery = Color(.sRGB, red: 0.98, green: 0.388, blue: 0.459)
+    static let amber = Color(.sRGB, red: 0.984, green: 0.765, blue: 0.216)
+    static let rose = Color(.sRGB, red: 0.957, green: 0.247, blue: 0.369)
+    static let stone = Color(.sRGB, red: 0.471, green: 0.443, blue: 0.424)
+}

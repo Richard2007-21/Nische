@@ -45,7 +45,8 @@ enum SettingsTheme {
     /// Dunkel seit 24.10.2026 ein weißer Hauch statt eines festen Graus: Über einem hellen
     /// Schreibtisch wurde der Hintergrund so hell wie die Karte, Flächen und Ränder waren nicht
     /// mehr zu sehen (Nutzer). Weiß darüber ist auf jedem Hintergrund heller als die Umgebung
-    static let card = dynamic(dark: NSColor.white.withAlphaComponent(0.075),
+    // Nische: Kartenfarben aus Alcoves Asset-Katalog (ContainerBackground, ContainerInnerBorder)
+    static let card = dynamic(dark: NSColor.black.withAlphaComponent(0.075),
                               light: rgb(0.97, 0.97, 0.97, 0.78))
     /// Fläche der Auswahllisten
     static let menu = dynamic(dark: rgb(0.184, 0.188, 0.188, menuOpacity),
@@ -61,7 +62,7 @@ enum SettingsTheme {
     static let sidebarSelection = dynamic(dark: NSColor.white.withAlphaComponent(0.13),
                                           light: NSColor.black.withAlphaComponent(0.09))
     /// Rand der Karten
-    static let cardBorder = dynamic(dark: NSColor.white.withAlphaComponent(0.11), light: .separatorColor)
+    static let cardBorder = dynamic(dark: NSColor.white.withAlphaComponent(0.08), light: .separatorColor)
     /// Trennlinien zwischen Zeilen, Leiste der Regler
     static let separator = dynamic(dark: NSColor.white.withAlphaComponent(0.09), light: .separatorColor)
     /// Senkrechte Linie zwischen Seitenleiste und Inhalt
