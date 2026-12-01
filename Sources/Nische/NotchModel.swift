@@ -140,7 +140,8 @@ final class NotchModel: ObservableObject {
         case .closed: s = n
         case .media, .ai: s = CGSize(width: n.width + mediaWing * 2, height: n.height)
         case .hud: s = CGSize(width: n.width + hudWing * 2 + stretch * 2, height: n.height)
-        case .peek, .notice: s = CGSize(width: n.width + hudWing * 2, height: n.height)
+        case .peek: s = CGSize(width: n.width + hudWing * 2, height: n.height)
+        case .notice: s = CGSize(width: n.width + (notice?.wing ?? hudWing) * 2, height: n.height)
         case .expanded: s = CGSize(width: 345, height: n.height + 143)
         }
         if hovering, shown != .expanded, shown != .hud, shown != .peek, shown != .notice {

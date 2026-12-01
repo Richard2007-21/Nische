@@ -5,6 +5,11 @@ import CoreAudio
 
 /// Kurze Mitteilung im Stil der HUDs (Akku, Kopfhörer), wie Alcoves „Notifications“.
 struct Notice: Equatable {
+    /// Breite eines Flügels: so breit, dass der Name ganz passt (mindestens wie die HUDs)
+    var wing: CGFloat {
+        let w = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
+        return min(150, max(92.5, ceil(w) + 9 + 18 + 7 + 10))
+    }
     enum Trailing: Equatable {
         case battery(level: Int, charging: Bool)
         case text(String)
@@ -109,7 +114,7 @@ final class OutputWatcher {
         guard Pref.bool(Pref.enableConnectivity) else { return }
         let symbol = AudioOutput.symbol(for: id)
         let name = AudioOutput.name(id)
-        let short = name.count > 18 ? String(name.prefix(17)) + "…" : name
+        let short = name.count > 22 ? String(name.prefix(21)) + "…" : name
         onNotice?(Notice(symbol: symbol, label: short, trailing: .text("Verbunden")))
     }
 }
@@ -121,7 +126,7 @@ struct NoticeView: View {
     let notch: CGSize
 
     var body: some View {
-        let wing = 92.5
+        let wing = notice.wing
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: notice.symbol)

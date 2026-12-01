@@ -42,6 +42,11 @@ enum RenderCheck {
         model.forceShown(.expanded); shot("4-offen-musik")
         media.apply([:]); shot("5-offen-leer")
         model.forceShown(.closed); shot("6-zu")
+        model.notice = Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging, trailing: .battery(level: 64, charging: true))
+        model.forceShown(.notice); shot("n1-laden")
+        model.notice = Notice(symbol: "airpodspro", label: "AirPods Pro", trailing: .text("Verbunden"))
+        model.forceShown(.notice); shot("n2-airpods")
+        model.notice = nil
 
         // KI
         let now = Date()
