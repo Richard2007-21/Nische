@@ -20,14 +20,17 @@ struct NotchRootView: View {
         let shape = NotchShape(ear: model.ear, corner: model.corner)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                shape.fill(Color.black)
-                    .shadow(color: .black.opacity(model.expanded ? 0.32 : 0), radius: 22, y: 10)
+                Color.black
                 content
                     .padding(.horizontal, model.ear)
                     .frame(width: size.width, height: size.height, alignment: .top)
-                    .clipShape(shape)
             }
             .frame(width: size.width, height: size.height)
+            // Eine Ebene, als Ganzes zugeschnitten: Auch ausblendender Inhalt bleibt in der Form
+            .compositingGroup()
+            .clipShape(shape)
+            .background(shape.fill(Color.black)
+                .shadow(color: .black.opacity(model.expanded ? 0.32 : 0), radius: 22, y: 10))
             .contentShape(shape)
             .onTapGesture { if !model.expanded { model.setExpanded(true) } }
             .contextMenu { NotchMenu(media: media) }
@@ -41,17 +44,21 @@ struct NotchRootView: View {
     @ViewBuilder private var content: some View {
         switch model.shown {
         case .expanded:
+            // Feste Größe: Die Form schneidet zu, der Inhalt wird beim Zusammenziehen nicht gestaucht
             ExpandedView(model: model, media: media, agents: model.agents)
-                .transition(.blurFade(scale: 0.9))
+                .frame(width: 345, height: model.notchSize.height + 143, alignment: .top)
+                .transition(.blurFade(scale: 0.92))
         case .hud:
             if let hud = model.hud {
                 HUDCompactView(state: hud, notch: model.notchSize, stretch: model.stretch)
+                    .frame(width: model.notchSize.width + model.hudWing * 2 + model.stretch * 2)
                     .transition(.blurFade(scale: 0.85))
             }
         case .peek:
             if let alert = model.agents.alert {
                 AgentPeekView(alert: alert, notch: model.notchSize, agents: model.agents)
-                    .transition(.blurFade(scale: 0.9))
+                    .frame(width: model.notchSize.width + model.hudWing * 2)
+                    .transition(.blurFade(scale: 0.85))
             }
         case .media, .ai:
             CompactView(model: model, media: media, notch: model.notchSize)
@@ -76,8 +83,13 @@ private struct BlurFade: ViewModifier {
 }
 
 extension AnyTransition {
+    /// Rein: weich aus der Unschärfe. Raus: schnell ausblenden, damit beim Zusammenziehen
+    /// nichts verschmiert oder gequetscht mitläuft.
     static func blurFade(scale: CGFloat) -> AnyTransition {
-        .modifier(active: BlurFade(active: true, scale: scale), identity: BlurFade(active: false, scale: scale))
+        .asymmetric(
+            insertion: .modifier(active: BlurFade(active: true, scale: scale), identity: BlurFade(active: false, scale: scale))
+                .animation(.easeOut(duration: 0.26)),
+            removal: .opacity.animation(.easeIn(duration: 0.09)))
     }
 }
 
@@ -95,16 +107,16 @@ struct CompactView: View {
                 if model.shown == .media {
                     Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 4, flipKey: media.trackChange)
                 } else {
-                    AgentMark(size: 14)
+                    AppIcon(bundleID: model.agents.leadApp, size: 18)
                 }
             }
             .padding(.leading, 7)
             Spacer(minLength: 0)
             Group {
                 if let ai, model.shown == .ai || ai != .done {
-                    AgentStateGlyph(indicator: ai, dot: 3.6)
+                    AgentStateGlyph(indicator: ai, dot: 3.4)
                 } else if Pref.bool(Pref.compactWaveform) {
-                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10)
+                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.75, gap: 1.75)
                 }
             }
             .padding(.trailing, 9)
@@ -202,28 +214,17 @@ struct ExpandedView: View {
         let chats = agents.relevant
         let showMedia = Pref.bool(Pref.enableNowPlaying) && media.track != nil
         Group {
-            if showMedia, let track = media.track, !chats.isEmpty {
-                HStack(alignment: .top, spacing: 0) {
-                    ExpandedMediaView(media: media, track: track, notch: model.notchSize)
-                        .frame(width: 345)
-                    AgentListView(chats: chats, agents: agents)
-                        .padding(.top, model.notchSize.height + 2)
-                        .padding(.trailing, 16)
-                }
-            } else if showMedia, let track = media.track {
+            if showMedia, let track = media.track {
                 ExpandedMediaView(media: media, track: track, notch: model.notchSize)
             } else if !chats.isEmpty {
                 AgentListView(chats: chats, agents: agents)
-                    .padding(.top, model.notchSize.height + 2)
-                    .padding(.horizontal, 14)
+                    .padding(.top, model.notchSize.height + 4)
+                    .padding(.horizontal, 18)
             } else {
                 VStack(spacing: 5) {
                     Text("Nichts läuft")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("Musik und KI-Chats erscheinen hier.")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.tertiary)
                 }
                 .padding(.top, model.notchSize.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -312,7 +313,7 @@ struct ProgressRow: View {
                         Capsule().fill(dragValue != nil || hovering ? Color.white : Palette.fill)
                             .frame(width: g.size.width * p)
                     }
-                    .frame(height: hovering || dragValue != nil ? 7 : 4)
+                    .frame(height: hovering || dragValue != nil ? 8 : 6)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
@@ -458,14 +459,15 @@ struct Waveform: View {
     let playing: Bool
     let color: Color
     let height: CGFloat
-    private let bar: CGFloat = 2
+    var bar: CGFloat = 2
+    var gap: CGFloat = 2
     private let speeds: [Double] = [4.7, 6.9, 5.6, 7.8, 5.1, 6.3]
     private let phases: [Double] = [0, 1.3, 2.9, 4.1, 0.7, 3.6]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2.2) {
+            HStack(alignment: .center, spacing: gap) {
                 ForEach(0..<6, id: \.self) { i in
                     let v = playing
                         ? 0.25 + 0.75 * abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
@@ -485,19 +487,28 @@ struct NotchMenu: View {
     @ObservedObject var media: NowPlayingService
 
     var body: some View {
-        if let t = media.track {
-            Button(t.playing ? "Pause" : "Abspielen") { media.togglePlayPause() }
-            Button("Nächster Titel") { media.next() }
-            Button("Vorheriger Titel") { media.previous() }
-            Divider()
-            Button("In App zeigen") { media.openSourceApp() }
-            Button("Titel kopieren") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString([t.title, t.artist].filter { !$0.isEmpty }.joined(separator: " – "), forType: .string)
-            }
-            Divider()
-        }
+        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
         Button("Einstellungen …") { AppDelegate.shared?.openSettings() }
+            .keyboardShortcut(",", modifiers: .command)
+        Divider()
         Button("Nische beenden") { NSApp.terminate(nil) }
+            .keyboardShortcut("q", modifiers: .command)
+    }
+}
+
+/// Symbol der App, aus der ein Chat stammt (T3 Code, Terminal …)
+struct AppIcon: View {
+    let bundleID: String?
+    var size: CGFloat = 18
+
+    var body: some View {
+        if let id = bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+        } else {
+            Circle().fill(Palette.secondary).frame(width: size * 0.4, height: size * 0.4)
+        }
     }
 }

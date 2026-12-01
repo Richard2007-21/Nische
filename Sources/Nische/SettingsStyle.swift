@@ -67,14 +67,14 @@ enum SettingsTheme {
     /// Senkrechte Linie zwischen Seitenleiste und Inhalt
     static let divider = dynamic(dark: rgb(0.247, 0.251, 0.255), light: .separatorColor)
     /// Ausgeschalteter Schalter, Mulde der Regler
-    static let switchOff = dynamic(dark: rgb(0.255, 0.259, 0.259), light: .quaternaryLabelColor)
+    static let switchOff = dynamic(dark: rgb(0.44, 0.44, 0.45), light: .quaternaryLabelColor)
     /// Rasterpunkte unter den Reglern
     static let tick = dynamic(dark: rgb(0.388, 0.388, 0.392), light: .tertiaryLabelColor)
 
     // Bedienelemente (dunkel unverändert, hell mit Systemfarben)
     /// Knopf der Schalter und Regler: hell weiß wie bei macOS
-    static let knob = dynamic(dark: rgb(0.9, 0.9, 0.9), light: .white)
-    static let knobOn = dynamic(dark: rgb(0.86, 0.91, 0.99), light: .white)
+    static let knob = dynamic(dark: .white, light: .white)
+    static let knobOn = dynamic(dark: .white, light: .white)
     static let sliderKnob = dynamic(dark: rgb(0.92, 0.92, 0.92), light: .white)
     /// Mulde der Umschalter
     static let segmentTrough = dynamic(dark: NSColor.black.withAlphaComponent(0.18), light: .quaternaryLabelColor)
@@ -366,11 +366,13 @@ struct ToggleRow: View {
 
 /// Länglicher Schalter wie bei Klack: 48 × 24, Knopf als Kapsel.
 struct KlackSwitch: View {
+    /// Nische: eigener Schalter wie bei Alcove statt Liquid Glass des Systems
+    static let useSystem = false
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        if #available(macOS 26.0, *) {
+        if Self.useSystem, #available(macOS 26.0, *) {
             // Ab macOS 26 der Schalter des Systems: Beim Umschalten und Ziehen wird sein Knopf
             // zu Liquid Glass, genau wie in den Systemeinstellungen
             Toggle("", isOn: $isOn)
@@ -928,11 +930,12 @@ struct KlackSlider: View {
         // Punkte rechts)
         let every = max(1, Int((Double(count) / Double(maxTicks)).rounded(.up)))
         let intervals = every == 1 ? count : max(1, Int((Double(count) / Double(every)).rounded()))
-        return (0...intervals).map { CGFloat(Double($0) / Double(intervals)) }
+        // Nische: wie bei Alcove nur Punkte an den Enden
+        return intervals > 0 ? [0, 1] : []
     }
 
     var body: some View {
-        if #available(macOS 26.0, *) {
+        if KlackSwitch.useSystem, #available(macOS 26.0, *) {
             // Ab macOS 26 der Regler des Systems: Beim Ziehen wird sein Knopf zu Liquid Glass.
             // Rastpunkte und Einrasten bleiben wie bisher (dieselben Punkte, nur dort halten)
             SystemSlider(value: value, range: range, ticks: tickFractions.count, snaps: step > 0, set: set)

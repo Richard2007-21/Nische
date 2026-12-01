@@ -56,8 +56,6 @@ final class NotchModel: ObservableObject {
     }
     var agentIndicator: AgentIndicator? { agents.indicator }
 
-    /// Geöffnet mit Musik und KI nebeneinander
-    var duo: Bool { media.track != nil && Pref.bool(Pref.enableNowPlaying) && !agents.relevant.isEmpty }
 
     private var desired: Activity {
         if wantsExpanded { return .expanded }
@@ -120,10 +118,10 @@ final class NotchModel: ObservableObject {
         case .closed: s = n
         case .media, .ai: s = CGSize(width: n.width + mediaWing * 2, height: n.height)
         case .hud: s = CGSize(width: n.width + hudWing * 2 + stretch * 2, height: n.height)
-        case .peek: s = CGSize(width: 345, height: n.height + 50)
-        case .expanded: s = CGSize(width: duo ? 600 : 345, height: n.height + 143)
+        case .peek: s = CGSize(width: n.width + hudWing * 2, height: n.height)
+        case .expanded: s = CGSize(width: 345, height: n.height + 143)
         }
-        if hovering, shown != .expanded, shown != .hud {
+        if hovering, shown != .expanded, shown != .hud, shown != .peek {
             s.width += 22; s.height += 5
         }
         return s
@@ -134,7 +132,6 @@ final class NotchModel: ObservableObject {
         switch shown {
         case .closed: hovering ? 7 : 4
         case .expanded: 23
-        case .peek: 14
         default: 8
         }
     }
@@ -144,7 +141,6 @@ final class NotchModel: ObservableObject {
         switch shown {
         case .closed: hovering ? 13 : 11
         case .expanded: 42
-        case .peek: 30
         default: 11
         }
     }
@@ -168,8 +164,13 @@ final class NotchModel: ObservableObject {
         }
     }
 
+    /// Etwas zum Zeigen da? Ohne Inhalt bleibt die Notch zu, statt eine leere Fläche zu öffnen.
+    var hasExpandedContent: Bool {
+        (Pref.bool(Pref.enableNowPlaying) && media.track != nil) || !agents.relevant.isEmpty
+    }
+
     func setExpanded(_ on: Bool) {
-        guard on != wantsExpanded else { return }
+        guard on != wantsExpanded, !on || hasExpandedContent else { return }
         wantsExpanded = on
         if on {
             agents.dismissAlert()

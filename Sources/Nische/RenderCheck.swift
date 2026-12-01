@@ -57,7 +57,7 @@ enum RenderCheck {
         ])
         model.forceShown(.media); shot("8-ki-und-musik")
         agents.setForRender(chats: [a, b, c], unseen: [AgentMonitor.key(b)],
-                            alert: AgentAlert(id: AgentMonitor.key(c), chatID: "t3", title: c.titel, provider: "Claude", state: .frage))
+                            alert: AgentAlert(id: AgentMonitor.key(c), chatID: "t3", title: c.titel, provider: "Claude", state: .frage, app: "com.t3tools.t3code"))
         model.forceShown(.peek); shot("9-ki-meldung")
         model.forceShown(.expanded); shot("10-offen-duo")
 

@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var model = NotchModel(media: media, agents: agents)
     let hud = HUDService()
     private var controller: NotchController?
-    private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -21,30 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.start()
         hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
         hud.start()
-        updateStatusItem()
-        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateStatusItem() }
-        }
-    }
-
-    private func updateStatusItem() {
-        let want = Pref.bool(Pref.showMenuBarIcon)
-        if want, statusItem == nil { setupStatusItem() }
-        if !want, let s = statusItem { NSStatusBar.system.removeStatusItem(s); statusItem = nil }
     }
 
     func applicationWillTerminate(_ n: Notification) { media.stop() }
 
-    private func setupStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let img = NSImage(systemSymbolName: "capsule.portrait.fill", accessibilityDescription: "Nische")
-        item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Nische") ?? img
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",").target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Nische beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.menu = menu
-        statusItem = item
+    /// Erneut öffnen (z. B. per Doppelklick im Finder) zeigt die Einstellungen, weil es kein Symbol in der Menüleiste gibt.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings(); return false
     }
 
     @objc func openSettings() {

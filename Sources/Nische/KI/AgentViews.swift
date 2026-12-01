@@ -1,16 +1,5 @@
 import SwiftUI
 
-/// Kleines KI-Zeichen für den linken Flügel.
-struct AgentMark: View {
-    var size: CGFloat = 15
-    var body: some View {
-        Image(systemName: "sparkle")
-            .font(.system(size: size * 0.85, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.9))
-            .frame(width: size, height: size)
-    }
-}
-
 /// Zustand als Punkte (Formensprache von Threepoint): Laufband = arbeitet, Punkt mit Kennzeichen = wartet,
 /// weißer Punkt = fertig, verstreute graue Punkte = Fehler.
 struct AgentStateGlyph: View {
@@ -89,84 +78,42 @@ private struct WaitingDot: View {
     }
 }
 
-private extension Zustand {
-    var label: String {
-        switch self {
-        case .frage: "wartet auf dich"
-        case .fertig: "fertig"
-        case .fehler: "Fehler"
-        case .limit: "Limit erreicht"
-        case .arbeitet: "arbeitet"
-        case .ruhe: ""
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .frage: "hand.raised.fill"
-        case .fertig: "checkmark"
-        case .fehler: "exclamationmark.triangle.fill"
-        case .limit: "hourglass"
-        default: "sparkle"
-        }
-    }
-}
-
-/// Meldung, die aus der Notch herauskommt: was, wer, Klick öffnet den Chat.
+/// Meldung wie die HUDs: links App-Symbol und Zustand, rechts das Zeichen. Klick öffnet den Chat.
 struct AgentPeekView: View {
     let alert: AgentAlert
     let notch: CGSize
     @ObservedObject var agents: AgentMonitor
-    @State private var hover = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: notch.height)
-            HStack(spacing: 11) {
-                Image(systemName: alert.state.symbol)
-                    .font(.system(size: 13, weight: .semibold))
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                AppIcon(bundleID: alert.app, size: 18)
+                Text(alert.state.short)
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(.white.opacity(0.12)))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(alert.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Text("\(alert.provider) \(alert.state.label)")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.white.opacity(0.55))
-                }
-                .lineLimit(1)
-                Spacer(minLength: 6)
-                Image(systemName: "arrow.up.forward")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(hover ? 0.8 : 0.3))
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 16)
-            .frame(maxHeight: .infinity)
-            .padding(.bottom, 4)
+            .padding(.leading, 9)
+            Spacer(minLength: 0)
+            AgentStateGlyph(indicator: alert.state == .frage ? .waiting(count: 1)
+                            : alert.state == .fertig ? .done : .error, dot: 3.4)
+                .padding(.trailing, 13)
         }
+        .frame(height: notch.height)
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onTapGesture { agents.open(alert.chatID) }
     }
 }
 
-/// Liste der laufenden, wartenden und ungesehen fertigen Chats (geöffnete Notch).
+/// Laufende, wartende und ungesehen fertige Chats (geöffnete Notch ohne Musik).
 struct AgentListView: View {
     let chats: [Chat]
     @ObservedObject var agents: AgentMonitor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(chats.prefix(3), id: \.id) { c in
                 AgentRow(chat: c, unseen: agents.unseen.contains(AgentMonitor.key(c))) { agents.open(c.id) }
-            }
-            if chats.count > 3 {
-                Text("+\(chats.count - 3) weitere")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .padding(.leading, 38)
             }
             Spacer(minLength: 0)
         }
@@ -181,35 +128,40 @@ private struct AgentRow: View {
     @State private var hover = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                if chat.zustand == .arbeitet {
-                    AgentStateGlyph(indicator: .working(count: 1, tool: chat.werkzeug), dot: 3.2)
-                } else {
-                    Image(systemName: chat.zustand.symbol)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(chat.zustand == .fehler || chat.zustand == .limit ? 0.5 : 0.9))
-                }
-            }
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(.white.opacity(0.08)))
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 11) {
+            AppIcon(bundleID: AgentMonitor.app(of: chat), size: 26)
+            VStack(alignment: .leading, spacing: 0) {
                 Text(chat.titel)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(unseen || chat.zustand != .fertig ? 1 : 0.6))
-                Text("\(chat.anbieter.name) · \(chat.zustand == .arbeitet ? chat.tut : chat.zustand.label.prefix(1).uppercased() + chat.zustand.label.dropFirst())")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(unseen || chat.zustand != .fertig ? .white : Palette.secondary)
+                Text(chat.zustand == .arbeitet ? chat.tut : chat.zustand.short)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.secondary)
             }
             .lineLimit(1)
-            Spacer(minLength: 4)
-            if unseen { Circle().fill(Color(red: 0.25, green: 0.55, blue: 1)).frame(width: 6, height: 6) }
+            Spacer(minLength: 8)
+            if chat.zustand == .arbeitet {
+                AgentStateGlyph(indicator: .working(count: 1, tool: chat.werkzeug), dot: 3)
+            }
         }
-        .padding(.horizontal, 6)
-        .frame(height: 38)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(hover ? 0.07 : 0)))
+        .padding(.horizontal, 8)
+        .frame(height: 40)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.hover.opacity(hover ? 1 : 0)))
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+        .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover = h } }
         .onTapGesture(perform: action)
+    }
+}
+
+extension Zustand {
+    var short: String {
+        switch self {
+        case .frage: "Wartet"
+        case .fertig: "Fertig"
+        case .fehler: "Fehler"
+        case .limit: "Limit"
+        case .arbeitet: "Arbeitet"
+        case .ruhe: ""
+        }
     }
 }

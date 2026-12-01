@@ -8,6 +8,7 @@ struct AgentAlert: Equatable, Identifiable {
     let title: String
     let provider: String
     let state: Zustand
+    let app: String?
 }
 
 /// Sammelt den Zustand aller KI-Chats (T3 Code, Claude Code im Terminal, Kommandozeilen-Agenten,
@@ -31,6 +32,20 @@ final class AgentMonitor: ObservableObject {
 
     static let t3 = "com.t3tools.t3code"
     static func key(_ c: Chat) -> String { "\(c.id)|\(Int(c.seit.timeIntervalSince1970))" }
+
+    /// App, in der ein Chat läuft (für das Symbol)
+    static func app(of c: Chat) -> String? {
+        if let a = c.app { return a }
+        if c.id.hasPrefix(ChatApps.praefix) { return String(c.id.dropFirst(ChatApps.praefix.count)) }
+        if DateiSitzungen.quelle(c.id) != nil || c.id.hasPrefix(TerminalSitzungen.praefix) {
+            // Ohne bekannte App: Läuft T3 Code, stammt die Sitzung meist von dort, sonst aus dem Terminal
+            return NSRunningApplication.runningApplications(withBundleIdentifier: t3).isEmpty ? "com.apple.Terminal" : t3
+        }
+        return t3
+    }
+
+    /// App des wichtigsten Chats
+    var leadApp: String? { relevant.first.map(Self.app(of:)) ?? nil }
 
     var working: [Chat] { chats.filter { $0.zustand == .arbeitet } }
     var waiting: [Chat] { chats.filter { $0.zustand == .frage } }
@@ -150,7 +165,7 @@ final class AgentMonitor: ObservableObject {
         let app = c.app ?? (c.id.contains(":") ? nil : Self.t3)
         if !Pref.bool(Pref.aiNotifyWhenFront), let app, app == frontApp { return }
 
-        alert = AgentAlert(id: Self.key(c), chatID: c.id, title: c.titel, provider: c.anbieter.name, state: c.zustand)
+        alert = AgentAlert(id: Self.key(c), chatID: c.id, title: c.titel, provider: c.anbieter.name, state: c.zustand, app: Self.app(of: c))
         if Pref.bool(Pref.aiSound) {
             let name = c.zustand == .frage ? "Pop" : (c.zustand == .fertig ? "Glass" : "Basso")
             NSSound(named: name)?.play()

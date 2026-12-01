@@ -16,7 +16,9 @@ struct Track: Equatable {
     var commands: Set<Int> = []
     var skipInterval: Double = 15
 
-    var hasTrackSkip: Bool { commands.contains(4) || commands.contains(5) }
+    /// Wie bei Alcove: Bietet die Quelle Sprünge an (Videos, Podcasts), gibt es -15/+15 s, sonst Titel zurück/weiter.
+    var prefersSeconds: Bool { commands.contains(17) || commands.contains(18) }
+    var hasTrackSkip: Bool { !prefersSeconds }
 
     var identity: String { "\(bundleID)|\(title)|\(artist)|\(album)" }
 
@@ -169,10 +171,10 @@ final class NowPlayingService: ObservableObject {
         send(2)
     }
     func next() {
-        if let t = track, !t.hasTrackSkip, t.commands.contains(17) { skip(t.skipInterval) } else { send(4) }
+        if let t = track, t.prefersSeconds { skip(t.skipInterval) } else { send(4) }
     }
     func previous() {
-        if let t = track, !t.hasTrackSkip, t.commands.contains(18) { skip(-t.skipInterval) } else { send(5) }
+        if let t = track, t.prefersSeconds { skip(-t.skipInterval) } else { send(5) }
     }
     private func skip(_ d: Double) {
         guard let t = track else { return }

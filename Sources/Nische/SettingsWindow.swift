@@ -16,9 +16,10 @@ enum SettingsWindowFactory {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
-        window.toolbar = NSToolbar(identifier: "NischeSettings")
-        if #available(macOS 26.0, *) { window.toolbarStyle = .unifiedCompact } else { window.toolbarStyle = .unified }
         window.title = "Nische"
+        // Leere Symbolleiste (ohne Glas-Leiste): höhere Titelleiste, die Ampel sitzt wie bei Alcove auf Höhe der Überschrift
+        window.toolbar = NSToolbar(identifier: "NischeSettings")
+        window.toolbarStyle = .unified
         // Wie bei Alcove alle drei Knöpfe; Vergrößern ist ausgegraut (feste Größe)
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isMovableByWindowBackground = false
@@ -76,7 +77,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .display: "sun.max.fill"
         case .sound: "speaker.wave.2.fill"
         case .nowPlaying: "play.fill"
-        case .ai: "sparkles"
+        case .ai: "text.bubble.fill"
         }
     }
 
@@ -119,7 +120,7 @@ struct SettingsRoot: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-                .frame(width: 224)
+                .frame(width: 225)
                 .frame(maxHeight: .infinity)
                 .background(SettingsTheme.sidebarBackdrop)
             Rectangle().fill(SettingsTheme.divider).frame(width: 1)
@@ -144,7 +145,7 @@ struct SettingsRoot: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 52)
+        .padding(.top, 53)
         .padding(.bottom, 14)
     }
 
@@ -162,14 +163,9 @@ struct SettingsRoot: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if #available(macOS 26.0, *) {
+        VStack(alignment: .leading, spacing: 0) {
+            header.frame(height: 52)
             pane
-                .safeAreaBar(edge: .top, spacing: 0) { header.frame(height: 50) }
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                header.frame(height: 52)
-                pane
-            }
         }
     }
 
@@ -328,7 +324,6 @@ private struct GeneralPane: View {
     @AppStorage(Pref.haptics) var haptics = true
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
-    @AppStorage(Pref.showMenuBarIcon) var menuBarIcon = true
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
     @AppStorage(Pref.notchWidthAdjust) var widthAdjust = 0.0
     @AppStorage(Pref.notchHeightAdjust) var heightAdjust = 0.0
@@ -340,10 +335,7 @@ private struct GeneralPane: View {
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow("Beim Anmelden öffnen", isOn: $launchAtLogin)
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
-                ToggleRow("Notch simulieren", info: "Für Bildschirme ohne Notch, etwa einen externen Monitor.", isOn: $simulated)
-                ToggleRow("Symbol in der Menüleiste",
-                          info: "Ohne Symbol erreichst du die Einstellungen mit einem Rechtsklick auf die Notch.",
-                          isOn: $menuBarIcon)
+                ToggleRow("Notch simulieren", isOn: $simulated)
             }
             .onChange(of: launchAtLogin) { _, on in
                 do {
@@ -361,9 +353,7 @@ private struct GeneralPane: View {
                 if expandOnHover {
                     SliderRow("Verzögerung", value: $hoverDuration, range: 0...1, step: 0.1, format: seconds)
                 }
-                ToggleRow("Wischen zum Öffnen und Schließen",
-                          info: "Mit zwei Fingern auf der Notch nach unten wischen öffnet sie, nach oben schließt sie.",
-                          isOn: $swipeToToggle)
+                ToggleRow("Wischen zum Öffnen und Schließen", isOn: $swipeToToggle)
             }
 
             SettingsSection("Feinabstimmung") {
@@ -410,7 +400,7 @@ private struct DisplayPane: View {
         SettingsPage {
             AccessibilityNote()
             SettingsSection {
-                MasterToggle(pane: .display, isOn: $enabled, info: "Ersetzt die Helligkeitsanzeige von macOS.")
+                MasterToggle(pane: .display, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
                     TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
@@ -438,7 +428,7 @@ private struct SoundPane: View {
         SettingsPage {
             AccessibilityNote()
             SettingsSection {
-                MasterToggle(pane: .sound, isOn: $enabled, info: "Ersetzt die Lautstärkeanzeige von macOS.")
+                MasterToggle(pane: .sound, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
                     TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
@@ -461,8 +451,7 @@ private struct NowPlayingPane: View {
     var body: some View {
         SettingsPage {
             SettingsSection {
-                MasterToggle(pane: .nowPlaying, isOn: $enabled,
-                             info: "Zeigt, was gerade läuft: Musik, Spotify, Podcasts, Videos im Browser.")
+                MasterToggle(pane: .nowPlaying, isOn: $enabled)
                 if enabled {
                     TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig")]) { v, _ in
                         HStack(spacing: 2.5) {
@@ -474,9 +463,7 @@ private struct NowPlayingPane: View {
                     }
                     ToggleRow("Wellenform neben der Notch", isOn: $wave)
                     ToggleRow("Cover dreht sich beim Titelwechsel", isOn: $flip)
-                    ToggleRow("Seitlich wischen zum Überspringen",
-                              info: "Mit zwei Fingern auf der Notch nach links oder rechts wischen.",
-                              isOn: $swipeToSkip)
+                    ToggleRow("Seitlich wischen zum Überspringen", isOn: $swipeToSkip)
                 }
             }
         }
@@ -502,12 +489,10 @@ private struct AIPane: View {
     var body: some View {
         SettingsPage {
             SettingsSection {
-                MasterToggle(pane: .ai, isOn: $enabled,
-                             info: "Erkennt Chats in T3 Code, Claude Code, Codex und weiteren Agenten. Arbeitet eine KI, wächst die Notch zur Seite.")
+                MasterToggle(pane: .ai, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer der Meldung", value: $alertDuration, range: 3...15, step: 1) { "\(Int($0)) s" }
                     ToggleRow("Ton", isOn: $sound)
-                    ToggleRow("Auch melden, wenn die App vorne ist", isOn: $whenFront)
                 }
             }
             if enabled {
@@ -527,14 +512,10 @@ private struct AIPane: View {
                                 if !TerminalSitzungen.einrichten(on) { terminal = TerminalSitzungen.eingerichtet }
                             }
                     }
-                    ToggleRow("Chat-Apps wie ChatGPT und Gemini",
-                              info: "Liest über die Bedienungshilfen, ob gerade eine Antwort entsteht.",
-                              isOn: $chatApps)
+                    ToggleRow("ChatGPT, Gemini und andere Chat-Apps", isOn: $chatApps)
                 }
                 SettingsSection {
-                    ToggleRow("Mac wach halten, solange eine KI arbeitet",
-                              info: "Verhindert den Ruhezustand, der Bildschirm darf trotzdem ausgehen.",
-                              isOn: $keepAwake)
+                    ToggleRow("Mac wach halten, solange eine KI arbeitet", isOn: $keepAwake)
                 }
             }
         }
