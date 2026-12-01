@@ -13,6 +13,11 @@ Gemessen am 2026-12-01 aus Bildschirmfotos und Videos (60 fps). Alle Werte in pt
 Schatten nur geöffnet: weich, groß, nach unten.
 
 ## Bewegung
+Federn aus dem Programmcode von Alcove (`Spring(duration:bounce:)`, 2026-12-01 per otool ausgelesen) und per Video bestätigt:
+- Öffnen: duration 0,5, bounce 0,375 (Spitze 351 × 185, gleich wie Original).
+- Häufige weitere Werte im Code: (0,35 | 0,3), (0,3 | 0,25), (0,6 | 0,35–0,394), (0,35 | −0,198) für Schließen ohne Überschwingen.
+- Haptik über NSHapticFeedbackManager.
+
 - Zeiger auf der Notch: sofort leichtes Anschwellen (+22 Breite, +5 Höhe) in ~0,18 s.
 - Nach ~0,3 s öffnet sie: Anstieg ~0,25 s, Überschwingen auf 351 × 185, Ruhe nach ~0,55 s (Feder, leicht unterdämpft).
 - Schließen: ~0,5 s ohne Überschwingen.
