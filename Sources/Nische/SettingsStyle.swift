@@ -366,8 +366,8 @@ struct ToggleRow: View {
 
 /// Länglicher Schalter wie bei Klack: 48 × 24, Knopf als Kapsel.
 struct KlackSwitch: View {
-    /// Nische: eigener Schalter wie bei Alcove statt Liquid Glass des Systems
-    static let useSystem = false
+    /// Nische: wie BarDrop ab macOS 26 Schalter und Regler des Systems (Liquid Glass)
+    static let useSystem = true
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
 

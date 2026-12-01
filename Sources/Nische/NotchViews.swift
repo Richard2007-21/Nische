@@ -19,34 +19,31 @@ struct NotchRootView: View {
 
     var body: some View {
         let size = model.shapeSize
-        let shape = NotchShape(ear: model.ear, corner: model.corner)
-        VStack(spacing: 0) {
-            ZStack(alignment: .top) {
-                Color.black
-                content
-                    .padding(.horizontal, model.ear)
-                    .frame(width: size.width, height: size.height, alignment: .top)
-            }
-            .frame(width: size.width, height: size.height)
-            // Eine Ebene, als Ganzes zugeschnitten: Auch ausblendender Inhalt bleibt in der Form
-            .compositingGroup()
-            .clipShape(shape)
-            .overlay {
-                // Kontur wie Alcoves „Contrast outline“: hebt die Form von dunklen Hintergründen ab,
-                // oben offen, damit sie in die Menüleiste übergeht
-                // Blendet mit derselben Feder wie die Form ein, nicht vorher
-                shape.stroke(Color.white.opacity(0.1), lineWidth: 1)
-                    .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
-                    .opacity(Pref.bool(Pref.contrastOutline) && model.expanded ? 1 : 0)
-            }
-            .background(shape.fill(Color.black)
-                .shadow(color: .black.opacity(model.expanded && !Self.noShadow ? 0.32 : 0), radius: 22, y: 10))
-            .contentShape(shape)
-            .onTapGesture { if !model.expanded { model.setExpanded(true) } }
-            .contextMenu { NotchMenu(media: media) }
-            Spacer(minLength: 0)
+        // Form als Maske, deren Größe in jedem Bild neu berechnet wird. Neu eingeblendeter Inhalt
+        // steht sofort in Endgröße; so deckt das wachsende Schwarz ihn auf, statt dass er übersteht.
+        let sil = NotchSilhouette(width: size.width, height: size.height, ear: model.ear, corner: model.corner)
+        let win = NotchController.windowSize
+        ZStack(alignment: .top) {
+            Color.black
+            content
+                .padding(.horizontal, model.ear)
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .frame(maxWidth: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(width: win.width, height: win.height, alignment: .top)
+        .compositingGroup()
+        .clipShape(sil)
+        .overlay {
+            // Kontur wie Alcoves „Contrast outline“, oben offen, blendet mit der Form ein
+            sil.stroke(Color.white.opacity(0.1), lineWidth: 1)
+                .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
+                .opacity(Pref.bool(Pref.contrastOutline) && model.expanded ? 1 : 0)
+        }
+        .background(sil.fill(Color.black)
+            .shadow(color: .black.opacity(model.expanded && !Self.noShadow ? 0.32 : 0), radius: 22, y: 10))
+        .contentShape(sil)
+        .onTapGesture { if !model.expanded { model.setExpanded(true) } }
+        .contextMenu { NotchMenu(media: media) }
         .opacity(model.hidden ? 0 : 1)
         .environment(\.colorScheme, .dark)
     }
@@ -61,7 +58,9 @@ struct NotchRootView: View {
                 .animation(model.expanded ? .easeOut(duration: 0.26) : .easeIn(duration: 0.09), value: model.expanded)
                 .allowsHitTesting(model.expanded)
                 .environment(\.notchActive, model.expanded)
+            // Eigene Breite, sonst streckt die (unsichtbare) geöffnete Ansicht sie auf 345 pt
             compact
+                .frame(width: model.bodySize.width, height: model.notchSize.height)
         }
     }
 
@@ -92,6 +91,24 @@ extension EnvironmentValues {
     var notchActive: Bool {
         get { self[NotchActiveKey.self] }
         set { self[NotchActiveKey.self] = newValue }
+    }
+}
+
+/// Notch-Form mittig oben im Fenster; Breite, Höhe, Ohren und Ecken werden animiert.
+struct NotchSilhouette: Shape {
+    var width: CGFloat
+    var height: CGFloat
+    var ear: CGFloat
+    var corner: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(AnimatablePair(width, height), AnimatablePair(ear, corner)) }
+        set { width = newValue.first.first; height = newValue.first.second; ear = newValue.second.first; corner = newValue.second.second }
+    }
+
+    func path(in r: CGRect) -> Path {
+        NotchShape(ear: ear, corner: corner)
+            .path(in: CGRect(x: r.midX - width / 2, y: r.minY, width: width, height: height))
     }
 }
 
@@ -163,14 +180,15 @@ struct HUDCompactView: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 9) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
+                // Ein Symbol mit stufenlosem Wert: Wellen bzw. Strahlen kommen hinzu, statt dass
+                // das ganze Symbol neu geladen wird
+                Image(systemName: symbol, variableValue: shownLevel)
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
-                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 20)
                 if !Pref.bool(Pref.hudHideLabel) {
                     Text(state.kind == .volume ? "Ton" : "Display")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                 }
             }
@@ -194,15 +212,13 @@ struct HUDCompactView: View {
 
     private var symbol: String {
         switch state.kind {
-        case .brightness: return state.level < 0.5 ? "sun.min.fill" : "sun.max.fill"
+        case .brightness: return "sun.max.fill"
         case .volume:
-            if state.muted || state.level == 0 { return "speaker.slash.fill" }
+            if state.muted { return "speaker.slash.fill" }
             if Pref.string(Pref.soundIcon) == "device" {
                 let d = AudioOutput.currentSymbol
                 if d != "laptopcomputer" { return d }
             }
-            if state.level < 0.34 { return "speaker.wave.1.fill" }
-            if state.level < 0.67 { return "speaker.wave.2.fill" }
             return "speaker.wave.3.fill"
         }
     }
