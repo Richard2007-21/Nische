@@ -176,12 +176,12 @@ final class NowPlayingService: ObservableObject {
 
     func send(_ cmd: Int) { run(["send", String(cmd)]) }
     func togglePlayPause() {
-        // Sofort umschalten, damit die Oberfläche nicht wartet.
-        if var t = track {
-            t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.playing.toggle()
-            track = t
-        }
-        send(2)
+        // Gezielt Abspielen (0) oder Pause (1): Umschalten (2) bieten nicht alle Quellen an (YouTube in Safari)
+        guard var t = track else { return }
+        let wasPlaying = t.playing
+        t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.playing.toggle()
+        track = t
+        if t.commands.contains(wasPlaying ? 1 : 0) || t.commands.isEmpty { send(wasPlaying ? 1 : 0) } else { send(2) }
     }
     func next() {
         if let t = track, t.prefersSeconds { skip(t.skipInterval) } else { send(4) }
