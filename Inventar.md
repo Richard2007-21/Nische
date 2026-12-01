@@ -1,6 +1,6 @@
 # Inventar: Funktionen und Einstellungen von Alcove 1.7.9
 
-Quelle: Einstellungsschlüssel und Texte aus dem Programm (otool, Localizable.strings), Einstellungsfenster. Stand 2026-12-01.
+Quelle: Einstellungsschlüssel und Texte aus dem Programm (otool, Localizable.strings), Einstellungsfenster. Stand 2026-12-01. Werkzeuge: REA (Ghidra-Dekompilierung, Asset-Katalog), otool, dyld_info, Bildschirmvideos.
 Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feedback).
 
 ## Allgemein
@@ -11,7 +11,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] In Aufnahmen ausblenden (hideFromScreenCapture)
 - [x] Notch simulieren
 - [x] Anzeigen auf (Hauptdisplay / integriert; Alcove zusätzlich: bestimmtes Display, alle Displays)
-- [ ] Ruhe-Aktivität: zuletzt / Musik / Kalender / Duo / keine (idleActivity, mostRecentActivity, forceEnableActivity)
+- [x] Ruhe-Aktivität Kalender/Keine (zuletzt, Musik, Duo fehlen)
 - [x] Kontur (Contrast outline)
 - [ ] Fortlaufende Unschärfe (progressiveBlur)
 - [x] Haptik
@@ -26,12 +26,12 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 
 ## Mitteilungen
 ### Akku
-- [ ] Akku-Aktivität (enableBattery): Laden, schwacher Akku, Stromsparmodus
-- [ ] Prozent ausblenden, Name ausblenden (hideBatteryPercentage, hideBatteryLabel)
-- [ ] Warnen bei schwachem Akku, Schwelle, Ton (warnOnLowBattery, lowBatteryThreshold, playSoundOnLowBattery)
-- [ ] Bei Stromsparmodus melden (notifyOnLowPowerMode)
+- [x] Akku-Aktivität (enableBattery): Laden, schwacher Akku, Stromsparmodus
+- [x] Prozent ausblenden (Name ausblenden fehlt noch)
+- [x] Warnen bei schwachem Akku, Schwelle, Ton
+- [x] Bei Stromsparmodus melden
 ### Verbindungen (Kopfhörer)
-- [ ] Verbunden/getrennt mit Akku (enableConnectivity, connectivityDuration)
+- [x] Verbunden (über Wechsel der Tonausgabe), Dauer; Akkustand der Kopfhörer fehlt noch
 - [ ] Warnen bei schwachem Akku der Kopfhörer, Schwelle, Ton
 - [ ] Darstellung: 3D-Modelle / Symbole (connectivityModel) – 3D-Videos stammen von Alcove, nur Symbole möglich
 ### Fokus
@@ -40,11 +40,11 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [ ] Erlaubte Mitteilungen im Fokus (allow…WhenFocused)
 ### Display (Helligkeit)
 - [x] Ersetzen, Dauer, Balken (Weiß/Akzent/Leuchten), Prozent, Name ausblenden, Übergang
-- [ ] Eigene Dauer und eigener Balkenstil getrennt von Ton (brightnessDuration, brightnessProgressStyle)
+- [x] Eigene Dauer (eigener Balkenstil fehlt noch)
 ### Ton (Lautstärke)
 - [x] Ersetzen, Dauer, Prozent, Name ausblenden, Symbol/Gerät
 - [ ] Balken „Dezibel“ statt Leuchten (volumeProgressStyle)
-- [ ] Eigene Dauer (volumeDuration)
+- [x] Eigene Dauer
 
 ## Live-Aktivitäten
 ### Now Playing
@@ -57,8 +57,8 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [ ] Verbleibende Zeit anzeigen (showRemainingTime)
 - [ ] Rechtsklickmenü der Medien (Zurück, Weiter, Quelle, Geschwindigkeit, Link kopieren)
 ### Kalender
-- [ ] Kalender-Aktivität und Ruhe-Ansicht (Tag, nächste Termine, „Keine weiteren Termine“)
-- [ ] Zeit vor Termin, Ton bei Termin, stündlicher Gong, Kalenderfarbe
+- [x] Kalender-Ruhe-Ansicht (Tag, nächste Termine, „Keine weiteren Termine“)
+- [x] Zeit vor Termin (Hinweis), Kalenderfarbe; Ton bei Termin und stündlicher Gong fehlen
 - [ ] Während Terminen Aktivität aus, Wetter an leeren Tagen, Terminmarkierungen, Monatsansicht
 - [ ] „Zeit zu gehen“ mit Verkehrsmittel und Puffer
 - [ ] Kalender auswählen, Schnellvorschau vor/zu Beginn
