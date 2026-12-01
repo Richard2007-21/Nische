@@ -10,19 +10,19 @@ enum Activity: Equatable {
 }
 
 enum Motion {
-    /// Öffnen: leicht unterdämpft, überschwingt wie das Original (~3 % Breite, ~6 % Höhe).
-    static let open = Animation.spring(response: 0.42, dampingFraction: 0.66)
-    /// Schließen: ohne Überschwingen.
-    static let close = Animation.spring(response: 0.4, dampingFraction: 1)
-    /// Aktivität wächst seitlich heraus.
-    static let grow = Animation.spring(response: 0.5, dampingFraction: 0.86)
-    /// Erst in die Notch zurückziehen, bevor eine andere Aktivität kommt.
-    static let shrink = Animation.easeIn(duration: 0.2)
-    static let shrinkDuration = 0.21
+    // Federn wie in Alcove: Werte aus dessen Programmcode (Spring(duration:bounce:)),
+    // per Video bestätigt (Öffnen überschwingt ~7 %, Spitze nach ~0,3 s).
+    static let open = Animation.spring(duration: 0.5, bounce: 0.375)
+    static let close = Animation.spring(duration: 0.32, bounce: -0.195)
+    /// Aktivität wächst seitlich heraus (ohne Überschwingen, ~0,5 s).
+    static let grow = Animation.spring(duration: 0.45, bounce: -0.1)
+    /// Erst in die Notch zurückziehen, bevor eine andere Aktivität kommt (~0,3 s).
+    static let shrink = Animation.spring(duration: 0.35, bounce: -0.198)
+    static let shrinkDuration = 0.3
     /// Leichtes Anschwellen unter dem Zeiger.
-    static let bloom = Animation.spring(response: 0.24, dampingFraction: 0.78)
+    static let bloom = Animation.spring(duration: 0.3, bounce: 0.25)
     /// Gummiband am Anschlag.
-    static let rubber = Animation.spring(response: 0.28, dampingFraction: 0.5)
+    static let rubber = Animation.spring(duration: 0.3, bounce: 0.5)
 }
 
 @MainActor

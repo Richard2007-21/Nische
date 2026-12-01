@@ -170,7 +170,6 @@ final class AgentMonitor: ObservableObject {
             let name = c.zustand == .frage ? "Pop" : (c.zustand == .fertig ? "Glass" : "Basso")
             NSSound(named: name)?.play()
         }
-        if Pref.bool(Pref.haptics) { Haptics.tap() }
         alertHide?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.alert = nil }
         alertHide = w

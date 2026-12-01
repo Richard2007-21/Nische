@@ -80,7 +80,7 @@ final class NotchController {
         // Nach jeder Zustandsänderung die Klickfläche neu prüfen.
         model.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.mouseMoved() }
+            .sink { [weak self] in self?.mouseMoved(fromUser: false) }
             .store(in: &bag)
     }
 
@@ -125,12 +125,20 @@ final class NotchController {
 
     // MARK: Maus
 
-    private func mouseMoved() {
+    /// Nach dem Schließen öffnet das Darüberfahren erst wieder, wenn der Zeiger die Notch einmal
+    /// verlassen hat. Sonst klappte sie unter dem Zeiger sofort wieder auf und vibrierte doppelt.
+    private var hoverArmed = true
+    private var wasExpanded = false
+
+    private func mouseMoved(fromUser: Bool = true) {
         guard !model.hidden else { panel.ignoresMouseEvents = true; return }
         let p = NSEvent.mouseLocation
         let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
-        model.setHovering(inside && !model.expanded && model.shown != .hud)
+        if wasExpanded && !model.expanded { hoverArmed = false; hoverTimer?.cancel(); hoverTimer = nil }
+        wasExpanded = model.expanded
+        if !inside { hoverArmed = true }
+        model.setHovering(inside && hoverArmed && !model.expanded && model.shown != .hud && model.shown != .peek)
 
         if model.expanded {
             let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p)
@@ -145,8 +153,8 @@ final class NotchController {
             return
         }
 
-        guard Pref.bool(Pref.expandOnHover) else { return }
-        if inside {
+        guard Pref.bool(Pref.expandOnHover), hoverArmed else { return }
+        if inside, fromUser {
             if hoverTimer == nil {
                 let w = DispatchWorkItem { [weak self] in
                     guard let self else { return }
@@ -158,7 +166,7 @@ final class NotchController {
                 hoverTimer = w
                 DispatchQueue.main.asyncAfter(deadline: .now() + max(0, Pref.double(Pref.hoverDuration)), execute: w)
             }
-        } else {
+        } else if !inside {
             hoverTimer?.cancel(); hoverTimer = nil
         }
     }
