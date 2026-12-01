@@ -20,6 +20,7 @@ struct Notice: Equatable {
     var tint: Color = .white
     var trailing: Trailing = .none
     var id = UUID()
+    var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
 }
 
 // MARK: - Akku
@@ -133,10 +134,12 @@ struct NoticeView: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(notice.tint)
                     .frame(width: 18)
-                Text(notice.label)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                if !(notice.isBattery && Pref.bool(Pref.hideBatteryLabel)) {
+                    Text(notice.label)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
             }
             .padding(.leading, 9)
             .frame(width: wing, alignment: .leading)

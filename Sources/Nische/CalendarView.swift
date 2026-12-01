@@ -22,6 +22,7 @@ final class CalendarService: ObservableObject {
     private let store = EKEventStore()
     private var timer: Timer?
     private var announced: Set<String> = []
+    private var lastChime: Int?
 
     func start() {
         guard Pref.bool(Pref.enableCalendar) else { return }
@@ -34,7 +35,7 @@ final class CalendarService: ObservableObject {
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
         }
-        let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.reload() } }
+        let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.reload() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -64,7 +65,15 @@ final class CalendarService: ObservableObject {
             if left > 0, left <= lead {
                 announced.insert(e.id)
                 onSoon?(e)
+                if Pref.bool(Pref.calendarSound) { NSSound(named: "Glass")?.play() }
             }
+        }
+        // Stündlicher Gong zur vollen Stunde
+        let minute = cal.component(.minute, from: now)
+        let hour = cal.component(.hour, from: now)
+        if Pref.bool(Pref.hourlyChime), minute == 0, lastChime != hour {
+            lastChime = hour
+            NSSound(named: "Tink")?.play()
         }
     }
 }

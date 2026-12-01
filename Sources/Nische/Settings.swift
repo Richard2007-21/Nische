@@ -36,6 +36,15 @@ enum Pref {
     static let timeBeforeEvent = "timeBeforeEvent"
     static let useCalendarColor = "useCalendarColor"
     static let idleActivity = "idleActivity" // calendar, none
+    static let hideInMissionControl = "hideInMissionControl"
+    static let hideWhileGaming = "hideWhileGaming"
+    static let hideBatteryLabel = "hideBatteryLabel"
+    static let volumeStyle = "volumeStyle" // white, accent, decibel
+    static let brightnessStyle = "brightnessStyle" // white, accent, stylized
+    static let showRemainingTime = "showRemainingTime"
+    static let swipeToDismiss = "swipeToDismiss"
+    static let calendarSound = "calendarSound"
+    static let hourlyChime = "hourlyChime"
     static let notchWidthAdjust = "notchWidthAdjust"
     static let notchHeightAdjust = "notchHeightAdjust"
 
@@ -98,6 +107,15 @@ enum Pref {
             timeBeforeEvent: 10.0,
             useCalendarColor: true,
             idleActivity: "calendar",
+            hideInMissionControl: true,
+            hideWhileGaming: false,
+            hideBatteryLabel: false,
+            volumeStyle: "white",
+            brightnessStyle: "white",
+            showRemainingTime: true,
+            swipeToDismiss: true,
+            calendarSound: false,
+            hourlyChime: false,
             notchWidthAdjust: 0.0,
             notchHeightAdjust: 0.0,
             enableNowPlaying: true,

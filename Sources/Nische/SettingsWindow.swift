@@ -320,7 +320,9 @@ private struct BarPreview: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(Color(white: 0.25))
-            Capsule().fill(style == "accent" ? Color(nsColor: .controlAccentColor) : .white)
+            Capsule().fill(style == "accent" ? AnyShapeStyle(Color(nsColor: .controlAccentColor))
+                           : style == "decibel" ? AnyShapeStyle(LinearGradient(colors: [AlcoveColor.charging, AlcoveColor.amber], startPoint: .leading, endPoint: .trailing))
+                           : AnyShapeStyle(Color.white))
                 .frame(width: 34)
                 .shadow(color: style == "stylized" ? .white.opacity(0.7) : .clear, radius: 4)
         }
@@ -343,6 +345,9 @@ private struct GeneralPane: View {
     @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
+    @AppStorage(Pref.hideInMissionControl) var hideMC = true
+    @AppStorage(Pref.hideWhileGaming) var hideGaming = false
+    @AppStorage(Pref.swipeToDismiss) var swipeDismiss = true
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
     @AppStorage(Pref.displayChoice) var display = "builtin"
     @AppStorage(Pref.idleActivity) var idle = "calendar"
@@ -356,6 +361,8 @@ private struct GeneralPane: View {
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow("Beim Anmelden öffnen", isOn: $launchAtLogin)
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
+                ToggleRow("In Mission Control ausblenden", isOn: $hideMC)
+                ToggleRow("Beim Spielen ausblenden", isOn: $hideGaming)
                 ToggleRow("In Aufnahmen ausblenden", isOn: $hideFromCapture)
                 ToggleRow("Notch simulieren", isOn: $simulated)
                 PickerRow("Ruhe-Aktivität", selection: $idle,
@@ -385,6 +392,7 @@ private struct GeneralPane: View {
             SettingsSection("Gesten") {
                 ToggleRow("Wischen zum Öffnen", isOn: $swipeToToggle)
                 ToggleRow("Wischen zum Überspringen", isOn: $swipeToSkip)
+                ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
             }
 
             SettingsSection("Feinabstimmung") {
@@ -418,8 +426,9 @@ private struct AccessibilityNote: View {
 
 private struct BarStylePicker: View {
     @Binding var style: String
+    var third: (String, String) = ("stylized", "Leuchten")
     var body: some View {
-        TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
+        TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), third]) { v, _ in
             BarPreview(style: v)
         }
     }
@@ -430,7 +439,7 @@ private struct DisplayPane: View {
     @AppStorage(Pref.brightnessDuration) var duration = 1.5
     @AppStorage(Pref.hudShowPercentage) var percentage = false
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
-    @AppStorage(Pref.hudProgressStyle) var style = "stylized"
+    @AppStorage(Pref.brightnessStyle) var style = "white"
     @AppStorage(Pref.brightnessSpeed) var speed = "fast"
 
     var body: some View {
@@ -459,7 +468,7 @@ private struct SoundPane: View {
     @AppStorage(Pref.volumeDuration) var duration = 1.5
     @AppStorage(Pref.hudShowPercentage) var percentage = false
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
-    @AppStorage(Pref.hudProgressStyle) var style = "stylized"
+    @AppStorage(Pref.volumeStyle) var style = "white"
     @AppStorage(Pref.soundIcon) var icon = "device"
 
     var body: some View {
@@ -469,7 +478,7 @@ private struct SoundPane: View {
                 MasterToggle(pane: .sound, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
-                    BarStylePicker(style: $style)
+                    BarStylePicker(style: $style, third: ("decibel", "Dezibel"))
                     ToggleRow("Prozent", isOn: $percentage)
                     ToggleRow("Name ausblenden", isOn: $hideLabel)
                     TilePicker(selection: $icon, options: [("symbol", "Symbol"), ("device", "Gerät")]) { v, _ in
@@ -492,6 +501,7 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
     @AppStorage(Pref.hideTitleExtras) var extras = false
     @AppStorage(Pref.extraControl) var control = "none"
+    @AppStorage(Pref.showRemainingTime) var remaining = true
 
     var body: some View {
         SettingsPage {
@@ -512,6 +522,7 @@ private struct NowPlayingPane: View {
                     ToggleRow("Cover drehen", isOn: $flip)
                     ToggleRow("Bei offener App ausblenden", isOn: $hideFront)
                     ToggleRow("Titelzusätze ausblenden", isOn: $extras)
+                    ToggleRow("Restzeit statt Länge", isOn: $remaining)
                     TilePicker(selection: $control, options: [("none", "Keiner"), ("shuffle", "Mischen"), ("repeat", "Wiederholen"), ("copy", "Kopieren")], dark: false) { v, on in
                         Image(systemName: v == "none" ? "circle.slash" : v == "shuffle" ? "shuffle" : v == "repeat" ? "repeat" : "link")
                             .font(.system(size: 14, weight: .semibold))
@@ -576,6 +587,7 @@ private struct AIPane: View {
 private struct BatteryPane: View {
     @AppStorage(Pref.enableBattery) var enabled = true
     @AppStorage(Pref.hideBatteryPercentage) var hidePercent = false
+    @AppStorage(Pref.hideBatteryLabel) var hideLabel = false
     @AppStorage(Pref.warnOnLowBattery) var warn = true
     @AppStorage(Pref.lowBatteryThreshold) var threshold = 20.0
     @AppStorage(Pref.playSoundOnLowBattery) var sound = false
@@ -587,6 +599,7 @@ private struct BatteryPane: View {
                 MasterToggle(pane: .battery, isOn: $enabled)
                 if enabled {
                     ToggleRow("Prozent ausblenden", isOn: $hidePercent)
+                    ToggleRow("Name ausblenden", isOn: $hideLabel)
                     ToggleRow("Bei Stromsparmodus melden", isOn: $lowPower)
                 }
             }
@@ -624,6 +637,8 @@ private struct CalendarPane: View {
     @AppStorage(Pref.calendarPeek) var peek = true
     @AppStorage(Pref.timeBeforeEvent) var before = 10.0
     @AppStorage(Pref.useCalendarColor) var color = true
+    @AppStorage(Pref.calendarSound) var sound = false
+    @AppStorage(Pref.hourlyChime) var chime = false
 
     var body: some View {
         SettingsPage {
@@ -631,6 +646,7 @@ private struct CalendarPane: View {
                 MasterToggle(pane: .calendar, isOn: $enabled)
                 if enabled {
                     ToggleRow("Kalenderfarbe", isOn: $color)
+                    ToggleRow("Stündlicher Gong", isOn: $chime)
                 }
             }
             if enabled {
@@ -638,6 +654,7 @@ private struct CalendarPane: View {
                     ToggleRow("Hinweis", isOn: $peek)
                     if peek {
                         SliderRow("Vorlauf", value: $before, range: 1...60, step: 1) { "\(Int($0)) Min" }
+                        ToggleRow("Ton", isOn: $sound)
                     }
                 }
             }

@@ -67,13 +67,40 @@ final class NotchModel: ObservableObject {
     var agentIndicator: AgentIndicator? { agents.indicator }
 
 
+    /// Weggewischte Aktivität mit Kennung; kommt erst bei einer Änderung (neuer Titel, neue Meldung) wieder
+    private var dismissed: (Activity, String)?
+
+    private func identity(of a: Activity) -> String {
+        switch a {
+        case .media: return media.track?.identity ?? ""
+        case .ai: return agents.working.map(\.id).joined()
+        case .peek: return agents.alert?.id ?? ""
+        case .notice: return notice?.id.uuidString ?? ""
+        default: return ""
+        }
+    }
+
+    func dismissCurrent() {
+        dismissed = (shown, identity(of: shown))
+        if shown == .peek { agents.dismissAlert() }
+        if shown == .notice { notice = nil }
+        if shown == .hud { hud = nil }
+        Haptics.tap()
+        update()
+    }
+
+    private func isDismissed(_ a: Activity) -> Bool {
+        guard let d = dismissed, d.0 == a else { return false }
+        return d.1 == identity(of: a)
+    }
+
     private var desired: Activity {
         if wantsExpanded { return .expanded }
         if hud != nil { return .hud }
         if notice != nil { return .notice }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
-        if showsCompactMedia { return .media }
-        if agentIndicator != nil { return .ai }
+        if showsCompactMedia, !isDismissed(.media) { return .media }
+        if agentIndicator != nil, !isDismissed(.ai) { return .ai }
         return .closed
     }
 

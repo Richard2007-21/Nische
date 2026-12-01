@@ -210,7 +210,7 @@ struct HUDCompactView: View {
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Palette.secondary)
                 }
-                LevelBar(level: shownLevel)
+                LevelBar(level: shownLevel, style: Pref.string(state.kind == .volume ? Pref.volumeStyle : Pref.brightnessStyle))
                     .frame(width: 67.5 + stretch, height: 4.5)
             }
             .padding(.trailing, 11.5)
@@ -236,6 +236,7 @@ struct HUDCompactView: View {
 
 struct LevelBar: View {
     let level: Double
+    var style = "white"
 
     var body: some View {
         GeometryReader { g in
@@ -251,14 +252,16 @@ struct LevelBar: View {
         .animation(.spring(response: 0.22, dampingFraction: 0.9), value: level)
     }
 
-    private var fill: Color {
-        switch Pref.string(Pref.hudProgressStyle) {
-        case "accent": return .accentColor
-        default: return .white
+    private var fill: AnyShapeStyle {
+        switch style {
+        case "accent": return AnyShapeStyle(Color.accentColor)
+        // „Dezibel“ wie Alcove: grün, zum Ende hin gelb
+        case "decibel": return AnyShapeStyle(LinearGradient(colors: [AlcoveColor.charging, AlcoveColor.amber], startPoint: .leading, endPoint: .trailing))
+        default: return AnyShapeStyle(Color.white)
         }
     }
 
-    private var glow: Color { Pref.string(Pref.hudProgressStyle) == "stylized" ? .white.opacity(0.55) : .clear }
+    private var glow: Color { style == "stylized" ? .white.opacity(0.55) : .clear }
 }
 
 // MARK: - Geöffnet
@@ -416,7 +419,8 @@ struct ProgressRow: View {
                 }
                 .frame(height: 12)
                 .alwaysHover { h in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovering = h } }
-                Text("-" + format(max(0, track.duration - elapsed)))
+                Text(Pref.bool(Pref.showRemainingTime) ? "-" + format(max(0, track.duration - elapsed)) : format(track.duration))
+                    .onTapGesture { UserDefaults.standard.set(!Pref.bool(Pref.showRemainingTime), forKey: Pref.showRemainingTime) }
             }
             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
             .foregroundStyle(Palette.secondary)

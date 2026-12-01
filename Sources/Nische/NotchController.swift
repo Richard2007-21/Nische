@@ -114,6 +114,10 @@ final class NotchController {
         if model.notchSize != size { model.notchSize = size }
 
         panel.sharingType = Pref.bool(Pref.hideFromCapture) ? .none : .readOnly
+        // „transient“ blendet das Fenster in Mission Control aus
+        panel.collectionBehavior = Pref.bool(Pref.hideInMissionControl)
+            ? [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
+            : [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         let w = Self.windowSize
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
@@ -200,6 +204,12 @@ final class NotchController {
             let p = max(-1, min(1, dy / 40))
             let towardsOpen = !model.expanded && p > 0
             let towardsClose = model.expanded && p < 0
+            // Zu und nach oben gewischt: aktuelle Aktivität wegwischen (wie Alcove)
+            if !model.expanded, dy < -40, Pref.bool(Pref.swipeToDismiss), model.shown.isCompact || model.shown == .peek {
+                scrollLocked = true
+                model.dismissCurrent()
+                return
+            }
             withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.86)) {
                 model.pull = towardsOpen ? p : (towardsClose ? p * 0.6 : 0)
             }
@@ -219,8 +229,15 @@ final class NotchController {
     // MARK: Vollbild
 
     private func updateFullscreen() {
-        guard Pref.bool(Pref.hideInFullscreen), let s = screen,
-              let app = NSWorkspace.shared.frontmostApplication else { model.hidden = false; return }
+        guard let app = NSWorkspace.shared.frontmostApplication else { model.hidden = false; return }
+        // Beim Spielen ausblenden: App gehört zur Kategorie Spiele
+        if Pref.bool(Pref.hideWhileGaming), let url = app.bundleURL,
+           let cat = Bundle(url: url)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String,
+           cat.contains("games") {
+            if !model.hidden { model.hidden = true }
+            return
+        }
+        guard Pref.bool(Pref.hideInFullscreen), let s = screen else { model.hidden = false; return }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let mainH = NSScreen.screens.first?.frame.height ?? s.frame.height
         // CG-Koordinaten: Ursprung oben links.

@@ -6,8 +6,8 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 ## Allgemein
 - [x] Beim Anmelden öffnen
 - [x] Im Vollbild ausblenden
-- [ ] In Mission Control ausblenden (hideWhileInMissionControl)
-- [ ] Beim Spielen ausblenden (hideWhileGaming)
+- [x] In Mission Control ausblenden
+- [x] Beim Spielen ausblenden (App-Kategorie Spiele)
 - [x] In Aufnahmen ausblenden (hideFromScreenCapture)
 - [x] Notch simulieren
 - [x] Anzeigen auf (Hauptdisplay / integriert; Alcove zusätzlich: bestimmtes Display, alle Displays)
@@ -18,7 +18,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Beim Darüberfahren öffnen, Verzögerung
 - [x] Wischen zum Öffnen
 - [x] Wischen zum Überspringen
-- [ ] Wischen zum Wegwischen der Aktivität (swipeToDismiss)
+- [x] Nach oben wischen zum Ausblenden der Aktivität
 - [ ] Wischen zum Wechseln der Aktivität (swipeToCycleActivity)
 - [ ] Natürliche Bewegung (naturalMovement)
 - [ ] Akzentfarbe für Gesten
@@ -27,7 +27,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 ## Mitteilungen
 ### Akku
 - [x] Akku-Aktivität (enableBattery): Laden, schwacher Akku, Stromsparmodus
-- [x] Prozent ausblenden (Name ausblenden fehlt noch)
+- [x] Prozent ausblenden, Name ausblenden
 - [x] Warnen bei schwachem Akku, Schwelle, Ton
 - [x] Bei Stromsparmodus melden
 ### Verbindungen (Kopfhörer)
@@ -40,25 +40,25 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [ ] Erlaubte Mitteilungen im Fokus (allow…WhenFocused)
 ### Display (Helligkeit)
 - [x] Ersetzen, Dauer, Balken (Weiß/Akzent/Leuchten), Prozent, Name ausblenden, Übergang
-- [x] Eigene Dauer (eigener Balkenstil fehlt noch)
+- [x] Eigene Dauer und eigener Balkenstil
 ### Ton (Lautstärke)
 - [x] Ersetzen, Dauer, Prozent, Name ausblenden, Symbol/Gerät
-- [ ] Balken „Dezibel“ statt Leuchten (volumeProgressStyle)
+- [x] Balken „Dezibel“ (eigener Stil für Ton)
 - [x] Eigene Dauer
 
 ## Live-Aktivitäten
 ### Now Playing
 - [x] Anzeige, Ruhedauer (hideIdleDuration), Wellenform-Farbe, Wellenform, Cover drehen
 - [x] Bei offener App ausblenden, Titelzusätze ausblenden, Extra-Knopf
-- [ ] Titel-Abzeichen: Keins / Explicit / Format (Lossless, Dolby)
+- [-] Titel-Abzeichen: MediaRemote liefert über den Adapter keine Explicit-/Format-Angabe
 - [ ] Verlauf als Farbe (Gradient wie Alcove)
 - [ ] Live-Wellenform aus dem Ton (braucht Audioaufnahme-Freigabe)
 - [ ] Quelle: Automatisch / Musik / Spotify / System
-- [ ] Verbleibende Zeit anzeigen (showRemainingTime)
+- [x] Restzeit oder Länge (auch per Klick auf die Zeit)
 - [ ] Rechtsklickmenü der Medien (Zurück, Weiter, Quelle, Geschwindigkeit, Link kopieren)
 ### Kalender
 - [x] Kalender-Ruhe-Ansicht (Tag, nächste Termine, „Keine weiteren Termine“)
-- [x] Zeit vor Termin (Hinweis), Kalenderfarbe; Ton bei Termin und stündlicher Gong fehlen
+- [x] Zeit vor Termin (Hinweis, Ton), Kalenderfarbe, stündlicher Gong
 - [ ] Während Terminen Aktivität aus, Wetter an leeren Tagen, Terminmarkierungen, Monatsansicht
 - [ ] „Zeit zu gehen“ mit Verkehrsmittel und Puffer
 - [ ] Kalender auswählen, Schnellvorschau vor/zu Beginn
