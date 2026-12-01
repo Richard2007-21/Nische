@@ -250,13 +250,13 @@ struct ExpandedMediaView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: notch.height - 1)
+            Color.clear.frame(height: notch.height + 1)
             // Cover, Titel, Wellenform
             HStack(alignment: .top, spacing: 0) {
                 Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 6, flipKey: media.trackChange)
                     // Pausiert wird das Cover wie bei Alcove dunkler und blasser
                     .saturation(track.playing ? 1 : 0.55)
-                    .opacity(track.playing ? 1 : 0.6)
+                    .opacity(track.playing ? 1 : 0.42)
                     .animation(.easeOut(duration: 0.3), value: track.playing)
                     .onTapGesture { media.openSourceApp() }
                     .frame(width: 55.5, height: 44, alignment: .topLeading)
@@ -277,7 +277,7 @@ struct ExpandedMediaView: View {
 
             ProgressRow(media: media, track: track)
                 .padding(.horizontal, 21)
-                .padding(.top, 13)
+                .padding(.top, 11)
 
             ControlsRow(media: media, track: track)
                 .padding(.top, 10)
