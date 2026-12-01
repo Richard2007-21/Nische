@@ -12,6 +12,8 @@ enum Palette {
 }
 
 struct NotchRootView: View {
+    static let noShadow = ProcessInfo.processInfo.environment["NISCHE_NOSHADOW"] != nil
+    static let noBlur = ProcessInfo.processInfo.environment["NISCHE_NOBLUR"] != nil
     @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
 
@@ -32,14 +34,13 @@ struct NotchRootView: View {
             .overlay {
                 // Kontur wie Alcoves „Contrast outline“: hebt die Form von dunklen Hintergründen ab,
                 // oben offen, damit sie in die Menüleiste übergeht
-                if Pref.bool(Pref.contrastOutline), model.shown != .closed {
-                    shape.stroke(Color.white.opacity(0.16), lineWidth: 1)
-                        .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
-                        .transition(.opacity)
-                }
+                // Blendet mit derselben Feder wie die Form ein, nicht vorher
+                shape.stroke(Color.white.opacity(0.1), lineWidth: 1)
+                    .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
+                    .opacity(Pref.bool(Pref.contrastOutline) && model.expanded ? 1 : 0)
             }
             .background(shape.fill(Color.black)
-                .shadow(color: .black.opacity(model.expanded ? 0.32 : 0), radius: 22, y: 10))
+                .shadow(color: .black.opacity(model.expanded && !Self.noShadow ? 0.32 : 0), radius: 22, y: 10))
             .contentShape(shape)
             .onTapGesture { if !model.expanded { model.setExpanded(true) } }
             .contextMenu { NotchMenu(media: media) }
@@ -50,42 +51,58 @@ struct NotchRootView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    @ViewBuilder private var content: some View {
-        switch model.shown {
-        case .expanded:
-            // Feste Größe: Die Form schneidet zu, der Inhalt wird beim Zusammenziehen nicht gestaucht
+    private var content: some View {
+        ZStack(alignment: .top) {
+            // Immer vorhanden, nur ein- und ausgeblendet: Beim ersten Öffnen aufzubauen kostete
+            // zwei Bilder (sichtbarer Ruckler). Animationen darin ruhen, solange sie zu ist.
             ExpandedView(model: model, media: media, agents: model.agents)
                 .frame(width: 345, height: model.notchSize.height + 143, alignment: .top)
-                .transition(.blurFade(scale: 0.92))
+                .modifier(BlurFade(active: !model.expanded, scale: 0.92))
+                .animation(model.expanded ? .easeOut(duration: 0.26) : .easeIn(duration: 0.09), value: model.expanded)
+                .allowsHitTesting(model.expanded)
+                .environment(\.notchActive, model.expanded)
+            compact
+        }
+    }
+
+    @ViewBuilder private var compact: some View {
+        switch model.shown {
         case .hud:
             if let hud = model.hud {
                 HUDCompactView(state: hud, notch: model.notchSize, stretch: model.stretch)
-                    .frame(width: model.notchSize.width + model.hudWing * 2 + model.stretch * 2)
                     .transition(.blurFade(scale: 0.85))
             }
         case .peek:
             if let alert = model.agents.alert {
                 AgentPeekView(alert: alert, notch: model.notchSize, agents: model.agents)
-                    .frame(width: model.notchSize.width + model.hudWing * 2)
                     .transition(.blurFade(scale: 0.85))
             }
         case .media, .ai:
             CompactView(model: model, media: media, notch: model.notchSize)
                 .transition(.blurFade(scale: 0.8))
-        case .closed:
+        case .closed, .expanded:
             EmptyView()
         }
     }
 }
 
+private struct NotchActiveKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    /// Geöffnete Ansicht sichtbar? Sonst ruhen Lauftext, Wellenform und Zeitleiste.
+    var notchActive: Bool {
+        get { self[NotchActiveKey.self] }
+        set { self[NotchActiveKey.self] = newValue }
+    }
+}
+
 // MARK: - Übergang mit Unschärfe
 
-private struct BlurFade: ViewModifier {
+struct BlurFade: ViewModifier {
     let active: Bool
     let scale: CGFloat
     func body(content: Content) -> some View {
         content
-            .blur(radius: active ? 10 : 0)
+            .blur(radius: active && !NotchRootView.noBlur ? 10 : 0)
             .opacity(active ? 0 : 1)
             .scaleEffect(active ? scale : 1, anchor: .top)
     }
@@ -133,7 +150,7 @@ struct CompactView: View {
         .frame(height: notch.height)
     }
 
-    private var waveColor: Color { Pref.string(Pref.nowPlayingColor) == "artwork" ? media.artworkColor : Palette.secondary }
+    private var waveColor: Color { waveTint(media) }
 }
 
 // MARK: - HUD: Symbol und Name links, Balken rechts
@@ -147,13 +164,15 @@ struct HUDCompactView: View {
         HStack(spacing: 0) {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 20)
-                Text(state.kind == .volume ? "Ton" : "Display")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                if !Pref.bool(Pref.hudHideLabel) {
+                    Text(state.kind == .volume ? "Ton" : "Display")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
             }
             .padding(.leading, 9)
             Spacer(minLength: 0)
@@ -178,6 +197,10 @@ struct HUDCompactView: View {
         case .brightness: return state.level < 0.5 ? "sun.min.fill" : "sun.max.fill"
         case .volume:
             if state.muted || state.level == 0 { return "speaker.slash.fill" }
+            if Pref.string(Pref.soundIcon) == "device" {
+                let d = AudioOutput.currentSymbol
+                if d != "laptopcomputer" { return d }
+            }
             if state.level < 0.34 { return "speaker.wave.1.fill" }
             if state.level < 0.67 { return "speaker.wave.2.fill" }
             return "speaker.wave.3.fill"
@@ -261,7 +284,7 @@ struct ExpandedMediaView: View {
                     .onTapGesture { media.openSourceApp() }
                     .frame(width: 55.5, height: 44, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: -2) {
-                    Marquee(text: track.title, font: .system(size: 13.5, weight: .semibold), color: .white)
+                    Marquee(text: cleanTitle(track.title), font: .system(size: 13.5, weight: .semibold), color: .white)
                     Marquee(text: track.artist.isEmpty ? track.album : track.artist,
                             font: .system(size: 13.5), color: Palette.secondary)
                 }
@@ -285,7 +308,16 @@ struct ExpandedMediaView: View {
         }
     }
 
-    private var waveColor: Color { Pref.string(Pref.nowPlayingColor) == "artwork" ? media.artworkColor : Palette.secondary }
+    private var waveColor: Color { waveTint(media) }
+}
+
+/// Farbe der Wellenform: grau, Coverfarbe oder (Verlauf) etwas heller gezogene Coverfarbe
+@MainActor func waveTint(_ media: NowPlayingService) -> Color {
+    switch Pref.string(Pref.nowPlayingColor) {
+    case "artwork": return media.artworkColor
+    case "gradient": return Color(nsColor: NSColor(media.artworkColor).blended(withFraction: 0.35, of: .white) ?? .white)
+    default: return Palette.secondary
+    }
 }
 
 struct ControlsRow: View {
@@ -300,22 +332,37 @@ struct ControlsRow: View {
                 ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 25) { media.togglePlayPause() }
                 ControlButton(symbol: track.hasTrackSkip ? "forward.end.fill" : "goforward.15", size: 20) { media.next() }
             }
+            if let extra {
+                ControlButton(symbol: extra.symbol, size: 17, dim: true, action: extra.action)
+                    .offset(x: -130.5)
+            }
             ControlButton(symbol: device, size: 18, dim: true) { AudioOutput.showMenu() }
                 .offset(x: 130.5)
         }
         .frame(maxWidth: .infinity)
         .onAppear { device = AudioOutput.currentSymbol }
     }
+
+    /// Zusätzlicher Knopf links (wie Alcoves Wahl: Mischen, Wiederholen, Kopieren)
+    private var extra: (symbol: String, action: () -> Void)? {
+        switch Pref.string(Pref.extraControl) {
+        case "shuffle": return ("shuffle", media.toggleShuffle)
+        case "repeat": return ("repeat", media.toggleRepeat)
+        case "copy": return ("link", media.copyTitle)
+        default: return nil
+        }
+    }
 }
 
 struct ProgressRow: View {
+    @Environment(\.notchActive) private var active
     @ObservedObject var media: NowPlayingService
     let track: Track
     @State private var dragValue: Double?
     @State private var hovering = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+        TimelineView(.animation(minimumInterval: 0.5, paused: !active)) { ctx in
             let elapsed = dragValue ?? track.elapsed(at: ctx.date)
             HStack(spacing: 10) {
                 Text(format(elapsed))
@@ -388,6 +435,7 @@ struct ControlButton: View {
 
 /// Lauftext mit weichen Rändern, nur wenn der Text nicht passt.
 struct Marquee: View {
+    @Environment(\.notchActive) private var active
     let text: String
     let font: Font
     let color: Color
@@ -397,7 +445,7 @@ struct Marquee: View {
     var body: some View {
         let overflow = textWidth > boxWidth + 1 && boxWidth > 0
         GeometryReader { g in
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow)) { ctx in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow || !active)) { ctx in
                 let gap: CGFloat = 36
                 let cycle = Double(textWidth + gap) / 30 + 2.5 // 30 pt/s, 2,5 s Pause
                 let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
@@ -443,8 +491,10 @@ struct Artwork: View {
     @State private var angle: Double = 0
 
     var body: some View {
+        // Form folgt dem Bild: Videos breit (16:9), Cover quadratisch, nie beschnitten
         let aspect = image.map { $0.size.height / max($0.size.width, 1) } ?? 1
-        let h = min(maxHeight, width * aspect)
+        let w = min(width, maxHeight / max(aspect, 0.01))
+        let h = w * aspect
         Group {
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
@@ -457,7 +507,7 @@ struct Artwork: View {
                 }
             }
         }
-        .frame(width: width, height: h)
+        .frame(width: w, height: h)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
         .onChange(of: flipKey) { _, _ in
@@ -469,6 +519,7 @@ struct Artwork: View {
 
 /// Sechs dünne Striche; pausiert werden sie zu Punkten.
 struct Waveform: View {
+    @Environment(\.notchActive) private var active
     let playing: Bool
     let color: Color
     let height: CGFloat
@@ -478,7 +529,7 @@ struct Waveform: View {
     private let phases: [Double] = [0, 1.3, 2.9, 4.1, 0.7, 3.6]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { ctx in
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing || !active)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: gap) {
                 ForEach(0..<6, id: \.self) { i in

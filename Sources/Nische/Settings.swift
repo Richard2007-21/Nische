@@ -13,6 +13,14 @@ enum Pref {
     static let showMenuBarIcon = "showMenuBarIcon"
     static let forceSimulatedNotch = "forceSimulatedNotch"
     static let contrastOutline = "contrastOutline"
+    static let hideFromCapture = "hideFromCapture"
+    static let displayChoice = "displayChoice" // builtin, main
+    static let hudHideLabel = "hudHideLabel"
+    static let soundIcon = "soundIcon" // symbol, device
+    static let idleDuration = "idleDuration"
+    static let hideWhenSourceFront = "hideWhenSourceFront"
+    static let hideTitleExtras = "hideTitleExtras"
+    static let extraControl = "extraControl" // none, shuffle, repeat, copy
     static let notchWidthAdjust = "notchWidthAdjust"
     static let notchHeightAdjust = "notchHeightAdjust"
 
@@ -52,6 +60,14 @@ enum Pref {
             showMenuBarIcon: true,
             forceSimulatedNotch: false,
             contrastOutline: true,
+            hideFromCapture: false,
+            displayChoice: "builtin",
+            hudHideLabel: false,
+            soundIcon: "device",
+            idleDuration: 3.0,
+            hideWhenSourceFront: false,
+            hideTitleExtras: false,
+            extraControl: "none",
             notchWidthAdjust: 0.0,
             notchHeightAdjust: 0.0,
             enableNowPlaying: true,

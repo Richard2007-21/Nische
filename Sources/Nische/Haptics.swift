@@ -13,16 +13,20 @@ enum Haptics {
     private static var lastTap = Date.distantPast
 
     static func tap() {
-        // Auf dem Sperrbildschirm nie, egal wer auslöst
         guard Pref.bool(Pref.haptics) else { return }
         // Zwei Auslöser im selben Moment (z. B. Ablage erreicht und Aktion darunter) zählen einmal
         let now = Date()
         guard now.timeIntervalSince(lastTap) > 0.08 else { return }
         lastTap = now
-        if !TrackpadActuator.shared.actuate(.weak) {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        // Nische: Der Aktuator antwortet nicht sofort; im Hintergrund kostet der Impuls
+        // beim Öffnen kein Bild der Animation
+        hapticQueue.async {
+            if !TrackpadActuator.shared.actuate(.weak) {
+                DispatchQueue.main.async { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            }
         }
     }
+    private static let hapticQueue = DispatchQueue(label: "Nische.Haptik", qos: .userInteractive)
 
     /// Beim Ablegen bewusst kein Impuls: Das Loslassen auf dem Trackpad klickt schon
     /// selbst, ein zusätzlicher Impuls direkt danach fühlt sich doppelt an. Bleibt als

@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+/// Titel ohne Zusätze wie „(feat. …)“, „- Remastered 2011“ oder „[Official Video]“
+func cleanTitle(_ s: String) -> String {
+    guard Pref.bool(Pref.hideTitleExtras) else { return s }
+    var t = s
+    for p in [#"\s*[\(\[][^\)\]]*(feat\.|ft\.|official|video|audio|lyric|remaster|live|version|edit)[^\)\]]*[\)\]]"#,
+              #"\s+-\s+.*(remaster|version|edit|mix|live).*$"#] {
+        t = t.replacingOccurrences(of: p, with: "", options: [.regularExpression, .caseInsensitive])
+    }
+    return t.isEmpty ? s : t
+}
+
 struct Track: Equatable {
     var title: String
     var artist: String
@@ -38,9 +49,10 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var artworkColor: Color = .white
     /// Wird bei jedem Titelwechsel hochgezählt (für die Cover-Drehung).
     @Published private(set) var trackChange = 0
+    /// Wann zuletzt abgespielt wurde (für die Ruhedauer nach dem Pausieren)
+    private(set) var lastPlaying = Date.distantPast
 
     private var process: Process?
-    private var buffer = Data()
     private var lastArtworkHash: Int?
     private var lastIdentity: String?
     private var restartDelay: TimeInterval = 1
@@ -70,10 +82,15 @@ final class NowPlayingService: ObservableObject {
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
+        // Lesen, JSON und Cover-Dekodierung laufen im Hintergrund: Auf dem Hauptthread kostete
+        // jede Meldung (mit Cover als Base64) sichtbar Bilder beim Öffnen der Notch.
+        let parser = StreamParser()
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             if d.isEmpty { h.readabilityHandler = nil; return }
-            Task { @MainActor in self?.consume(d) }
+            parser.feed(d) { payload, art in
+                Task { @MainActor in self?.restartDelay = 1; self?.apply(payload, prepared: art) }
+            }
         }
         p.terminationHandler = { [weak self] _ in
             Task { @MainActor in
@@ -93,19 +110,6 @@ final class NowPlayingService: ObservableObject {
         process = nil
     }
 
-    private func consume(_ d: Data) {
-        buffer.append(d)
-        while let nl = buffer.firstIndex(of: 0x0A) {
-            let line = buffer[buffer.startIndex..<nl]
-            buffer.removeSubrange(buffer.startIndex...nl)
-            guard !line.isEmpty,
-                  let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                  let payload = obj["payload"] as? [String: Any] else { continue }
-            restartDelay = 1
-            apply(payload)
-        }
-    }
-
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -113,7 +117,15 @@ final class NowPlayingService: ObservableObject {
     }()
     private static let isoPlain = ISO8601DateFormatter()
 
+    /// Für die Bildprüfung: Cover als Base64 direkt mitgeben
     func apply(_ p: [String: Any]) {
+        var q = p
+        let art = (q.removeValue(forKey: "artworkData") as? String).flatMap { StreamParser.decodeArtwork($0) }
+        if let art { q["artworkKey"] = art.key }
+        apply(q, prepared: art)
+    }
+
+    func apply(_ p: [String: Any], prepared art: PreparedArtwork?) {
         guard let title = p["title"] as? String, !title.isEmpty else {
             track = nil; artwork = nil; lastArtworkHash = nil; lastIdentity = nil
             return
@@ -144,16 +156,17 @@ final class NowPlayingService: ObservableObject {
             if lastIdentity != nil { trackChange += 1 }
             lastIdentity = t.identity
         }
+        if t.playing || track?.playing == true { lastPlaying = Date() }
         track = t
 
-        if let b64 = p["artworkData"] as? String {
-            let h = b64.hashValue
-            if h != lastArtworkHash, let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
-               let img = NSImage(data: data) {
-                lastArtworkHash = h
-                artwork = img
-                artworkColor = img.averageColor.map { Color(nsColor: $0) } ?? .white
+        if let art {
+            if art.key != lastArtworkHash {
+                lastArtworkHash = art.key
+                artwork = art.image
+                artworkColor = Color(nsColor: art.color)
             }
+        } else if let key = p["artworkKey"] as? Int, key == lastArtworkHash {
+            // Unverändertes Cover
         } else if changed {
             artwork = nil; lastArtworkHash = nil; artworkColor = .white
         }
@@ -184,6 +197,14 @@ final class NowPlayingService: ObservableObject {
         if var t = track { t.elapsed = seconds; t.timestamp = Date(); track = t }
         run(["seek", String(Int(seconds * 1_000_000))])
     }
+    func toggleShuffle() { send(6) }
+    func toggleRepeat() { send(7) }
+    func copyTitle() {
+        guard let t = track else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString([t.title, t.artist].filter { !$0.isEmpty }.joined(separator: " – "), forType: .string)
+    }
+
     func openSourceApp() {
         guard let id = track?.bundleID,
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
@@ -216,5 +237,51 @@ extension NSImage {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         hsb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         return NSColor(hue: h, saturation: min(s * 1.2, 1), brightness: max(b, 0.75), alpha: 1)
+    }
+}
+
+
+struct PreparedArtwork: @unchecked Sendable {
+    let key: Int
+    let image: NSImage
+    let color: NSColor
+}
+
+/// Zerlegt den Datenstrom des Adapters zeilenweise, außerhalb des Hauptthreads.
+final class StreamParser: @unchecked Sendable {
+    private var buffer = Data()
+    private var lastKey: Int?
+    private let lock = NSLock()
+
+    static func artworkKey(_ b64: String) -> Int {
+        var h = Hasher()
+        h.combine(b64.count)
+        h.combine(b64.prefix(256))
+        h.combine(b64.suffix(256))
+        return h.finalize()
+    }
+
+    static func decodeArtwork(_ b64: String) -> PreparedArtwork? {
+        guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), let img = NSImage(data: data) else { return nil }
+        return PreparedArtwork(key: artworkKey(b64), image: img, color: img.averageColor ?? .white)
+    }
+
+    func feed(_ d: Data, emit: ([String: Any], PreparedArtwork?) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        buffer.append(d)
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<nl]
+            buffer.removeSubrange(buffer.startIndex...nl)
+            guard !line.isEmpty,
+                  let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  var payload = obj["payload"] as? [String: Any] else { continue }
+            var art: PreparedArtwork?
+            if let b64 = payload.removeValue(forKey: "artworkData") as? String {
+                let key = Self.artworkKey(b64)
+                payload["artworkKey"] = key
+                if key != lastKey, let a = Self.decodeArtwork(b64) { art = a; lastKey = key }
+            }
+            emit(payload, art)
+        }
     }
 }

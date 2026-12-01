@@ -7,7 +7,7 @@ import ServiceManagement
 /// Einstellungen wie bei Alcove (gemessen, siehe Vorlage.md): Seitenleiste mit Gruppen, Karten,
 /// Kacheln mit Vorschau statt Segmentschaltern. Bausteine aus BarDrop.
 enum SettingsWindowFactory {
-    static let size = NSSize(width: 620, height: 687)
+    static let size = NSSize(width: 620, height: 560)
 
     static func make() -> NSWindow {
         let window = SettingsNSWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -19,7 +19,8 @@ enum SettingsWindowFactory {
         window.title = "Nische"
         // Leere Symbolleiste (ohne Glas-Leiste): höhere Titelleiste, die Ampel sitzt wie bei Alcove auf Höhe der Überschrift
         window.toolbar = NSToolbar(identifier: "NischeSettings")
-        window.toolbarStyle = .unified
+        // Ab macOS 26 kompakt: Ampel aus Liquid Glass wie in BarDrop
+        if #available(macOS 26.0, *) { window.toolbarStyle = .unifiedCompact } else { window.toolbarStyle = .unified }
         // Wie bei Alcove alle drei Knöpfe; Vergrößern ist ausgegraut (feste Größe)
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isMovableByWindowBackground = false
@@ -67,7 +68,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .display: "Display"
         case .sound: "Ton"
         case .nowPlaying: "Now Playing"
-        case .ai: "KI"
+        case .ai: "KI-Status"
         }
     }
 
@@ -145,7 +146,7 @@ struct SettingsRoot: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 53)
+        .padding(.top, 46)
         .padding(.bottom, 14)
     }
 
@@ -324,8 +325,11 @@ private struct GeneralPane: View {
     @AppStorage(Pref.haptics) var haptics = true
     @AppStorage(Pref.contrastOutline) var outline = true
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
+    @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
+    @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
+    @AppStorage(Pref.displayChoice) var display = "builtin"
     @AppStorage(Pref.notchWidthAdjust) var widthAdjust = 0.0
     @AppStorage(Pref.notchHeightAdjust) var heightAdjust = 0.0
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -336,35 +340,38 @@ private struct GeneralPane: View {
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow("Beim Anmelden öffnen", isOn: $launchAtLogin)
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
+                ToggleRow("In Aufnahmen ausblenden", isOn: $hideFromCapture)
                 ToggleRow("Notch simulieren", isOn: $simulated)
+                PickerRow("Anzeigen auf", selection: $display,
+                          options: [("builtin", "Integriertes Display"), ("main", "Hauptbildschirm")], menu: true)
             }
             .onChange(of: launchAtLogin) { _, on in
                 do {
                     on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister()
                     loginError = nil
                 } catch {
-                    loginError = "Das hat nicht geklappt. Leg Nische in den Ordner „Programme“ und versuch es erneut."
+                    loginError = "Klappt nur, wenn Nische im Ordner „Programme“ liegt."
                     launchAtLogin = SMAppService.mainApp.status == .enabled
                 }
             }
 
             SettingsSection("Verhalten") {
                 ToggleRow("Kontur", isOn: $outline)
-                ToggleRow("Haptik am Trackpad", isOn: $haptics)
+                ToggleRow("Haptik", isOn: $haptics)
                 ToggleRow("Beim Darüberfahren öffnen", isOn: $expandOnHover)
                 if expandOnHover {
                     SliderRow("Verzögerung", value: $hoverDuration, range: 0...1, step: 0.1, format: seconds)
                 }
-                ToggleRow("Wischen zum Öffnen und Schließen", isOn: $swipeToToggle)
+            }
+
+            SettingsSection("Gesten") {
+                ToggleRow("Wischen zum Öffnen", isOn: $swipeToToggle)
+                ToggleRow("Wischen zum Überspringen", isOn: $swipeToSkip)
             }
 
             SettingsSection("Feinabstimmung") {
-                SliderRow("Breite der Notch", value: $widthAdjust, range: -20...20, step: 1) { v in
-                    v == 0 ? "Auto" : String(format: "%+.0f", v)
-                }
-                SliderRow("Höhe der Notch", value: $heightAdjust, range: -6...6, step: 1) { v in
-                    v == 0 ? "Auto" : String(format: "%+.0f", v)
-                }
+                SliderRow("Breite", value: $widthAdjust, range: -20...20, step: 1) { v in v == 0 ? "Auto" : String(format: "%+.0f", v) }
+                SliderRow("Höhe", value: $heightAdjust, range: -6...6, step: 1) { v in v == 0 ? "Auto" : String(format: "%+.0f", v) }
             }
         }
     }
@@ -377,9 +384,9 @@ private struct AccessibilityNote: View {
     var body: some View {
         Group {
             if !trusted {
-                SettingsSection(note: "Ohne diese Freigabe zeigt macOS weiter seine eigene Anzeige.") {
-                    SettingsRow("Bedienungshilfen erlauben") {
-                        Button("Öffnen") {
+                SettingsSection(note: "Ohne Freigabe zeigt macOS weiter seine eigene Anzeige.") {
+                    SettingsRow("Bedienungshilfen") {
+                        Button("Erlauben") {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                         }
                         .buttonStyle(KlackButtonStyle())
@@ -391,10 +398,20 @@ private struct AccessibilityNote: View {
     }
 }
 
+private struct BarStylePicker: View {
+    @Binding var style: String
+    var body: some View {
+        TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
+            BarPreview(style: v)
+        }
+    }
+}
+
 private struct DisplayPane: View {
     @AppStorage(Pref.enableBrightness) var enabled = true
     @AppStorage(Pref.hudDuration) var duration = 1.5
     @AppStorage(Pref.hudShowPercentage) var percentage = false
+    @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.hudProgressStyle) var style = "stylized"
     @AppStorage(Pref.brightnessSpeed) var speed = "fast"
 
@@ -405,10 +422,9 @@ private struct DisplayPane: View {
                 MasterToggle(pane: .display, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
-                    TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
-                        BarPreview(style: v)
-                    }
-                    ToggleRow("Prozent anzeigen", isOn: $percentage)
+                    BarStylePicker(style: $style)
+                    ToggleRow("Prozent", isOn: $percentage)
+                    ToggleRow("Name ausblenden", isOn: $hideLabel)
                     TilePicker(selection: $speed, options: [("smooth", "Weich"), ("fast", "Schnell"), ("instant", "Sofort")], dark: false) { v, on in
                         Image(systemName: v == "smooth" ? "tortoise.fill" : v == "fast" ? "hare.fill" : "bolt.fill")
                             .font(.system(size: 15, weight: .semibold))
@@ -424,7 +440,9 @@ private struct SoundPane: View {
     @AppStorage(Pref.enableVolume) var enabled = true
     @AppStorage(Pref.hudDuration) var duration = 1.5
     @AppStorage(Pref.hudShowPercentage) var percentage = false
+    @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.hudProgressStyle) var style = "stylized"
+    @AppStorage(Pref.soundIcon) var icon = "device"
 
     var body: some View {
         SettingsPage {
@@ -433,10 +451,14 @@ private struct SoundPane: View {
                 MasterToggle(pane: .sound, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
-                    TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
-                        BarPreview(style: v)
+                    BarStylePicker(style: $style)
+                    ToggleRow("Prozent", isOn: $percentage)
+                    ToggleRow("Name ausblenden", isOn: $hideLabel)
+                    TilePicker(selection: $icon, options: [("symbol", "Symbol"), ("device", "Gerät")]) { v, _ in
+                        Image(systemName: v == "symbol" ? "speaker.wave.2.fill" : "airpodspro")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
                     }
-                    ToggleRow("Prozent anzeigen", isOn: $percentage)
                 }
             }
         }
@@ -445,27 +467,38 @@ private struct SoundPane: View {
 
 private struct NowPlayingPane: View {
     @AppStorage(Pref.enableNowPlaying) var enabled = true
-    @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
+    @AppStorage(Pref.idleDuration) var idle = 3.0
     @AppStorage(Pref.artworkFlip) var flip = true
     @AppStorage(Pref.compactWaveform) var wave = true
     @AppStorage(Pref.nowPlayingColor) var color = "mono"
+    @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
+    @AppStorage(Pref.hideTitleExtras) var extras = false
+    @AppStorage(Pref.extraControl) var control = "none"
 
     var body: some View {
         SettingsPage {
             SettingsSection {
                 MasterToggle(pane: .nowPlaying, isOn: $enabled)
                 if enabled {
-                    TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig")]) { v, _ in
+                    SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
+                    TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Hell")]) { v, _ in
                         HStack(spacing: 2.5) {
                             ForEach(0..<6, id: \.self) { i in
-                                Capsule().fill(v == "mono" ? Palette.secondary : Color(red: 0.98, green: 0.45, blue: 0.3))
+                                Capsule().fill(v == "mono" ? Palette.secondary
+                                               : v == "artwork" ? Color(red: 0.98, green: 0.45, blue: 0.3) : Color(red: 1, green: 0.72, blue: 0.6))
                                     .frame(width: 2, height: [6, 12, 8, 14, 7, 10][i])
                             }
                         }
                     }
-                    ToggleRow("Wellenform neben der Notch", isOn: $wave)
-                    ToggleRow("Cover dreht sich beim Titelwechsel", isOn: $flip)
-                    ToggleRow("Seitlich wischen zum Überspringen", isOn: $swipeToSkip)
+                    ToggleRow("Wellenform", isOn: $wave)
+                    ToggleRow("Cover drehen", isOn: $flip)
+                    ToggleRow("Bei offener App ausblenden", isOn: $hideFront)
+                    ToggleRow("Titelzusätze ausblenden", isOn: $extras)
+                    TilePicker(selection: $control, options: [("none", "Keiner"), ("shuffle", "Mischen"), ("repeat", "Wiederholen"), ("copy", "Kopieren")], dark: false) { v, on in
+                        Image(systemName: v == "none" ? "circle.slash" : v == "shuffle" ? "shuffle" : v == "repeat" ? "repeat" : "link")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(on ? Color(nsColor: .controlAccentColor) : .secondary)
+                    }
                 }
             }
         }
@@ -477,7 +510,6 @@ private struct AIPane: View {
     @AppStorage(Pref.aiNotifyDone) var done = true
     @AppStorage(Pref.aiNotifyWaiting) var waiting = true
     @AppStorage(Pref.aiNotifyError) var error = true
-    @AppStorage(Pref.aiNotifyWhenFront) var whenFront = false
     @AppStorage(Pref.aiSound) var sound = false
     @AppStorage(Pref.aiAlertDuration) var alertDuration = 6.0
     @AppStorage(Pref.aiKeepAwake) var keepAwake = false
@@ -493,31 +525,29 @@ private struct AIPane: View {
             SettingsSection {
                 MasterToggle(pane: .ai, isOn: $enabled)
                 if enabled {
-                    SliderRow("Dauer der Meldung", value: $alertDuration, range: 3...15, step: 1) { "\(Int($0)) s" }
+                    SliderRow("Dauer", value: $alertDuration, range: 3...15, step: 1) { "\(Int($0)) s" }
                     ToggleRow("Ton", isOn: $sound)
+                    ToggleRow("Mac wach halten", isOn: $keepAwake)
                 }
             }
             if enabled {
-                SettingsSection("Melden, wenn ein Chat …") {
-                    ToggleRow("auf dich wartet", isOn: $waiting)
-                    ToggleRow("fertig ist", isOn: $done)
-                    ToggleRow("einen Fehler hat", isOn: $error)
+                SettingsSection("Melden") {
+                    ToggleRow("Wartet", isOn: $waiting)
+                    ToggleRow("Fertig", isOn: $done)
+                    ToggleRow("Fehler", isOn: $error)
                 }
                 SettingsSection("Quellen") {
                     if Self.hooksFromThreepoint {
-                        SettingsRow("Claude Code im Terminal", subtitle: "Über Threepoint eingerichtet") { EmptyView() }
+                        SettingsRow("Claude Code im Terminal", subtitle: "Über Threepoint") { EmptyView() }
                     } else {
                         ToggleRow("Claude Code im Terminal",
-                                  info: "Trägt kleine Hooks in ~/.claude/settings.json ein. Vorher wird eine Sicherung angelegt.",
+                                  info: "Trägt Hooks in ~/.claude/settings.json ein, vorher mit Sicherung.",
                                   isOn: $terminal)
                             .onChange(of: terminal) { _, on in
                                 if !TerminalSitzungen.einrichten(on) { terminal = TerminalSitzungen.eingerichtet }
                             }
                     }
-                    ToggleRow("ChatGPT, Gemini und andere Chat-Apps", isOn: $chatApps)
-                }
-                SettingsSection {
-                    ToggleRow("Mac wach halten, solange eine KI arbeitet", isOn: $keepAwake)
+                    ToggleRow("Chat-Apps", info: "ChatGPT, Gemini, Claude und andere, über die Bedienungshilfen.", isOn: $chatApps)
                 }
             }
         }

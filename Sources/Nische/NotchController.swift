@@ -60,6 +60,7 @@ final class NotchController {
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.model.update()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.updateFullscreen() }
                 }
             }
@@ -87,7 +88,8 @@ final class NotchController {
     // MARK: Bildschirm und Notch-Maße
 
     static func pickScreen() -> NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
+        if Pref.string(Pref.displayChoice) == "main" { return NSScreen.screens.first }
+        return NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
             ?? NSScreen.screens.first { s in
                 (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
                     .map { CGDisplayIsBuiltin($0) != 0 } ?? false
@@ -111,6 +113,7 @@ final class NotchController {
         size.height += Pref.double(Pref.notchHeightAdjust)
         if model.notchSize != size { model.notchSize = size }
 
+        panel.sharingType = Pref.bool(Pref.hideFromCapture) ? .none : .readOnly
         let w = Self.windowSize
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
@@ -135,7 +138,7 @@ final class NotchController {
         let p = NSEvent.mouseLocation
         let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
-        if wasExpanded && !model.expanded { hoverArmed = false; hoverTimer?.cancel(); hoverTimer = nil }
+        if wasExpanded && !model.expanded { hoverArmed = !inside; hoverTimer?.cancel(); hoverTimer = nil }
         wasExpanded = model.expanded
         if !inside { hoverArmed = true }
         model.setHovering(inside && hoverArmed && !model.expanded && model.shown != .hud && model.shown != .peek)
@@ -180,8 +183,10 @@ final class NotchController {
     private func scrolled(_ e: NSEvent) {
         guard e.hasPreciseScrollingDeltas else { return }
         if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false }
-        if e.phase == .ended || e.phase == .cancelled || e.momentumPhase != [] {
-            if e.phase == .ended || e.phase == .cancelled { scrollAccum = .zero; scrollLocked = false }
+        if e.momentumPhase != [] { return }
+        if e.phase == .ended || e.phase == .cancelled {
+            scrollAccum = .zero; scrollLocked = false
+            withAnimation(Motion.close) { model.pull = 0 }
             return
         }
         guard !scrollLocked else { return }
@@ -189,13 +194,25 @@ final class NotchController {
         scrollAccum.height += e.scrollingDeltaY
         let natural = e.isDirectionInvertedFromDevice
         let dy = natural ? scrollAccum.height : -scrollAccum.height // > 0 = Finger nach unten
-        if Pref.bool(Pref.swipeToToggle), abs(scrollAccum.height) > 24, abs(scrollAccum.height) > abs(scrollAccum.width) {
-            scrollLocked = true
-            model.setExpanded(dy > 0)
+        let vertical = abs(scrollAccum.height) > abs(scrollAccum.width)
+        if Pref.bool(Pref.swipeToToggle), vertical {
+            // Mitziehen bis zur Schwelle, dann auslösen
+            let p = max(-1, min(1, dy / 40))
+            let towardsOpen = !model.expanded && p > 0
+            let towardsClose = model.expanded && p < 0
+            withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.86)) {
+                model.pull = towardsOpen ? p : (towardsClose ? p * 0.6 : 0)
+            }
+            if abs(dy) > 40 {
+                scrollLocked = true
+                withAnimation(Motion.open) { model.pull = 0 }
+                model.setExpanded(dy > 0)
+            }
         } else if Pref.bool(Pref.swipeToSkip), model.media.track != nil, abs(scrollAccum.width) > 40 {
             scrollLocked = true
             let dx = natural ? scrollAccum.width : -scrollAccum.width
             dx > 0 ? model.media.previous() : model.media.next()
+            Haptics.tap()
         }
     }
 

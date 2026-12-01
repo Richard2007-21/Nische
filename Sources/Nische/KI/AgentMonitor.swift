@@ -108,9 +108,28 @@ final class AgentMonitor: ObservableObject {
             updateAwake()
             return
         }
-        let t3 = daten.lesen()
-        let apps = Pref.bool(Pref.aiChatApps) ? chatApps.lesen() : []
-        let all = t3 + (TerminalSitzungen.lesen() + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
+        // Datenbank und Dateien im Hintergrund lesen; auf dem Hauptthread ruckelte sonst die Notch
+        guard !reading else { return }
+        reading = true
+        nonisolated(unsafe) let daten = self.daten
+        nonisolated(unsafe) let chatApps = self.chatApps
+        let withApps = Pref.bool(Pref.aiChatApps)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let t3 = daten.lesen()
+            let apps = withApps ? chatApps.lesen() : []
+            nonisolated(unsafe) let all = t3 + (TerminalSitzungen.lesen() + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.reading = false
+                    self?.process(all)
+                }
+            }
+        }
+    }
+
+    private var reading = false
+
+    private func process(_ all: [Chat]) {
         let keys = Set(all.map(Self.key))
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let t3Front = front == Self.t3

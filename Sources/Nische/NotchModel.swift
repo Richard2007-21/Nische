@@ -12,7 +12,7 @@ enum Activity: Equatable {
 enum Motion {
     // Federn wie in Alcove: Werte aus dessen Programmcode (Spring(duration:bounce:)),
     // per Video bestätigt (Öffnen überschwingt ~7 %, Spitze nach ~0,3 s).
-    static let open = Animation.spring(duration: 0.5, bounce: 0.375)
+    static let open = Animation.spring(duration: 0.55, bounce: 0.375)
     static let close = Animation.spring(duration: 0.32, bounce: -0.195)
     /// Aktivität wächst seitlich heraus (ohne Überschwingen, ~0,5 s).
     static let grow = Animation.spring(duration: 0.45, bounce: -0.1)
@@ -32,6 +32,8 @@ final class NotchModel: ObservableObject {
     @Published var hud: HUDState?
     /// Kurzes Dehnen am Anschlag (pt)
     @Published var stretch: CGFloat = 0
+    /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm, wie bei Alcove
+    @Published var pull: CGFloat = 0
     @Published var notchSize = CGSize(width: 179, height: 32)
     @Published var hidden = false
 
@@ -52,7 +54,11 @@ final class NotchModel: ObservableObject {
     var expanded: Bool { shown == .expanded }
 
     var showsCompactMedia: Bool {
-        Pref.bool(Pref.enableNowPlaying) && (media.track?.playing ?? false)
+        guard Pref.bool(Pref.enableNowPlaying), let t = media.track else { return false }
+        if Pref.bool(Pref.hideWhenSourceFront),
+           NSWorkspace.shared.frontmostApplication?.bundleIdentifier == t.bundleID { return false }
+        // Nach dem Pausieren bleibt die Anzeige noch die Ruhedauer lang stehen
+        return t.playing || Date().timeIntervalSince(media.lastPlaying) < Pref.double(Pref.idleDuration)
     }
     var agentIndicator: AgentIndicator? { agents.indicator }
 
@@ -77,8 +83,19 @@ final class NotchModel: ObservableObject {
     }
 
     /// Übergang wie im Original: Zwischen zwei seitlichen Aktivitäten zieht sich die Notch erst zusammen.
+    private var idleTimer: DispatchWorkItem?
+
     func update() {
         objectWillChange.send()
+        if let t = media.track, !t.playing {
+            idleTimer?.cancel()
+            let left = Pref.double(Pref.idleDuration) - Date().timeIntervalSince(media.lastPlaying)
+            if left > 0 {
+                let w = DispatchWorkItem { [weak self] in self?.update() }
+                idleTimer = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.05, execute: w)
+            }
+        }
         let target = desired
         guard target != shown, pending == nil else { return }
         let from = shown
@@ -123,6 +140,10 @@ final class NotchModel: ObservableObject {
         }
         if hovering, shown != .expanded, shown != .hud, shown != .peek {
             s.width += 22; s.height += 5
+        }
+        if pull != 0 {
+            // Zu: nach unten ziehen macht sie größer. Offen: nach oben ziehen staucht sie etwas.
+            s.width += 16 * pull; s.height += 14 * pull
         }
         return s
     }
