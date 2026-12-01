@@ -151,18 +151,19 @@ final class NotchModel: ObservableObject {
     /// Breite der Ohren oben
     var ear: CGFloat {
         switch shown {
-        case .closed: hovering ? 7 : 4
+        case .closed: hovering ? 6 : 3.5
         case .expanded: 23
-        default: 8
+        default: 6
         }
     }
 
     /// Ausdehnung der unteren Ecke
     var corner: CGFloat {
+        // Zu: wie die echte Notch (gemessen), sonst wirkt sie beim Zusammenziehen kleiner als die Kamera-Aussparung
         switch shown {
-        case .closed: hovering ? 13 : 11
+        case .closed: hovering ? 11 : 9
         case .expanded: 42
-        default: 11
+        default: 10
         }
     }
 

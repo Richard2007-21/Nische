@@ -51,6 +51,8 @@ enum AudioOutput {
         if n.contains("airpods pro") { return "airpodspro" }
         if n.contains("airpods") { return "airpods" }
         if n.contains("beats") { return "beats.headphones" }
+        // Kabelkopfhörer am Klinkenanschluss melden sich als eingebautes Gerät mit eigenem Namen
+        if n.contains("kopfhörer") || n.contains("headphone") || n.contains("headset") { return "headphones" }
         switch transport(id) {
         case kAudioDeviceTransportTypeBuiltIn: return "laptopcomputer"
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "headphones"

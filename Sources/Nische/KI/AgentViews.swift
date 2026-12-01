@@ -5,11 +5,12 @@ import SwiftUI
 struct AgentStateGlyph: View {
     let indicator: AgentIndicator
     var dot: CGFloat = 4.2
+    var showCount = true
 
     var body: some View {
         HStack(spacing: 5) {
             glyph.frame(width: dot * 6, height: dot * 3)
-            if let n = count, n > 1 {
+            if showCount, let n = count, n > 1 {
                 Text("\(n)")
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))

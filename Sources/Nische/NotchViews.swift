@@ -132,7 +132,9 @@ extension AnyTransition {
         .asymmetric(
             insertion: .modifier(active: BlurFade(active: true, scale: scale), identity: BlurFade(active: false, scale: scale))
                 .animation(.easeOut(duration: 0.26)),
-            removal: .opacity.animation(.easeIn(duration: 0.09)))
+            // Raus: mit Unschärfe ausblenden, während sich die Form zusammenzieht (nicht abrupt)
+            removal: .modifier(active: BlurFade(active: true, scale: 1), identity: BlurFade(active: false, scale: 1))
+                .animation(.easeIn(duration: 0.18)))
     }
 }
 
@@ -145,24 +147,26 @@ struct CompactView: View {
 
     var body: some View {
         let ai = model.agentIndicator
+        // Jede Seite bleibt in ihrem sichtbaren Flügel, nichts rutscht unter die Kamera-Aussparung
+        let wing = max(0, (model.bodySize.width - notch.width) / 2)
         HStack(spacing: 0) {
             Group {
                 if model.shown == .media {
-                    Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 4, flipKey: media.trackChange)
+                    Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 3, flipKey: media.trackChange)
                 } else {
                     AppIcon(bundleID: model.agents.leadApp, size: 18)
                 }
             }
-            .padding(.leading, 7)
+            .frame(width: wing, alignment: .center)
             Spacer(minLength: 0)
             Group {
                 if let ai, model.shown == .ai || ai != .done {
-                    AgentStateGlyph(indicator: ai, dot: 3.4)
+                    AgentStateGlyph(indicator: ai, dot: 3.2, showCount: false)
                 } else if Pref.bool(Pref.compactWaveform) {
                     Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.75, gap: 1.75)
                 }
             }
-            .padding(.trailing, 9)
+            .frame(width: wing, alignment: .center)
         }
         .frame(height: notch.height)
     }
@@ -292,7 +296,7 @@ struct ExpandedMediaView: View {
             Color.clear.frame(height: notch.height + 1)
             // Cover, Titel, Wellenform
             HStack(alignment: .top, spacing: 0) {
-                Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 6, flipKey: media.trackChange)
+                Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 5, flipKey: media.trackChange)
                     // Pausiert wird das Cover wie bei Alcove dunkler und blasser
                     .saturation(track.playing ? 1 : 0.55)
                     .opacity(track.playing ? 1 : 0.42)
