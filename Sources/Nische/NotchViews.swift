@@ -29,6 +29,15 @@ struct NotchRootView: View {
             // Eine Ebene, als Ganzes zugeschnitten: Auch ausblendender Inhalt bleibt in der Form
             .compositingGroup()
             .clipShape(shape)
+            .overlay {
+                // Kontur wie Alcoves „Contrast outline“: hebt die Form von dunklen Hintergründen ab,
+                // oben offen, damit sie in die Menüleiste übergeht
+                if Pref.bool(Pref.contrastOutline), model.shown != .closed {
+                    shape.stroke(Color.white.opacity(0.16), lineWidth: 1)
+                        .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
+                        .transition(.opacity)
+                }
+            }
             .background(shape.fill(Color.black)
                 .shadow(color: .black.opacity(model.expanded ? 0.32 : 0), radius: 22, y: 10))
             .contentShape(shape)
@@ -76,7 +85,7 @@ private struct BlurFade: ViewModifier {
     let scale: CGFloat
     func body(content: Content) -> some View {
         content
-            .blur(radius: active ? 14 : 0)
+            .blur(radius: active ? 10 : 0)
             .opacity(active ? 0 : 1)
             .scaleEffect(active ? scale : 1, anchor: .top)
     }
@@ -245,12 +254,16 @@ struct ExpandedMediaView: View {
             // Cover, Titel, Wellenform
             HStack(alignment: .top, spacing: 0) {
                 Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 6, flipKey: media.trackChange)
+                    // Pausiert wird das Cover wie bei Alcove dunkler und blasser
+                    .saturation(track.playing ? 1 : 0.55)
+                    .opacity(track.playing ? 1 : 0.6)
+                    .animation(.easeOut(duration: 0.3), value: track.playing)
                     .onTapGesture { media.openSourceApp() }
                     .frame(width: 55.5, height: 44, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: -2) {
-                    Marquee(text: track.title, font: .system(size: 14, weight: .semibold), color: .white)
+                    Marquee(text: track.title, font: .system(size: 13.5, weight: .semibold), color: .white)
                     Marquee(text: track.artist.isEmpty ? track.album : track.artist,
-                            font: .system(size: 14), color: Palette.secondary)
+                            font: .system(size: 13.5), color: Palette.secondary)
                 }
                 .padding(.leading, 14)
                 .padding(.top, 8)
@@ -283,9 +296,9 @@ struct ControlsRow: View {
     var body: some View {
         ZStack {
             HStack(spacing: 18) {
-                ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : "gobackward.15", size: 20) { media.previous() }
+                ControlButton(symbol: track.hasTrackSkip ? "backward.end.fill" : "gobackward.15", size: 20) { media.previous() }
                 ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 25) { media.togglePlayPause() }
-                ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : "goforward.15", size: 20) { media.next() }
+                ControlButton(symbol: track.hasTrackSkip ? "forward.end.fill" : "goforward.15", size: 20) { media.next() }
             }
             ControlButton(symbol: device, size: 18, dim: true) { AudioOutput.showMenu() }
                 .offset(x: 130.5)
@@ -327,10 +340,10 @@ struct ProgressRow: View {
                         })
                 }
                 .frame(height: 12)
-                .onHover { h in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovering = h } }
+                .alwaysHover { h in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovering = h } }
                 Text("-" + format(max(0, track.duration - elapsed)))
             }
-            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
             .foregroundStyle(Palette.secondary)
         }
     }
@@ -361,7 +374,7 @@ struct ControlButton: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.hover.opacity(hover ? 1 : 0)))
             .scaleEffect(pressed ? 0.88 : 1)
             .contentShape(Rectangle())
-            .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover = h } }
+            .alwaysHover { h in withAnimation(.easeOut(duration: 0.14)) { hover = h } }
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !pressed { withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { pressed = true } } }
                 .onEnded { _ in

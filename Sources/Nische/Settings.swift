@@ -12,6 +12,7 @@ enum Pref {
     static let hideInFullscreen = "hideInFullscreen"
     static let showMenuBarIcon = "showMenuBarIcon"
     static let forceSimulatedNotch = "forceSimulatedNotch"
+    static let contrastOutline = "contrastOutline"
     static let notchWidthAdjust = "notchWidthAdjust"
     static let notchHeightAdjust = "notchHeightAdjust"
 
@@ -50,6 +51,7 @@ enum Pref {
             hideInFullscreen: true,
             showMenuBarIcon: true,
             forceSimulatedNotch: false,
+            contrastOutline: true,
             notchWidthAdjust: 0.0,
             notchHeightAdjust: 0.0,
             enableNowPlaying: true,

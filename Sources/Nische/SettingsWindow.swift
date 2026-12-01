@@ -322,6 +322,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.expandOnHover) var expandOnHover = true
     @AppStorage(Pref.hoverDuration) var hoverDuration = 0.3
     @AppStorage(Pref.haptics) var haptics = true
+    @AppStorage(Pref.contrastOutline) var outline = true
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
@@ -348,6 +349,7 @@ private struct GeneralPane: View {
             }
 
             SettingsSection("Verhalten") {
+                ToggleRow("Kontur", isOn: $outline)
                 ToggleRow("Haptik am Trackpad", isOn: $haptics)
                 ToggleRow("Beim Darüberfahren öffnen", isOn: $expandOnHover)
                 if expandOnHover {

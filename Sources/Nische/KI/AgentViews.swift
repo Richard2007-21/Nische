@@ -148,7 +148,7 @@ private struct AgentRow: View {
         .frame(height: 40)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.hover.opacity(hover ? 1 : 0)))
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover = h } }
+        .alwaysHover { h in withAnimation(.easeOut(duration: 0.14)) { hover = h } }
         .onTapGesture(perform: action)
     }
 }
