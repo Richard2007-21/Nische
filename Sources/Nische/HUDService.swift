@@ -1,0 +1,226 @@
+import AppKit
+import CoreAudio
+import AudioToolbox
+import ApplicationServices
+
+enum HUDKind: Equatable { case volume, brightness }
+
+struct HUDState: Equatable {
+    var kind: HUDKind
+    var level: Double
+    var muted: Bool
+}
+
+// MARK: - Lautstärke (CoreAudio)
+
+enum SystemVolume {
+    static func defaultOutput() -> AudioDeviceID? {
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        let s = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+        return s == noErr && id != 0 ? id : nil
+    }
+
+    private static var volumeAddr = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+        mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    private static var muteAddr = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyMute,
+        mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+
+    static var isControllable: Bool {
+        guard let d = defaultOutput() else { return false }
+        var settable: DarwinBoolean = false
+        return AudioObjectHasProperty(d, &volumeAddr)
+            && AudioObjectIsPropertySettable(d, &volumeAddr, &settable) == noErr && settable.boolValue
+    }
+
+    static var volume: Double {
+        get {
+            guard let d = defaultOutput() else { return 0 }
+            var v = Float32(0); var size = UInt32(MemoryLayout<Float32>.size)
+            AudioObjectGetPropertyData(d, &volumeAddr, 0, nil, &size, &v)
+            return Double(v)
+        }
+        set {
+            guard let d = defaultOutput() else { return }
+            var v = Float32(min(max(newValue, 0), 1))
+            AudioObjectSetPropertyData(d, &volumeAddr, 0, nil, UInt32(MemoryLayout<Float32>.size), &v)
+        }
+    }
+
+    static var muted: Bool {
+        get {
+            guard let d = defaultOutput(), AudioObjectHasProperty(d, &muteAddr) else { return false }
+            var m = UInt32(0); var size = UInt32(MemoryLayout<UInt32>.size)
+            AudioObjectGetPropertyData(d, &muteAddr, 0, nil, &size, &m)
+            return m != 0
+        }
+        set {
+            guard let d = defaultOutput(), AudioObjectHasProperty(d, &muteAddr) else { return }
+            var m = UInt32(newValue ? 1 : 0)
+            AudioObjectSetPropertyData(d, &muteAddr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &m)
+        }
+    }
+}
+
+// MARK: - Helligkeit (DisplayServices, privat)
+
+enum SystemBrightness {
+    private typealias Get = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    private typealias Set = @convention(c) (CGDirectDisplayID, Float) -> Int32
+    private static let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
+    private static let getFn: Get? = dlsym(handle, "DisplayServicesGetBrightness").map { unsafeBitCast($0, to: Get.self) }
+    private static let setFn: Set? = dlsym(handle, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: Set.self) }
+
+    static var builtInDisplay: CGDirectDisplayID {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16); var n: UInt32 = 0
+        CGGetOnlineDisplayList(16, &ids, &n)
+        return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
+    }
+
+    static var isAvailable: Bool { getFn != nil && setFn != nil }
+
+    static var brightness: Double {
+        get {
+            var b: Float = 0
+            _ = getFn?(builtInDisplay, &b)
+            return Double(b)
+        }
+        set { _ = setFn?(builtInDisplay, Float(min(max(newValue, 0), 1))) }
+    }
+}
+
+// MARK: - Tasten abfangen und eigene Anzeige zeigen
+
+/// Fängt Lautstärke- und Helligkeitstasten ab (braucht Bedienungshilfen),
+/// ändert den Wert selbst und unterdrückt so die Systemanzeige.
+@MainActor
+final class HUDService {
+    var onChange: ((HUDState) -> Void)?
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var brightnessTarget: Double?
+    private var brightnessTimer: Timer?
+    private var trustTimer: Timer?
+
+    private static let step = 1.0 / 16.0
+    private static let fineStep = 1.0 / 64.0
+
+    func start() {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        if AXIsProcessTrustedWithOptions(opts) {
+            installTap()
+        } else {
+            // Warten, bis die Berechtigung erteilt ist.
+            trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+                Task { @MainActor in
+                    guard let self, AXIsProcessTrusted() else { return }
+                    t.invalidate(); self.installTap()
+                }
+            }
+        }
+    }
+
+    private func installTap() {
+        guard tap == nil else { return }
+        let mask: CGEventMask = (1 << 14) | (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                        eventsOfInterest: mask, callback: hudTapCallback, userInfo: me) else { return }
+        tap = t
+        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true)
+    }
+
+    fileprivate func reenable() { if let tap { CGEvent.tapEnable(tap: tap, enable: true) } }
+
+    /// true = Ereignis wird verschluckt.
+    fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        let fine = event.flags.contains(.maskShift) && event.flags.contains(.maskAlternate)
+        if type.rawValue == 14 {
+            guard let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else { return false }
+            let code = (ns.data1 & 0xFFFF_0000) >> 16
+            let down = ((ns.data1 & 0xFF00) >> 8) == 0xA
+            switch code {
+            case 0, 1, 7: // NX_KEYTYPE_SOUND_UP, _DOWN, _MUTE
+                guard Pref.bool(Pref.enableVolume), SystemVolume.isControllable else { return false }
+                if down { volumeKey(code, fine: fine) }
+                return true
+            case 2, 3: // NX_KEYTYPE_BRIGHTNESS_UP, _DOWN
+                guard Pref.bool(Pref.enableBrightness), SystemBrightness.isAvailable else { return false }
+                if down { brightnessKey(up: code == 2, fine: fine) }
+                return true
+            default: return false
+            }
+        }
+        // Neuere Apple-Tastaturen schicken Helligkeit als normale Taste (144/145).
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        if key == 144 || key == 145 {
+            guard Pref.bool(Pref.enableBrightness), SystemBrightness.isAvailable else { return false }
+            if type == .keyDown { brightnessKey(up: key == 144, fine: fine) }
+            return true
+        }
+        return false
+    }
+
+    private func volumeKey(_ code: Int, fine: Bool) {
+        let step = fine ? Self.fineStep : Self.step
+        var v = SystemVolume.volume
+        var m = SystemVolume.muted
+        switch code {
+        case 7: m.toggle(); SystemVolume.muted = m
+        case 0:
+            if m { m = false; SystemVolume.muted = false }
+            v = min(1, (v / step).rounded() * step + step); SystemVolume.volume = v
+        default:
+            v = max(0, (v / step).rounded() * step - step); SystemVolume.volume = v
+            if v == 0 { m = true; SystemVolume.muted = true } else if m { m = false; SystemVolume.muted = false }
+        }
+        onChange?(HUDState(kind: .volume, level: v, muted: m))
+    }
+
+    private func brightnessKey(up: Bool, fine: Bool) {
+        let step = fine ? Self.fineStep : Self.step
+        let current = brightnessTarget ?? SystemBrightness.brightness
+        let target = min(1, max(0, (current / step).rounded() * step + (up ? step : -step)))
+        brightnessTarget = target
+        onChange?(HUDState(kind: .brightness, level: target, muted: false))
+        animateBrightness(to: target)
+    }
+
+    private func animateBrightness(to target: Double) {
+        brightnessTimer?.invalidate()
+        let speed = Pref.string(Pref.brightnessSpeed)
+        if speed == "instant" {
+            SystemBrightness.brightness = target; brightnessTarget = nil; return
+        }
+        let duration = speed == "smooth" ? 0.35 : 0.12
+        let start = SystemBrightness.brightness
+        let began = Date()
+        brightnessTimer = Timer.scheduledTimer(withTimeInterval: 1 / 120, repeats: true) { [weak self] t in
+            Task { @MainActor in
+                let p = min(1, Date().timeIntervalSince(began) / duration)
+                let eased = 1 - pow(1 - p, 3)
+                SystemBrightness.brightness = start + (target - start) * eased
+                if p >= 1 { t.invalidate(); self?.brightnessTarget = nil }
+            }
+        }
+    }
+}
+
+private func hudTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
+                            refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    guard let refcon else { return Unmanaged.passUnretained(event) }
+    let service = Unmanaged<HUDService>.fromOpaque(refcon).takeUnretainedValue()
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        MainActor.assumeIsolated { service.reenable() }
+        return Unmanaged.passUnretained(event)
+    }
+    let swallow = MainActor.assumeIsolated { service.handle(type, event) }
+    return swallow ? nil : Unmanaged.passUnretained(event)
+}

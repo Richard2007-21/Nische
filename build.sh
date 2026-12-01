@@ -1,0 +1,58 @@
+#!/bin/zsh
+# Baut Nische.app nach ~/Applications (privat, nicht notarisiert).
+set -e
+cd "${0:A:h}"
+CACHE=~/Library/Caches/Claude/alcove-nachbau
+swift build -c release --scratch-path $CACHE/build
+BIN=$(swift build -c release --scratch-path $CACHE/build --show-bin-path)
+
+APP=$CACHE/Nische.app
+rm -rf $APP
+mkdir -p $APP/Contents/MacOS $APP/Contents/Resources/MediaRemoteAdapter
+cp $BIN/Nische $APP/Contents/MacOS/Nische
+
+# MediaRemote-Adapter (Framework wird nur von perl geladen, nicht gelinkt)
+V=Vendor/mediaremote-adapter
+F=$APP/Contents/Resources/MediaRemoteAdapter/MediaRemoteAdapter.framework
+mkdir -p $F/Versions/A/Resources
+SRC=(${(f)"$(sed -n '/set(ADAPTER_SOURCES/,/)/p' $V/CMakeLists.txt | tr -d '\r' | grep -o 'src/[^ )]*')"})
+clang -arch arm64 -dynamiclib -O2 -fobjc-arc -fvisibility=default -I$V/include -I$V/src \
+  ${SRC/#/$V/} -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
+  -install_name @rpath/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter \
+  -o $F/Versions/A/MediaRemoteAdapter
+cat > $F/Versions/A/Resources/Info.plist <<P
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>MediaRemoteAdapter</string><key>CFBundleIdentifier</key><string>com.vandenbe.MediaRemoteAdapter</string><key>CFBundlePackageType</key><string>FMWK</string><key>CFBundleShortVersionString</key><string>0.1</string><key>CFBundleVersion</key><string>0.1.0</string></dict></plist>
+P
+(cd $F && ln -sfn A Versions/Current && ln -sfn Versions/Current/MediaRemoteAdapter MediaRemoteAdapter && ln -sfn Versions/Current/Resources Resources)
+cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
+
+cat > $APP/Contents/Info.plist <<P
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Nische</string>
+<key>CFBundleDisplayName</key><string>Nische</string>
+<key>CFBundleIdentifier</key><string>de.johann.nische</string>
+<key>CFBundleExecutable</key><string>Nische</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Nische zeigt deine nächsten Termine in der Notch.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Nische zeigt den Akkustand verbundener Kopfhörer.</string>
+</dict></plist>
+P
+
+ID="${NISCHE_SIGN_ID:-Nische Signatur}"
+if security find-identity -p codesigning | grep -q "$ID"; then
+  codesign --force --deep --sign "$ID" $APP
+else
+  codesign --force --deep --sign - $APP
+fi
+
+mkdir -p ~/Applications
+rm -rf ~/Applications/Nische.app
+cp -R $APP ~/Applications/Nische.app
+echo "Fertig: ~/Applications/Nische.app"

@@ -1,0 +1,80 @@
+import AppKit
+import SwiftUI
+
+/// Rendert die Zustände als PNG, um das Aussehen ohne Bildschirmaufnahme zu prüfen.
+@MainActor
+enum RenderCheck {
+    static func run(outDir: String) {
+        Pref.registerDefaults()
+        let media = NowPlayingService()
+        let agents = AgentMonitor()
+        let model = NotchModel(media: media, agents: agents)
+        model.notchSize = CGSize(width: 185, height: 32)
+
+        let art = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { r in
+            NSGradient(colors: [.systemPink, .systemOrange, .systemPurple])!.draw(in: r, angle: 45)
+            return true
+        }
+        let png = art.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }!
+        media.apply([
+            "title": "Midnight City", "artist": "M83", "album": "Hurry Up, We're Dreaming",
+            "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
+            "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
+            "artworkData": png.base64EncodedString(),
+        ])
+
+        func shot(_ name: String) {
+            let view = NotchRootView(model: model, media: media)
+                .frame(width: NotchController.windowSize.width, height: NotchController.windowSize.height)
+                .background(Color(white: 0.82))
+            let r = ImageRenderer(content: view)
+            r.scale = 2
+            if let img = r.nsImage, let tiff = img.tiffRepresentation,
+               let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+            }
+        }
+
+        shot("1-kompakt-musik")
+        model.hud = HUDState(kind: .volume, level: 0.6, muted: false); shot("2-hud-lautstaerke")
+        model.hud = HUDState(kind: .brightness, level: 0.3, muted: false); shot("3-hud-helligkeit")
+        model.hud = nil
+        model.expanded = true; shot("4-offen-musik")
+        media.apply([:]); shot("5-offen-leer")
+        model.expanded = false; shot("6-zu")
+
+        // KI
+        let now = Date()
+        let a = Chat(id: "t1", titel: "Notch-App bauen", anbieter: .claude, zustand: .arbeitet, seit: now, werkzeug: true, taetigkeit: "file_change")
+        let b = Chat(id: "t2", titel: "Referat Insektenschwund", anbieter: .codex, zustand: .fertig, seit: now.addingTimeInterval(-60))
+        let c = Chat(id: "t3", titel: "Server einrichten", anbieter: .claude, zustand: .frage, seit: now.addingTimeInterval(-30))
+        agents.setForRender(chats: [a], unseen: [], alert: nil); shot("7-ki-arbeitet")
+        media.apply([
+            "title": "Midnight City", "artist": "M83", "album": "Hurry Up",
+            "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
+            "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
+            "artworkData": png.base64EncodedString(),
+        ])
+        shot("8-ki-und-musik")
+        agents.setForRender(chats: [a, b, c], unseen: [AgentMonitor.key(b)],
+                            alert: AgentAlert(id: AgentMonitor.key(c), chatID: "t3", title: c.titel, provider: "Claude", state: .frage))
+        shot("9-ki-meldung")
+        model.expanded = true; shot("10-offen-duo")
+
+        for pane in SettingsPane.allCases {
+            SettingsNavigation.shared.pane = pane
+            let host = NSHostingView(rootView: SettingsRoot().background(Color(white: 0.16)))
+            host.appearance = NSAppearance(named: .darkAqua)
+            host.frame = NSRect(x: 0, y: 0, width: 660, height: 560)
+            let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            win.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: outDir).appendingPathComponent("s-\(pane.rawValue).png"))
+            }
+        }
+    }
+}

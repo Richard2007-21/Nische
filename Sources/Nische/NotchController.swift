@@ -1,0 +1,211 @@
+import AppKit
+import SwiftUI
+import Combine
+
+final class NotchPanel: NSPanel {
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        isMovable = false
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        ignoresMouseEvents = true
+    }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Nimmt Wischgesten auf dem Trackpad an.
+final class NotchHostingView<V: View>: NSHostingView<V> {
+    var onScroll: ((NSEvent) -> Void)?
+    override func scrollWheel(with event: NSEvent) { onScroll?(event) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+@MainActor
+final class NotchController {
+    let model: NotchModel
+    private let panel = NotchPanel()
+    private var hosting: NotchHostingView<NotchRootView>!
+    private var monitors: [Any] = []
+    private var hoverTimer: DispatchWorkItem?
+    private var collapseTimer: DispatchWorkItem?
+    private var scrollAccum = CGSize.zero
+    private var scrollLocked = false
+    private var bag = Set<AnyCancellable>()
+    private(set) var screen: NSScreen?
+
+    static let windowSize = CGSize(width: 760, height: 300)
+
+    init(model: NotchModel) {
+        self.model = model
+        hosting = NotchHostingView(rootView: NotchRootView(model: model, media: model.media))
+        hosting.onScroll = { [weak self] e in self?.scrolled(e) }
+        panel.contentView = hosting
+        layout()
+        panel.orderFrontRegardless()
+
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.layout() }
+        }
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.layout() }
+        }
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.updateFullscreen() }
+                }
+            }
+        }
+
+        let mon1 = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.mouseMoved() }
+        }
+        let mon2 = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .mouseExited]) { [weak self] e in
+            MainActor.assumeIsolated { self?.mouseMoved() }
+            return e
+        }
+        let mon3 = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clickedOutside() }
+        }
+        monitors = [mon1, mon2, mon3].compactMap { $0 }
+
+        // Nach jeder Zustandsänderung die Klickfläche neu prüfen.
+        model.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.mouseMoved() }
+            .store(in: &bag)
+    }
+
+    // MARK: Bildschirm und Notch-Maße
+
+    static func pickScreen() -> NSScreen? {
+        NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
+            ?? NSScreen.screens.first { s in
+                (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
+                    .map { CGDisplayIsBuiltin($0) != 0 } ?? false
+            }
+            ?? NSScreen.main
+    }
+
+    func layout() {
+        guard let s = Self.pickScreen() else { return }
+        screen = s
+        var size: CGSize
+        if !Pref.bool(Pref.forceSimulatedNotch), s.safeAreaInsets.top > 0,
+           let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
+            size = CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top)
+        } else {
+            // Ohne echte Notch: an der Menüleiste ausrichten.
+            let menuBar = s.frame.maxY - s.visibleFrame.maxY
+            size = CGSize(width: 190, height: max(24, menuBar > 0 ? menuBar : 24))
+        }
+        size.width += Pref.double(Pref.notchWidthAdjust)
+        size.height += Pref.double(Pref.notchHeightAdjust)
+        if model.notchSize != size { model.notchSize = size }
+
+        let w = Self.windowSize
+        let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+    }
+
+    /// Aktuelle Fläche der Notch in Bildschirmkoordinaten.
+    private var activeRect: NSRect {
+        guard let s = screen else { return .zero }
+        let size = model.shapeSize
+        return NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height, width: size.width, height: size.height)
+    }
+
+    // MARK: Maus
+
+    private func mouseMoved() {
+        guard !model.hidden else { panel.ignoresMouseEvents = true; return }
+        let p = NSEvent.mouseLocation
+        let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+
+        if model.expanded {
+            let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p)
+            if keep { collapseTimer?.cancel(); collapseTimer = nil }
+            else if collapseTimer == nil {
+                let w = DispatchWorkItem { [weak self] in
+                    self?.model.setExpanded(false); self?.collapseTimer = nil
+                }
+                collapseTimer = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: w)
+            }
+            return
+        }
+
+        guard Pref.bool(Pref.expandOnHover) else { return }
+        if inside {
+            if hoverTimer == nil {
+                let w = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.hoverTimer = nil
+                    if self.activeRect.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
+                        self.model.setExpanded(true)
+                    }
+                }
+                hoverTimer = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0, Pref.double(Pref.hoverDuration)), execute: w)
+            }
+        } else {
+            hoverTimer?.cancel(); hoverTimer = nil
+        }
+    }
+
+    private func clickedOutside() {
+        if model.expanded, !activeRect.contains(NSEvent.mouseLocation) { model.setExpanded(false) }
+    }
+
+    // MARK: Gesten
+
+    private func scrolled(_ e: NSEvent) {
+        guard e.hasPreciseScrollingDeltas else { return }
+        if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false }
+        if e.phase == .ended || e.phase == .cancelled || e.momentumPhase != [] {
+            if e.phase == .ended || e.phase == .cancelled { scrollAccum = .zero; scrollLocked = false }
+            return
+        }
+        guard !scrollLocked else { return }
+        scrollAccum.width += e.scrollingDeltaX
+        scrollAccum.height += e.scrollingDeltaY
+        let natural = e.isDirectionInvertedFromDevice
+        let dy = natural ? scrollAccum.height : -scrollAccum.height // > 0 = Finger nach unten
+        if Pref.bool(Pref.swipeToToggle), abs(scrollAccum.height) > 24, abs(scrollAccum.height) > abs(scrollAccum.width) {
+            scrollLocked = true
+            model.setExpanded(dy > 0)
+        } else if Pref.bool(Pref.swipeToSkip), model.media.track != nil, abs(scrollAccum.width) > 40 {
+            scrollLocked = true
+            let dx = natural ? scrollAccum.width : -scrollAccum.width
+            dx > 0 ? model.media.previous() : model.media.next()
+        }
+    }
+
+    // MARK: Vollbild
+
+    private func updateFullscreen() {
+        guard Pref.bool(Pref.hideInFullscreen), let s = screen,
+              let app = NSWorkspace.shared.frontmostApplication else { model.hidden = false; return }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let mainH = NSScreen.screens.first?.frame.height ?? s.frame.height
+        // CG-Koordinaten: Ursprung oben links.
+        let target = CGRect(x: s.frame.minX, y: mainH - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+        let full = list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == app.processIdentifier,
+                  (w[kCGWindowLayer as String] as? Int) == 0,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
+            return r.equalTo(target)
+        }
+        if model.hidden != full { model.hidden = full }
+    }
+}
