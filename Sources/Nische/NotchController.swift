@@ -83,6 +83,38 @@ final class NotchController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.mouseMoved(fromUser: false) }
             .store(in: &bag)
+        watchMissionControl()
+    }
+
+    // MARK: Mission Control
+
+    /// macOS meldet Mission Control nicht. Erkennbar ist es an der Leiste mit den Schreibtischen, die der
+    /// WindowManager dann oben über die ganze Breite legt. Geprüft wird nur, solange die Notch etwas zeigt:
+    /// Geschlossen deckt sie sich mit der Kamera-Aussparung, da gibt es nichts auszublenden.
+    private func watchMissionControl() {
+        let t = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let check = Pref.bool(Pref.hideInMissionControl) && self.model.shown != .closed && !self.model.hidden
+                let active = check && self.missionControlActive()
+                if self.model.inMissionControl != active {
+                    withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = active }
+                }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+    }
+
+    private func missionControlActive() -> Bool {
+        guard let s = screen else { return false }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { w in
+            guard (w[kCGWindowOwnerName as String] as? String) == "WindowManager",
+                  let layer = w[kCGWindowLayer as String] as? Int, layer > 0,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
+            return r.width >= s.frame.width * 0.9 && r.height < s.frame.height * 0.5
+        }
     }
 
     // MARK: Bildschirm und Notch-Maße
@@ -114,10 +146,10 @@ final class NotchController {
         if model.notchSize != size { model.notchSize = size }
 
         panel.sharingType = Pref.bool(Pref.hideFromCapture) ? .none : .readOnly
-        // „transient“ blendet das Fenster in Mission Control aus
-        panel.collectionBehavior = Pref.bool(Pref.hideInMissionControl)
-            ? [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
-            : [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        // Immer „stationary“: Nur so bleibt das Fenster oben stehen, wenn macOS die Fenster wegschiebt
+        // (Klick auf den Schreibtisch, „Schreibtisch einblenden“). Mit „transient“ flog die Notch mit weg.
+        // In Mission Control blendet stattdessen watchMissionControl() sie aus.
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         let w = Self.windowSize
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
@@ -138,7 +170,8 @@ final class NotchController {
     private var wasExpanded = false
 
     private func mouseMoved(fromUser: Bool = true) {
-        guard !model.hidden else { panel.ignoresMouseEvents = true; return }
+        guard !Probe.active else { return }
+        guard !model.hidden, !model.inMissionControl else { panel.ignoresMouseEvents = true; return }
         let p = NSEvent.mouseLocation
         let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
@@ -179,7 +212,7 @@ final class NotchController {
     }
 
     private func clickedOutside() {
-        if model.expanded, !activeRect.contains(NSEvent.mouseLocation) { model.setExpanded(false) }
+        if !Probe.active, model.expanded, !activeRect.contains(NSEvent.mouseLocation) { model.setExpanded(false) }
     }
 
     // MARK: Gesten
