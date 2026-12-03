@@ -340,7 +340,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.expandOnHover) var expandOnHover = true
     @AppStorage(Pref.hoverDuration) var hoverDuration = 0.1
     @AppStorage(Pref.haptics) var haptics = true
-    @AppStorage(Pref.contrastOutline) var outline = false
+    @AppStorage(Pref.outlineMode) var outline = "auto"
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
@@ -381,7 +381,8 @@ private struct GeneralPane: View {
             }
 
             SettingsSection("Verhalten") {
-                ToggleRow("Kontur", isOn: $outline)
+                PickerRow("Heller Rand", selection: $outline,
+                          options: [("auto", "Automatisch"), ("off", "Aus"), ("on", "Immer an")], menu: true)
                 ToggleRow("Haptik", isOn: $haptics)
                 ToggleRow("Beim Darüberfahren öffnen", isOn: $expandOnHover)
                 if expandOnHover {
@@ -498,7 +499,7 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.artworkFlip) var flip = true
     @AppStorage(Pref.compactWaveform) var wave = true
     @AppStorage(Pref.trackPeek) var peek = true
-    @AppStorage(Pref.nowPlayingColor) var color = "mono"
+    @AppStorage(Pref.nowPlayingColor) var color = "artwork"
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
     @AppStorage(Pref.hideTitleExtras) var extras = false
     @AppStorage(Pref.extraControl) var control = "none"

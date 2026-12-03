@@ -240,3 +240,134 @@ final class HaloShadowView: NSView {
         CATransaction.commit()
     }
 }
+
+// MARK: - Heller Rand
+
+/// Heller Rand um die Form, an Alcove gemessen: weiß mit ~10 % Deckkraft, 1,5 pt breit, läuft nach oben aus
+/// (unter der Notch-Höhe ist nichts mehr zu sehen, ab ~145 pt volle Stärke).
+/// „Automatisch“ zeigt ihn nur vor dunklem Hintergrund. Das entscheidet nicht die App (sie dürfte den Bildschirm
+/// gar nicht lesen), sondern der Fensterserver: Eine Schicht mit dem Bild hinter dem Fenster wird weichgezeichnet
+/// und per Farbmatrix zu „weiß, deckend je dunkler der Hintergrund“ umgerechnet; sichtbar ist davon nur die Linie.
+struct Outline: View, Animatable {
+    var width: CGFloat
+    var height: CGFloat
+    var rest: CGFloat
+    var ear: CGFloat
+    var corner: CGFloat
+    var openness: CGFloat
+    var idle: Bool
+    var peek: Bool
+    var shift: CGFloat
+    var auto: Bool
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(width, height), shift) }
+        set { width = newValue.first.first; height = newValue.first.second; shift = newValue.second }
+    }
+
+    var body: some View {
+        OutlineHost(width: width, height: height, rest: rest, ear: ear, corner: corner, openness: openness,
+                    idle: idle, peek: peek, shift: shift, auto: auto)
+    }
+}
+
+private struct OutlineHost: NSViewRepresentable {
+    let width: CGFloat
+    let height: CGFloat
+    let rest: CGFloat
+    let ear: CGFloat
+    let corner: CGFloat
+    let openness: CGFloat
+    let idle: Bool
+    let peek: Bool
+    let shift: CGFloat
+    let auto: Bool
+
+    func makeNSView(context: Context) -> OutlineView { OutlineView() }
+    func updateNSView(_ v: OutlineView, context: Context) {
+        let k = NotchShape.overshoot(height: height, rest: rest)
+        let t = max(0, min(ear * k, height / 2))
+        let path = NotchShape(ear: t, corner: corner * k, open: openness, idle: idle, peek: peek)
+            .path(in: CGRect(x: v.bounds.midX - width / 2 - t + shift, y: 0, width: width + 2 * t, height: height)).cgPath
+        v.set(path: path, auto: auto)
+    }
+}
+
+final class OutlineView: NSView {
+    static let opacity: Float = 0.1
+    static let lineWidth: CGFloat = 1.5
+    /// Abstand von der Oberkante, ab dem der Rand beginnt, und ab dem er die volle Stärke hat
+    static let fadeFrom: CGFloat = 37
+    static let fadeTo: CGFloat = 145
+    /// Helligkeit des Hintergrunds (0…1), bis zu der der Rand voll steht, und ab der er ganz verschwindet
+    static let darkBelow: Float = 0.22
+    static let goneAbove: Float = 0.42
+
+    private let fade = CALayer()
+    private let fadeMask = CAGradientLayer()
+    private let line = CALayer()
+    private let stroke = CAShapeLayer()
+    private let white = CALayer()
+    private var backdrop: CALayer?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        fadeMask.colors = [CGColor.clear, CGColor.clear, CGColor.white, CGColor.white]
+        fadeMask.startPoint = CGPoint(x: 0.5, y: 1)
+        fadeMask.endPoint = CGPoint(x: 0.5, y: 0)
+        fade.mask = fadeMask
+        stroke.fillColor = nil
+        stroke.strokeColor = .white
+        stroke.lineWidth = Self.lineWidth
+        line.mask = stroke
+        line.opacity = Self.opacity
+        white.backgroundColor = .white
+        line.addSublayer(white)
+        if let type = NSClassFromString("CABackdropLayer") as? CALayer.Type,
+           let filterType = NSClassFromString("CAFilter") as? NSObject.Type,
+           let blur = filterType.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?.takeUnretainedValue() as? NSObject,
+           let matrix = filterType.perform(NSSelectorFromString("filterWithType:"), with: "colorMatrix")?.takeUnretainedValue() as? NSObject {
+            let b = type.init()
+            b.setValue(true, forKey: "windowServerAware")
+            b.setValue(0.25, forKey: "scale")
+            b.setValue("de.johann.nische.outline", forKey: "groupName")
+            blur.setValue(14.0, forKey: "inputRadius")
+            blur.setValue(true, forKey: "inputNormalizeEdges")
+            // Jede Ausgabe (Rot, Grün, Blau, Deckkraft) = k · (Schwelle − Helligkeit): weiß, deckend vor Dunklem
+            let k = 1 / (Self.goneAbove - Self.darkBelow)
+            let row: [Float] = [-k * 0.2126, -k * 0.7152, -k * 0.0722, 0, k * Self.goneAbove]
+            var m = row + row + row + row
+            matrix.setValue(NSValue(bytes: &m, objCType: "{CAColorMatrix=ffffffffffffffffffff}"), forKey: "inputColorMatrix")
+            b.filters = [blur, matrix]
+            b.isHidden = true
+            line.addSublayer(b)
+            backdrop = b
+        }
+        fade.addSublayer(line)
+        layer?.addSublayer(fade)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func set(path: CGPath, auto: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for l in [fade, fadeMask, line, stroke, white] where l.frame != bounds { l.frame = bounds }
+        if let b = backdrop, b.frame != bounds { b.frame = bounds }
+        let h = max(bounds.height, 1)
+        fadeMask.locations = [0, NSNumber(value: Double(Self.fadeFrom / h)), NSNumber(value: Double(Self.fadeTo / h)), 1]
+        // Form oben mittig; die Schicht rechnet von unten nach oben, darum gespiegelt
+        var flip = CGAffineTransform(translationX: 0, y: bounds.height).scaledBy(x: 1, y: -1)
+        stroke.path = path.copy(using: &flip)
+        // Zu oder kompakt reicht die Form nicht in den sichtbaren Teil des Rands: dann ruht alles
+        // (sonst würde der Fensterserver den Hintergrund dauernd weichzeichnen)
+        let visible = path.boundingBoxOfPath.height > Self.fadeFrom + 0.5
+        let useBackdrop = auto && backdrop != nil
+        fade.isHidden = !visible
+        white.isHidden = useBackdrop
+        backdrop?.isHidden = !useBackdrop || !visible
+        CATransaction.commit()
+    }
+}

@@ -12,7 +12,8 @@ enum Pref {
     static let hideInFullscreen = "hideInFullscreen"
     static let showMenuBarIcon = "showMenuBarIcon"
     static let forceSimulatedNotch = "forceSimulatedNotch"
-    static let contrastOutline = "contrastOutline"
+    /// Heller Rand um die Form: auto (nur vor dunklem Hintergrund, wie Alcove), off, on
+    static let outlineMode = "outlineMode"
     static let hideFromCapture = "hideFromCapture"
     static let displayChoice = "displayChoice" // builtin, main
     static let hudHideLabel = "hudHideLabel"
@@ -85,7 +86,7 @@ enum Pref {
             hideInFullscreen: true,
             showMenuBarIcon: true,
             forceSimulatedNotch: false,
-            contrastOutline: false,
+            outlineMode: "auto",
             hideFromCapture: false,
             displayChoice: "builtin",
             hudHideLabel: false,
@@ -123,7 +124,7 @@ enum Pref {
             enableNowPlaying: true,
             swipeToSkip: true,
             artworkFlip: true,
-            nowPlayingColor: "mono",
+            nowPlayingColor: "artwork",
             compactWaveform: true,
             trackPeek: true,
             enableVolume: true,

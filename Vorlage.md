@@ -34,7 +34,7 @@ Bild für Bild aus einer Aufnahme von Alcove ausgemessen und Federn angepasst (k
 - Inhalt wächst mit der Form (gleichmäßig skaliert, geöffnet oben verankert, kompakt mittig). Einblenden ~55 → 190 ms, Ausblenden ~0,1 s, jeweils mit Unschärfe.
 - HUD am Anschlag: Nur die Kante auf der Seite des Anschlags wandert 5 pt nach außen (~290 ms), hält, und kommt in ~165 ms zurück. Der Balken rückt 4,5 pt mit und wird 2,5 pt länger. Kein Wackeln.
 - Hof der geöffneten Form: Hintergrund direkt am Rand ~25 % dunkler, nach ~40 pt nichts mehr, unten ~5 pt weiter. Zusätzlich wird der Hintergrund weichgezeichnet, Menüleisten-Symbole neben der Notch verschwimmen bis ~45 pt. Umsetzung in Halo.swift.
-- Alcove hat keinen hellen Kontrastrand um die Form.
+- Heller Rand („Contrast outline“): Alcove zeigt ihn von selbst nur vor dunklem Hintergrund. Weiß mit ~10 % Deckkraft, 1,5 pt breit, läuft nach oben aus (unter ~37 pt nichts, ab ~145 pt volle Stärke). In Nische: Allgemein → „Heller Rand“ (Automatisch, Aus, Immer an). Die frühere Angabe „kein Rand“ stammte von hellen Testhintergründen.
 
 Probelauf zum Nachmessen: `Nische --probe` starten, dann `Nische --probe-send "hover open"` (Befehle in Probe.swift). So lassen sich Zustände ohne Maus auslösen und mit `screencapture -v` aufnehmen.
 

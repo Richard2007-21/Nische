@@ -46,10 +46,13 @@ struct NotchRootView: View {
         .compositingGroup()
         .clipShape(sil)
         .overlay {
-            // Kontur wie Alcoves „Contrast outline“, oben offen, blendet mit der Form ein
-            sil.stroke(Color.white.opacity(0.1), lineWidth: 1)
-                .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
-                .opacity(Pref.bool(Pref.contrastOutline) && model.expanded ? 1 : 0)
+            // Heller Rand wie Alcoves „Contrast outline“: automatisch nur vor dunklem Hintergrund, aus oder immer an
+            let mode = Pref.string(Pref.outlineMode)
+            if mode != "off", !Self.offline {
+                Outline(width: model.bodySize.width, height: size.height, rest: model.restHeight, ear: ear, corner: corner,
+                        openness: open, idle: model.openIdle, peek: model.peekCurve, shift: model.shift, auto: mode != "on")
+                    .allowsHitTesting(false)
+            }
         }
         .background {
             if Self.offline {

@@ -242,7 +242,8 @@ extension NSImage {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         hsb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         // Kräftiger und nicht zu hell, wie Alcoves Farbe für Wellenform und Fortschritt
-        return NSColor(hue: h, saturation: min(s * 1.31, 1), brightness: min(max(b, 0.75), 0.84), alpha: 1)
+        // (an zwei Covern mit Alcove abgeglichen, z. B. Mittel 195/68/59 → Alcove 212/56/31)
+        return NSColor(hue: h, saturation: min(s * 1.25, 1), brightness: min(max(b * 1.09, 0.75), 0.84), alpha: 1)
     }
 }
 

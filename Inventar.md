@@ -12,7 +12,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Notch simulieren
 - [x] Anzeigen auf (Hauptdisplay / integriert; Alcove zusätzlich: bestimmtes Display, alle Displays)
 - [x] Ruhe-Aktivität Kalender/Keine (zuletzt, Musik, Duo fehlen)
-- [x] Kontur (Contrast outline)
+- [x] Heller Rand (Contrast outline): Automatisch (nur vor dunklem Hintergrund), Aus, Immer an
 - [ ] Fortlaufende Unschärfe (progressiveBlur)
 - [x] Haptik
 - [x] Beim Darüberfahren öffnen, Verzögerung
