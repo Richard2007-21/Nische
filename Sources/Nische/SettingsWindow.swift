@@ -340,7 +340,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.expandOnHover) var expandOnHover = true
     @AppStorage(Pref.hoverDuration) var hoverDuration = 0.3
     @AppStorage(Pref.haptics) var haptics = true
-    @AppStorage(Pref.contrastOutline) var outline = true
+    @AppStorage(Pref.contrastOutline) var outline = false
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
@@ -617,7 +617,7 @@ private struct BatteryPane: View {
 }
 
 private struct ConnectivityPane: View {
-    @AppStorage(Pref.enableConnectivity) var enabled = true
+    @AppStorage(Pref.enableConnectivity) var enabled = false
     @AppStorage(Pref.connectivityDuration) var duration = 4.5
 
     var body: some View {

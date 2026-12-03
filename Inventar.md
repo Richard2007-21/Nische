@@ -31,7 +31,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Warnen bei schwachem Akku, Schwelle, Ton
 - [x] Bei Stromsparmodus melden
 ### Verbindungen (Kopfhörer)
-- [x] Verbunden (über Wechsel der Tonausgabe), Dauer; Akkustand der Kopfhörer fehlt noch
+- [x] Verbunden (über Wechsel der Tonausgabe), Dauer; Akkustand der Kopfhörer fehlt noch. Standardmäßig aus (sah nicht gut aus, 2026-12-03); die eingebauten Mac-Lautsprecher werden nie gemeldet
 - [ ] Warnen bei schwachem Akku der Kopfhörer, Schwelle, Ton
 - [ ] Darstellung: 3D-Modelle / Symbole (connectivityModel) – 3D-Videos stammen von Alcove, nur Symbole möglich
 ### Fokus

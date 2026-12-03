@@ -112,7 +112,9 @@ final class OutputWatcher {
     private func changed() {
         guard let id = SystemVolume.defaultOutput(), id != last else { return }
         last = id
-        guard Pref.bool(Pref.enableConnectivity) else { return }
+        // Vorerst abgeschaltet (Voreinstellung aus): „… Verbunden“ passte so nicht, vor allem nicht beim Wechsel
+        // zurück auf die eingebauten Lautsprecher. Die melden wir auch eingeschaltet nicht mehr.
+        guard Pref.bool(Pref.enableConnectivity), AudioOutput.transport(id) != kAudioDeviceTransportTypeBuiltIn else { return }
         let symbol = AudioOutput.symbol(for: id)
         let name = AudioOutput.name(id)
         let short = name.count > 22 ? String(name.prefix(21)) + "…" : name
