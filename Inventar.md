@@ -50,6 +50,8 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 ### Now Playing
 - [x] Anzeige, Ruhedauer (hideIdleDuration), Wellenform-Farbe, Wellenform, Cover drehen
 - [x] Bei offener App ausblenden, Titelzusätze ausblenden, Extra-Knopf
+- [x] Neuen Titel beim Titelwechsel kurz unter der Notch zeigen (abschaltbar)
+- [ ] Extra-Knopf „Gefällt mir“ (Stern), bei Alcove `controlChoice = like`
 - [-] Titel-Abzeichen: MediaRemote liefert über den Adapter keine Explicit-/Format-Angabe
 - [ ] Verlauf als Farbe (Gradient wie Alcove)
 - [ ] Live-Wellenform aus dem Ton (braucht Audioaufnahme-Freigabe)

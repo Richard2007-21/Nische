@@ -1,156 +1,146 @@
 import AppKit
 import SwiftUI
 
-/// Hof um die geöffnete Notch wie bei Alcove: Zum Rand der Form hin wird der Hintergrund dunkler und
-/// weichgezeichnet (Menüleisten-Symbole neben der Notch verschwimmen). An Alcove gemessen (03.12.2026):
-/// direkt am Rand etwa 25 % dunkler, nach rund 40 pt nichts mehr; unten reicht er etwa 5 pt weiter.
+/// Hof um die geöffnete Notch wie bei Alcove. Er besteht aus zwei Teilen, beide am 03.12.2026 an Alcove
+/// gemessen (gestreifte Hintergründe, Dämpfung der Streifen → Stärke der Unschärfe; graue Fläche → Schatten):
 ///
-/// Breite, Höhe und Stärke laufen über dieselbe Feder wie die Form, der Hof wächst also mit ihr mit.
-struct Halo: View, Animatable {
+/// 1. Weichzeichner: liegt fest an der Stelle der fertig geöffneten Form und wird nur ein- und ausgeblendet.
+///    Direkt an der Form ist er am stärksten (σ ≈ 1,8 pt) und läuft bis ~78 pt Abstand stufenlos aus.
+/// 2. Schatten: schwarz, hängt an der Form und macht jede Bewegung mit (auch das Überschwingen).
+struct Halo: View {
     var width: CGFloat
     var height: CGFloat
-    var amount: CGFloat
+    /// Ruhehöhe der Form, siehe NotchSilhouette
+    var rest: CGFloat
+    var ear: CGFloat
+    var corner: CGFloat
+    var openness: CGFloat
+    var idle = false
+    var peek = false
+    var open: Bool
+    /// Nur der Schatten, ohne Weichzeichner (Titelwechsel)
+    var shadowOnly = false
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
-        get { AnimatablePair(AnimatablePair(width, height), amount) }
-        set { width = newValue.first.first; height = newValue.first.second; amount = newValue.second }
+    var body: some View {
+        ZStack {
+            HaloBlur(amount: open ? 1 : 0)
+                .animation(open ? Motion.haloIn : Motion.haloOut, value: open)
+            HaloShadow(width: width, height: height, rest: rest, ear: ear, corner: corner, openness: openness, idle: idle, peek: peek,
+                       amount: open || shadowOnly ? 1 : 0)
+        }
     }
-
-    var body: some View { HaloHost(width: width, height: height, amount: amount) }
 }
 
-private struct HaloHost: NSViewRepresentable {
-    let width: CGFloat
-    let height: CGFloat
+// MARK: - Weichzeichner
+
+private struct HaloBlur: View, Animatable {
+    var amount: CGFloat
+    var animatableData: CGFloat {
+        get { amount }
+        set { amount = newValue }
+    }
+    var body: some View { HaloBlurHost(amount: amount) }
+}
+
+private struct HaloBlurHost: NSViewRepresentable {
     let amount: CGFloat
-
-    func makeNSView(context: Context) -> HaloView { HaloView() }
-    func updateNSView(_ v: HaloView, context: Context) { v.set(width: width, height: height, amount: amount) }
+    func makeNSView(context: Context) -> HaloBlurView { HaloBlurView() }
+    func updateNSView(_ v: HaloBlurView, context: Context) { v.set(amount: amount) }
 }
 
-final class HaloView: NSView {
-    /// So weit reicht der Hof über die Form hinaus (seitlich; unten kommt `drop` dazu)
-    static let spread: CGFloat = 64
-    static let drop: CGFloat = 5
-    /// Größe der geöffneten Form, für die das Verlaufsbild gerechnet ist
+/// Stufenlos zunehmende Unschärfe hinter dem Fenster.
+///
+/// Dafür gibt es den privaten Filter „variableBlur“: Ein Bild bestimmt für jede Stelle, wie stark dort
+/// weichgezeichnet wird. Er braucht eine eigene Schicht, die den Bildschirm hinter dem Fenster liefert
+/// (CABackdropLayer, privat). Die Schicht aus NSVisualEffectView taugt dafür nicht: Sie rechnet mit einem
+/// Achtel der Auflösung (scale 0,125), das Ergebnis ist grob gerastert. Hier steht `scale` auf 1.
+final class HaloBlurView: NSView {
+    /// Größe der geöffneten Form (ohne Ohren), für die das Verlaufsbild gerechnet ist
     static let full = CGSize(width: 345, height: 175)
-    static let darkness: Float = 0.45
+    /// So weit reicht die Unschärfe über die Form hinaus
+    static let reach: CGFloat = 80
+    /// Stärke an der Form (Filterwert; ergibt gemessen σ ≈ 1,8 pt wie bei Alcove)
+    static let radius = 1.03
+    /// Anteil der vollen Stärke je Abstand zur Form in pt (aus Alcoves Verlauf zurückgerechnet)
+    static let falloff: [(d: Double, a: Double)] = [
+        (0, 1), (2, 0.985), (10, 0.975), (18, 0.94), (22, 0.92), (26, 0.885), (30, 0.84), (34, 0.77), (38, 0.67),
+        (42, 0.54), (46, 0.44), (50, 0.345), (54, 0.255), (58, 0.19), (62, 0.12), (66, 0.075), (70, 0.045), (74, 0.03), (78, 0),
+    ]
 
-    /// Zwei Weichzeichner übereinander, jeder läuft nach außen weich aus: außen ein schwacher, direkt an der
-    /// Form ein starker. So nimmt die Unschärfe zur Form hin zu wie bei Alcove. (Der private Filter
-    /// „variableBlur“ wäre dafür gedacht, stuft hinter dem Fenster aber nur grob ab und rastert sichtbar.)
-    private let far = Ring(radius: 3.0) { d in max(0, min(1, (58 - d) / 24)) }
-    private let near = Ring(radius: 6.0) { d in max(0, min(1, (26 - d) / 22)) }
-    private let dim = NSImageView()
+    private var backdrop: CALayer?
+    private var applied = -1.0
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        addSubview(far.view)
-        addSubview(near.view)
-        if let g = Self.image({ d in max(0, Self.shadow(d, sigma: 15) - 0.004) }) { dim.image = NSImage(cgImage: g, size: NSSize(width: g.width, height: g.height)) }
-        dim.imageScaling = .scaleAxesIndependently
-        dim.alphaValue = 0
-        addSubview(dim)
+        guard let type = NSClassFromString("CABackdropLayer") as? CALayer.Type,
+              let filterType = NSClassFromString("CAFilter") as? NSObject.Type,
+              let f = filterType.perform(NSSelectorFromString("filterWithType:"), with: "variableBlur")?.takeUnretainedValue() as? NSObject,
+              let mask = Self.mask()
+        else { return }
+        let b = type.init()
+        b.setValue(true, forKey: "windowServerAware")
+        b.setValue(1.0, forKey: "scale")
+        b.setValue("de.johann.nische.halo", forKey: "groupName")
+        f.setValue("halo", forKey: "name")
+        f.setValue(0.0, forKey: "inputRadius")
+        f.setValue(mask, forKey: "inputMaskImage")
+        f.setValue(true, forKey: "inputNormalizeEdges")
+        b.filters = [f]
+        b.isHidden = true
+        layer?.addSublayer(b)
+        backdrop = b
     }
 
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func set(width: CGFloat, height: CGFloat, amount: CGFloat) {
-        let a = max(0, min(1, amount))
-        let on = a > 0.01
+    override func layout() {
+        super.layout()
+        place()
+    }
+
+    private func place() {
+        guard let b = backdrop else { return }
+        let w = Self.full.width + 2 * Self.reach, h = Self.full.height + Self.reach
+        let r = CGRect(x: bounds.midX - w / 2, y: bounds.maxY - h, width: w, height: h)
+        if b.frame != r {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            b.frame = r
+            CATransaction.commit()
+        }
+    }
+
+    func set(amount: CGFloat) {
+        guard let b = backdrop else { return }
+        let r = Self.radius * Double(max(0, min(1, amount)))
+        let on = r > 0.01
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dim.alphaValue = CGFloat(Self.darkness) * a
-        // Rechteck der Form plus Hof, oben bündig mit dem Fenster (AppKit: y nach oben)
-        let s = Self.spread
-        let r = CGRect(x: bounds.midX - width / 2 - s, y: bounds.maxY - height - s - Self.drop,
-                       width: width + 2 * s, height: height + s + Self.drop)
-        if on { dim.frame = r }
-        far.set(frame: r, amount: a, on: on)
-        near.set(frame: r, amount: a, on: on)
+        if b.isHidden == on { b.isHidden = !on }
+        if on, abs(r - applied) > 0.004 {
+            b.setValue(r, forKeyPath: "filters.halo.inputRadius")
+            applied = r
+        }
         CATransaction.commit()
+        place()
     }
 
-    /// Ein Weichzeichner hinter dem Fenster mit eigener Stärke, nach außen weich ausgeblendet.
-    private final class Ring {
-        let view = NSVisualEffectView()
-        private let mask = CALayer()
-        private let radius: Double
-        private weak var backdrop: CALayer?
-        private var applied = -1.0
-
-        init(radius: Double, alpha: (Double) -> Double) {
-            self.radius = radius
-            view.blendingMode = .behindWindow
-            view.state = .active
-            view.material = .hudWindow
-            view.isHidden = true
-            mask.contents = HaloView.image(alpha)
-            mask.contentsGravity = .resize
-        }
-
-        func set(frame: CGRect, amount: CGFloat, on: Bool) {
-            if view.isHidden == on { view.isHidden = !on }
-            guard on else { return }
-            view.frame = frame
-            mask.frame = CGRect(origin: .zero, size: frame.size)
-            if view.layer?.mask !== mask { view.layer?.mask = mask }
-            blur(radius * Double(amount))
-        }
-
-        /// Der Weichzeichner des Systems tönt den Hintergrund und ist viel zu stark. Hier wird sein Filter
-        /// durch einen schlichten ersetzt (CAFilter „gaussianBlur“, privat) und die Tönung ausgeblendet.
-        /// AppKit baut die Schichten gelegentlich neu auf, darum wird die Schicht bei Bedarf neu gesucht.
-        private func blur(_ r: Double) {
-            if backdrop == nil { backdrop = HaloView.find("Backdrop", in: view.layer); applied = -1 }
-            guard let b = backdrop else { return }
-            if abs(r - applied) > 0.02 || b.filters?.count != 1 {
-                guard let type = NSClassFromString("CAFilter") as? NSObject.Type,
-                      let f = type.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?.takeUnretainedValue() as? NSObject
-                else { return }
-                f.setValue(r, forKey: "inputRadius")
-                f.setValue(true, forKey: "inputNormalizeEdges")
-                b.filters = [f]
-                applied = r
-            }
-            for other in b.superlayer?.sublayers ?? [] where other !== b && !other.isHidden { other.isHidden = true }
-        }
-    }
-
-    /// Deckkraft eines weichen Schattens im Abstand d vom Rand (Form um 4 pt vergrößert, Unschärfe σ)
-    private static func shadow(_ d: Double, sigma: Double) -> Double {
-        0.5 * erfc(-(4 - d) / (sigma * 2.0.squareRoot()))
-    }
-
-    fileprivate static func find(_ name: String, in layer: CALayer?) -> CALayer? {
-        guard let layer else { return nil }
-        if String(describing: type(of: layer)).contains(name) { return layer }
-        for c in layer.sublayers ?? [] { if let f = find(name, in: c) { return f } }
-        return nil
-    }
-
-    /// Schwarzes Bild für die geöffnete Form samt Hof. `alpha` bestimmt die Deckkraft aus dem Abstand zum Rand
-    /// der Form (innen negativ). Die Form ist 5 pt nach unten versetzt gerechnet, oben gibt es keinen Abfall.
-    fileprivate static func image(_ alpha: (Double) -> Double) -> CGImage? {
-        let w = Int(full.width + 2 * spread), h = Int(full.height + spread + drop)
+    /// Verlaufsbild: Deckkraft = Anteil der vollen Unschärfe, aus dem Abstand zur geöffneten Form
+    /// (abgerundetes Rechteck, nach oben offen).
+    private static func mask() -> CGImage? {
+        let w = Int(full.width + 2 * reach), h = Int(full.height + reach)
         var px = [UInt8](repeating: 0, count: w * h * 4)
         let radius = 32.0
-        let halfW = Double(full.width) / 2, bottom = Double(full.height) + Double(drop)
-        // Ohren der geöffneten Form: oben läuft sie auf jeder Seite ~23 pt breiter aus (über ~18 pt Höhe)
-        let earW = 23.0, earH = 18.0
+        let halfW = Double(full.width) / 2, bottom = Double(full.height)
         for y in 0..<h {
             for x in 0..<w {
                 let ax = abs(Double(x) + 0.5 - Double(w) / 2), py = Double(y) + 0.5
-                // Abstand zum abgerundeten Rechteck, das nach oben unbegrenzt weiterläuft
                 let qx = ax - halfW + radius
                 let qy = py - bottom + radius
-                var d = hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
-                // … und zu den Ohren
-                let t = 1 - min(py, earH) / earH
-                d = min(d, hypot(max(ax - halfW - earW * t * t, 0), max(py - earH, 0)))
-                px[(y * w + x) * 4 + 3] = UInt8((max(0, min(1, alpha(d))) * 255).rounded())
+                let d = hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
+                px[(y * w + x) * 4 + 3] = UInt8((share(d) * 255).rounded())
             }
         }
         // Eigene Kopie der Bilddaten: Das Bild lebt länger als das Feld oben
@@ -158,5 +148,95 @@ final class HaloView: NSView {
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    private static func share(_ d: Double) -> Double {
+        guard d > 0 else { return 1 }
+        for (lo, hi) in zip(falloff, falloff.dropFirst()) where d <= hi.d {
+            return lo.a + (hi.a - lo.a) * (d - lo.d) / (hi.d - lo.d)
+        }
+        return 0
+    }
+}
+
+// MARK: - Schatten
+
+private struct HaloShadow: View, Animatable {
+    var width: CGFloat
+    var height: CGFloat
+    var rest: CGFloat
+    var ear: CGFloat
+    var corner: CGFloat
+    var openness: CGFloat
+    var idle: Bool
+    var peek: Bool
+    var amount: CGFloat
+
+    /// Ohr, Ecke und Öffnungsgrad kommen fertig animiert von außen (Rounding in NotchViews.swift)
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(width, height), amount) }
+        set { width = newValue.first.first; height = newValue.first.second; amount = newValue.second }
+    }
+
+    var body: some View {
+        HaloShadowHost(width: width, height: height, rest: rest, ear: ear, corner: corner, openness: openness, idle: idle, peek: peek, amount: amount)
+    }
+}
+
+private struct HaloShadowHost: NSViewRepresentable {
+    let width: CGFloat
+    let height: CGFloat
+    let rest: CGFloat
+    let ear: CGFloat
+    let corner: CGFloat
+    let openness: CGFloat
+    let idle: Bool
+    let peek: Bool
+    let amount: CGFloat
+
+    func makeNSView(context: Context) -> HaloShadowView { HaloShadowView() }
+    func updateNSView(_ v: HaloShadowView, context: Context) {
+        v.set(width: width, height: height, rest: rest, ear: ear, corner: corner, openness: openness, idle: idle, peek: peek, amount: amount)
+    }
+}
+
+/// Schatten der Form. An Alcove gemessen: schwarz, Deckkraft ~0,6, weich über gut 20 pt, 6 pt nach unten versetzt.
+final class HaloShadowView: NSView {
+    static let opacity: Float = 0.61
+    static let blur: CGFloat = 20
+    static let drop: CGFloat = 6
+
+    private let cast = CALayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        cast.shadowColor = .black
+        cast.shadowRadius = Self.blur
+        cast.shadowOffset = CGSize(width: 0, height: -Self.drop)
+        cast.shadowOpacity = 0
+        layer?.addSublayer(cast)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func set(width: CGFloat, height: CGFloat, rest: CGFloat, ear: CGFloat, corner: CGFloat, openness: CGFloat, idle: Bool, peek: Bool, amount: CGFloat) {
+        let a = Float(max(0, min(1, amount)))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cast.frame = bounds
+        cast.shadowOpacity = Self.opacity * a
+        if a > 0.005 {
+            // Form oben mittig; die Schicht rechnet von unten nach oben, darum gespiegelt
+            // `width` ist der Körper; die Ohren kommen wie in NotchSilhouette dazu
+            let k = NotchShape.overshoot(height: height, rest: rest)
+            let t = max(0, min(ear * k, height / 2))
+            let path = NotchShape(ear: t, corner: corner * k, open: openness, idle: idle, peek: peek)
+                .path(in: CGRect(x: bounds.midX - width / 2 - t, y: 0, width: width + 2 * t, height: height)).cgPath
+            var flip = CGAffineTransform(translationX: 0, y: bounds.height).scaledBy(x: 1, y: -1)
+            cast.shadowPath = path.copy(using: &flip)
+        }
+        CATransaction.commit()
     }
 }

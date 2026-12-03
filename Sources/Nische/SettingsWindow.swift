@@ -338,7 +338,7 @@ private func seconds(_ v: Double) -> String {
 
 private struct GeneralPane: View {
     @AppStorage(Pref.expandOnHover) var expandOnHover = true
-    @AppStorage(Pref.hoverDuration) var hoverDuration = 0.3
+    @AppStorage(Pref.hoverDuration) var hoverDuration = 0.1
     @AppStorage(Pref.haptics) var haptics = true
     @AppStorage(Pref.contrastOutline) var outline = false
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
@@ -497,6 +497,7 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.idleDuration) var idle = 3.0
     @AppStorage(Pref.artworkFlip) var flip = true
     @AppStorage(Pref.compactWaveform) var wave = true
+    @AppStorage(Pref.trackPeek) var peek = true
     @AppStorage(Pref.nowPlayingColor) var color = "mono"
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
     @AppStorage(Pref.hideTitleExtras) var extras = false
@@ -519,6 +520,7 @@ private struct NowPlayingPane: View {
                         }
                     }
                     ToggleRow("Wellenform", isOn: $wave)
+                    ToggleRow("Neuen Titel kurz anzeigen", isOn: $peek)
                     ToggleRow("Cover drehen", isOn: $flip)
                     ToggleRow("Bei offener App ausblenden", isOn: $hideFront)
                     ToggleRow("Titelzusätze ausblenden", isOn: $extras)

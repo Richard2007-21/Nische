@@ -54,6 +54,8 @@ enum Pref {
     static let artworkFlip = "artworkFlip"
     static let nowPlayingColor = "nowPlayingColor" // artwork, mono
     static let compactWaveform = "compactWaveform"
+    /// Beim Titelwechsel kurz den neuen Titel unter der Notch zeigen
+    static let trackPeek = "trackPeek"
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -77,7 +79,7 @@ enum Pref {
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             expandOnHover: true,
-            hoverDuration: 0.3,
+            hoverDuration: 0.1,
             haptics: true,
             swipeToToggle: true,
             hideInFullscreen: true,
@@ -123,6 +125,7 @@ enum Pref {
             artworkFlip: true,
             nowPlayingColor: "mono",
             compactWaveform: true,
+            trackPeek: true,
             enableVolume: true,
             enableBrightness: true,
             hudDuration: 1.5,

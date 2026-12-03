@@ -8,7 +8,9 @@ final class NotchPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
-        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        // Ganz oben wie Alcove (dort gemessen: Ebene 2147483629). Weiter unten legten sich fremde
+        // Hinweistexte aus der Menüleiste über die geöffnete Notch.
+        level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         isMovable = false
         isReleasedWhenClosed = false
@@ -40,6 +42,9 @@ final class NotchController {
     private(set) var screen: NSScreen?
 
     static let windowSize = CGSize(width: 760, height: 300)
+    /// Zwischen Anschwellen und Öffnen liegt bei Alcove etwas mehr als die eingestellte Dauer
+    /// (gemessen: 0,166 s bei eingestellten 0,1 s).
+    static let hoverLead = 0.065
 
     init(model: NotchModel) {
         self.model = model
@@ -178,7 +183,8 @@ final class NotchController {
         if wasExpanded && !model.expanded { hoverArmed = !inside; hoverTimer?.cancel(); hoverTimer = nil }
         wasExpanded = model.expanded
         if !inside { hoverArmed = true }
-        model.setHovering(inside && hoverArmed && !model.expanded && model.shown != .hud && model.shown != .peek)
+        // Unter dem Zeiger schwillt die Form immer an (wie Alcove), auch wenn sie gerade nicht öffnen würde
+        model.setHovering(inside && !model.expanded && model.shown != .peek, stays: !hoverArmed)
 
         if model.expanded {
             let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p)
@@ -188,7 +194,7 @@ final class NotchController {
                     self?.model.setExpanded(false); self?.collapseTimer = nil
                 }
                 collapseTimer = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: w)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: w)
             }
             return
         }
@@ -204,7 +210,7 @@ final class NotchController {
                     }
                 }
                 hoverTimer = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + max(0, Pref.double(Pref.hoverDuration)), execute: w)
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0, Pref.double(Pref.hoverDuration)) + Self.hoverLead, execute: w)
             }
         } else if !inside {
             hoverTimer?.cancel(); hoverTimer = nil

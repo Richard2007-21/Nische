@@ -97,6 +97,7 @@ final class NowPlayingService: ObservableObject {
         }
         p.terminationHandler = { [weak self] _ in
             Task { @MainActor in
+                Probe.log("adapter beendet")
                 guard let self else { return }
                 self.process = nil
                 let delay = self.restartDelay
@@ -129,6 +130,7 @@ final class NowPlayingService: ObservableObject {
     }
 
     func apply(_ p: [String: Any], prepared art: PreparedArtwork?) {
+        Probe.log("meldung titel=\(p["title"] as? String ?? "–") playing=\(p["playing"] as? Bool ?? false) rate=\(p["playbackRate"] as? Double ?? -1) cover=\(art != nil ? "neu" : p["artworkKey"] != nil ? "gleich" : "keins") app=\(p["bundleIdentifier"] as? String ?? "–")")
         guard let title = p["title"] as? String, !title.isEmpty else {
             track = nil; artwork = nil; lastArtworkHash = nil; lastIdentity = nil
             return
@@ -226,7 +228,7 @@ final class NowPlayingService: ObservableObject {
 }
 
 extension NSImage {
-    /// Durchschnittsfarbe, aufgehellt, damit sie auf Schwarz gut sichtbar ist.
+    /// Durchschnittsfarbe, kräftiger gezogen, damit sie auf Schwarz gut sichtbar ist.
     var averageColor: NSColor? {
         guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         var px = [UInt8](repeating: 0, count: 4)
@@ -239,7 +241,8 @@ extension NSImage {
         guard let hsb = c.usingColorSpace(.deviceRGB) else { return c }
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         hsb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        return NSColor(hue: h, saturation: min(s * 1.2, 1), brightness: max(b, 0.75), alpha: 1)
+        // Kräftiger und nicht zu hell, wie Alcoves Farbe für Wellenform und Fortschritt
+        return NSColor(hue: h, saturation: min(s * 1.31, 1), brightness: min(max(b, 0.75), 0.84), alpha: 1)
     }
 }
 
@@ -275,14 +278,20 @@ final class StreamParser: @unchecked Sendable {
         while let nl = buffer.firstIndex(of: 0x0A) {
             let line = buffer[buffer.startIndex..<nl]
             buffer.removeSubrange(buffer.startIndex...nl)
-            guard !line.isEmpty,
-                  let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                  var payload = obj["payload"] as? [String: Any] else { continue }
+            guard !line.isEmpty else { continue }
+            guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  var payload = obj["payload"] as? [String: Any] else {
+                Probe.logAnywhere("zeile unlesbar, \(line.count) Bytes")
+                continue
+            }
             var art: PreparedArtwork?
             if let b64 = payload.removeValue(forKey: "artworkData") as? String {
                 let key = Self.artworkKey(b64)
                 payload["artworkKey"] = key
                 if key != lastKey, let a = Self.decodeArtwork(b64) { art = a; lastKey = key }
+            } else {
+                // Meldung ohne Cover: Der Dienst verwirft dann seins, also muss das nächste wieder dekodiert werden
+                lastKey = nil
             }
             emit(payload, art)
         }

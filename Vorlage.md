@@ -38,6 +38,31 @@ Bild für Bild aus einer Aufnahme von Alcove ausgemessen und Federn angepasst (k
 
 Probelauf zum Nachmessen: `Nische --probe` starten, dann `Nische --probe-send "hover open"` (Befehle in Probe.swift). So lassen sich Zustände ohne Maus auslösen und mit `screencapture -v` aufnehmen.
 
+### Zweite Messreihe am 2026-12-03 (Alcove selbst bedient, gleiche Tests bei beiden Apps)
+Alcove und Nische mit denselben Abläufen aufgenommen (Zeiger, Lautstärke, Helligkeit, Musik an/aus, nächster Titel) vor grauem, gestreiftem und Foto-Hintergrund, dann Bild für Bild verglichen. Diese Werte gelten und ersetzen ältere Angaben oben, wo sie abweichen.
+
+Körper (ohne Ohren), Ohr und Ecke je Zustand:
+| Zustand | Körper | Ohr | Ecke |
+|---|---|---|---|
+| Zu | 184,5 × 32 | 5,63 | 14,1 |
+| Zu, Zeiger darauf | +7,5 × +3 (bleibt der Zeiger: +13 × +4) | 7 | 14,6 |
+| Musik kompakt | 259 × 32 (Flügel 37) | 9,1 | 16,1 |
+| HUD | 369 × 32 (Flügel 92) | 9,1 | 16,1 |
+| HUD, Zeiger darauf | 396,5 × 36,5 | 10,3 | 16,6 |
+| Titelwechsel | 278 × 73,5 | 11,3 | 25,7 |
+| Geöffnet, Musik läuft | 345 × 175 | 22 | 41,5 |
+| Geöffnet, Ruhe | 345 × 175 | 18,5 | 39,7 |
+
+Die Rundungen sind keine Kreisbögen. `NotchShape` hat dafür je Zustand eigene Kurvenwerte (zu/kompakt, Titelwechsel, geöffnet mit Musik, geöffnet in Ruhe), per Ausgleichsrechnung an Alcoves Umriss angepasst. Abweichung im Mittel unter 0,15 pt.
+
+- Beim Öffnen wachsen Ohren und Ecken nicht mit der Feder der Fläche. Sie laufen weich und ohne Überschwingen hinterher (easeInOut, ~0,28 s). Beim Schließen laufen sie mit der Fläche.
+- Titelwechsel: Die Musik-Anzeige wächst ~0,2 s lang mit leichtem Überschwingen nach unten (Feder 0,4 | 0,3), steht gut 2 s und zieht sich ohne Überschwingen zurück (wie Schließen). Schatten wie geöffnet, kein Weichzeichner. Cover 28 pt, 9,5 vom Rand, Mitte y 20,75. Wellenform 18,5 breit, 10,5 vom Rand. Zeile darunter (Mitte y 53): Note grau (0,4), Titel, Punkt 2,5 pt, Künstler in 13,4 pt mittelstark, Grau 0,68. Kurze Zeilen stehen mittig. Lange beginnen 22 pt vom Rand, laufen rechts aus und wandern nach ~1,1 s mit 29 pt/s nach links. Geöffnet gibt es beim Titelwechsel keine Extra-Anzeige. Alcove zeigt den Wechsel ~0,5 s später an als Nische (es bekommt die Titelmeldung später).
+- Pause: Cover geöffnet auf 0,856 verkleinert und auf ~0,575 abgedunkelt, Feder 0,3 | 0,15.
+- Fensterebene: Alcove liegt auf Ebene 2147483629 (über allem, `CGShieldingWindowLevel() + 1`). Darum bleiben fremde Hinweistexte aus der Menüleiste darunter verborgen. Nische macht das genauso.
+- Wellenform: 6 Striche mit eigenem Ausschlag je Strich (kompakt 1,67 breit, Abstand 1,1, Höhe 10). Pausiert schmale Punkte.
+
+Messwerkzeuge liegen auf Richards Mac unter `Desktop/Ki/Nische-Animation` (Aufnahme, Umriss-Vergleich, Vergleichsvideos).
+
 ## Geöffnet: Now Playing (x ab linker Körperkante, y ab Oberkante)
 - Cover: x 18, y 31, Breite 55,5 (Video 16:9 → 31 hoch), Ecken ~6.
 - Titel: x 87,5, 15 pt Semibold weiß, läuft als Lauftext mit weichen Rändern. Künstler darunter 15 pt grau.

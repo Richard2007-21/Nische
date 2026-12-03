@@ -4,7 +4,8 @@ import Combine
 
 /// Was die Notch gerade zeigt. Werte aus Vorlage.md (an Alcove gemessen).
 enum Activity: Equatable {
-    case closed, media, ai, hud, notice, peek, expanded
+    /// `track`: Titelwechsel, die Musik-Anzeige wächst kurz nach unten und nennt den neuen Titel
+    case closed, media, ai, hud, notice, peek, track, expanded
 
     var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice }
 }
@@ -22,16 +23,38 @@ enum Motion {
     static let growMedia = Animation.spring(duration: 0.48, bounce: -0.03)
     /// In die Notch zurückziehen: am Ende einer Anzeige und bevor eine andere kommt.
     static let shrink = Animation.spring(duration: 0.35, bounce: -0.198)
-    static let shrinkDuration = 0.275
-    /// Anderes HUD, solange eines zu sehen ist: nur kurz anziehen, dann wieder heraus.
-    static let swapDuration = 0.125
+    static let shrinkDuration = 0.3
+    /// Titelwechsel (an Alcove gemessen): wächst in ~0,2 s mit leichtem Überschwingen heraus, steht gut 2 s
+    static let trackGrow = Animation.spring(duration: 0.4, bounce: 0.3)
+    static let trackStay = 2.03
+    /// Ohren und Ecken wachsen beim Öffnen nicht mit der Feder der Fläche, sondern weich und ohne Überschwingen
+    /// hinterher (Alcove, Bild für Bild: 24 % nach 0,085 s, 62 % nach 0,15 s, fertig nach ~0,27 s)
+    static let rounding = Animation.easeInOut(duration: 0.28).delay(0.01)
+    /// Geöffnet, und eine Lautstärke- oder Helligkeitstaste kommt: Die Form zieht sich so lange zusammen,
+    /// dann wächst das HUD heraus (Alcove: 355 → 201 pt in 0,42 s).
+    static let closeForHUD = 0.42
+    /// Taste bei geöffneter Form, während Musik läuft (an Alcove gemessen): erst in ~0,4 s auf die Musik-Anzeige
+    /// schließen, dann in ~0,31 s in die Notch ziehen, dann wächst das HUD heraus.
+    static let closeToMedia = 0.43
+    static let shrinkToHUD = 0.31
+    /// Aus der geöffneten Form heraus bleibt das HUD länger stehen: Alcove blendet es erst ~2,1 s nach dem
+    /// Herauswachsen aus (ohne Musik 2,73 s nach der Taste, mit Musik 2,95 s; sonst 1,63 s).
+    static let hudFromOpenExtra = 1.04
+    static let hudFromOpenExtraMedia = 1.29
     /// Leichtes Anschwellen unter dem Zeiger.
     static let bloom = Animation.spring(duration: 0.3, bounce: 0.25)
-    /// Am Anschlag: langsam ein paar Punkt herausschieben, halten, weich zurück (kein Wackeln).
-    static let stretchOut = Animation.spring(duration: 0.5, bounce: 0)
-    static let stretchBack = Animation.spring(duration: 0.28, bounce: 0)
+    static let bloomIn = Animation.spring(duration: 0.16, bounce: 0)
+    /// Am Anschlag, solange die Taste gehalten wird: 5 pt herausschieben (~0,3 s), beim Loslassen zurück (~0,17 s).
+    static let stretchOut = Animation.spring(duration: 0.41, bounce: 0)
+    static let stretchBack = Animation.spring(duration: 0.24, bounce: 0)
     static let stretchAmount: CGFloat = 5
-    static let stretchHold = 0.45
+    /// Nach dem Loslassen am Anschlag bleibt das HUD kürzer stehen (Alcove: ~1,05 s statt ~1,5 s).
+    static let limitHideShare = 0.7
+    /// Das Loslassen kommt bei Alcove etwas verzögert an: Auch ein kurzer Druck dehnt so sichtbar (~3 pt).
+    static let stretchReleaseLag = 0.04
+    /// Hof: Die Unschärfe blendet beim Öffnen weich ein und beim Schließen zügig aus.
+    static let haloIn = Animation.timingCurve(0.25, 1, 0.5, 1, duration: 0.5)
+    static let haloOut = Animation.linear(duration: 0.22)
 
     // Inhalt: wird mit Unschärfe ein- und ausgeblendet, während er mit der Form mitwächst.
     static let fadeInOpen = Animation.easeOut(duration: 0.17).delay(0.035)
@@ -46,6 +69,9 @@ final class NotchModel: ObservableObject {
         didSet { if shown == .media || shown == .ai { compactKind = shown } }
     }
     @Published var hovering = false
+    /// Der Zeiger steht auf der Notch, sie öffnet aber nicht (nach dem Schließen, bis er sie einmal verlässt).
+    /// Dann schwillt sie bei Alcove stärker an als kurz vor dem Öffnen.
+    @Published var hoverStays = false
     @Published var hud: HUDState? {
         didSet { if let hud, !hudSwap { hudContent = hud } }
     }
@@ -59,10 +85,20 @@ final class NotchModel: ObservableObject {
     private(set) var alertContent: AgentAlert?
     private(set) var compactKind: Activity = .media
     private var hudSwap = false
+    /// Zustand, dessen Rundungen (Ohren, Ecken) die Form trägt. Folgt `shown`; nur beim Öffnen läuft er mit
+    /// eigenem Verlauf hinterher (siehe Motion.rounding).
+    @Published private(set) var rounded: Activity = .closed
+    /// Die Kurve der Titelwechsel-Anzeige gilt, bis wieder ganz geöffnet wird (so springt sie beim Zurückziehen nicht)
+    @Published private(set) var peekCurve = false
+    private var trackPeek = false
+    private var trackPeekHide: DispatchWorkItem?
     private var noticeHide: DispatchWorkItem?
     /// Dehnen am Anschlag (pt): > 0 schiebt die rechte Kante heraus (Maximum), < 0 die linke (Minimum)
     @Published var stretch: CGFloat = 0
-    private var stretchRelease: DispatchWorkItem?
+    private var limitHeld = false
+    private var limitPresses = 0
+    private var hudExpired = false
+    private var releaseLater: DispatchWorkItem?
     /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm, wie bei Alcove
     @Published var pull: CGFloat = 0
     @Published var notchSize = CGSize(width: 179, height: 32)
@@ -84,6 +120,9 @@ final class NotchModel: ObservableObject {
         media.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         agents.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         calendar.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        media.$trackChange.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.trackChanged() }
+        }.store(in: &bag)
     }
 
     var expanded: Bool { shown == .expanded }
@@ -115,7 +154,7 @@ final class NotchModel: ObservableObject {
         dismissed = (shown, identity(of: shown))
         if shown == .peek { agents.dismissAlert() }
         if shown == .notice { notice = nil }
-        if shown == .hud { hud = nil }
+        if shown == .hud { hud = nil; releaseStretch() }
         Haptics.tap()
         update()
     }
@@ -130,6 +169,7 @@ final class NotchModel: ObservableObject {
         if hud != nil { return .hud }
         if notice != nil { return .notice }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
+        if trackPeek, showsCompactMedia, !isDismissed(.media) { return .track }
         if showsCompactMedia, !isDismissed(.media) { return .media }
         if agentIndicator != nil, !isDismissed(.ai) { return .ai }
         return .closed
@@ -171,22 +211,54 @@ final class NotchModel: ObservableObject {
         switch target {
         case .expanded: anim = Motion.open
         case .closed: anim = from == .expanded ? Motion.close : Motion.shrink
-        default: anim = from == .expanded ? Motion.close : growth(target)
+        default: anim = from == .expanded ? Motion.close : from == .track ? Motion.close : growth(target)
         }
-        withAnimation(anim) { shown = target }
+        move(to: target, anim)
+    }
+
+    /// Zustand wechseln und sich die Bewegung merken: Kommt gleich darauf der Zeiger dazu (Anschwellen), läuft
+    /// das mit derselben Feder weiter, statt die Bewegung mit einer anderen zu überschreiben.
+    private var motion: (animation: Animation, at: Date)?
+    private func move(to a: Activity, _ animation: Animation) {
+        motion = (animation, Date())
+        let opening = a == .expanded && shown != .expanded
+        if a == .track { peekCurve = true } else if a == .expanded { peekCurve = false }
+        withAnimation(animation) {
+            shown = a
+            if !opening { rounded = a }
+        }
+        if opening {
+            // Eigener Durchlauf: So führt SwiftUI die Rundungen mit ihrem Verlauf, die Fläche mit der Feder
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.shown == .expanded else { return }
+                withAnimation(Motion.rounding) { self.rounded = .expanded }
+            }
+        }
+    }
+
+    /// Neuer Titel: die Musik-Anzeige nennt ihn kurz (wie Alcove), wenn das eingeschaltet ist.
+    func trackChanged() {
+        guard Pref.bool(Pref.trackPeek), !wantsExpanded else { return }
+        trackPeekHide?.cancel()
+        trackPeek = true
+        let w = DispatchWorkItem { [weak self] in self?.trackPeek = false; self?.update() }
+        trackPeekHide = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.trackStay, execute: w)
+        update()
     }
 
     private func growth(_ a: Activity) -> Animation {
         switch a {
         case .expanded: Motion.open
         case .media, .ai: Motion.growMedia
+        case .track: Motion.trackGrow
         default: Motion.grow
         }
     }
 
     /// In die Notch zurückziehen und danach mit dem dann gewünschten Inhalt wieder herauswachsen.
-    private func contract(for delay: Double) {
-        withAnimation(Motion.shrink) { shown = .closed }
+    private func contract(for delay: Double, with animation: Animation = Motion.shrink) {
+        move(to: .closed, animation)
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pending = nil
@@ -194,7 +266,7 @@ final class NotchModel: ObservableObject {
             if let hud = self.hud { self.hudContent = hud }
             let now = self.desired
             guard now != self.shown else { return }
-            withAnimation(now == .closed ? Motion.shrink : self.growth(now)) { self.shown = now }
+            self.move(to: now, now == .closed ? Motion.shrink : self.growth(now))
         }
         pending = w
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
@@ -205,11 +277,14 @@ final class NotchModel: ObservableObject {
         wantsExpanded = a == .expanded
         if let al = agents.alert { alertContent = al }
         shown = a
+        rounded = a
+        peekCurve = a == .track
     }
 
     // MARK: Maße (Körper ohne Ohren)
 
-    var hudWing: CGFloat { 92.5 }
+    // Alcoves Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
+    var hudWing: CGFloat { 92 }
     var mediaWing: CGFloat { 37 }
 
     /// Größe einer Anzeige in Ruhe (ohne Zeiger, Dehnen, Ziehen). Für diese Breite ist ihr Inhalt gebaut.
@@ -218,6 +293,8 @@ final class NotchModel: ObservableObject {
         switch a {
         case .closed: return n
         case .media, .ai: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        // Alcove: 278 × 73,5 pt
+        case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .hud, .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)
         case .notice: return CGSize(width: n.width + (noticeContent?.wing ?? hudWing) * 2, height: n.height)
         case .expanded: return CGSize(width: 345, height: n.height + 143)
@@ -227,8 +304,13 @@ final class NotchModel: ObservableObject {
     var bodySize: CGSize {
         var s = restSize(shown)
         if shown == .hud { s.width += abs(stretch) }
-        if hovering, shown != .expanded, shown != .hud, shown != .peek, shown != .notice {
-            s.width += 22; s.height += 5
+        if hovering, shown != .expanded, shown != .peek, shown != .notice {
+            // An Alcove gemessen: zu schwillt sie nur wenig an, mit Anzeige deutlich
+            switch shown {
+            case .closed: s.width += hoverStays ? 13 : 7.5; s.height += hoverStays ? 4 : 3
+            case .hud: s.width += 27.5; s.height += 4.5
+            default: s.width += 12.75; s.height += 4
+            }
         }
         if pull != 0 {
             // Zu: nach unten ziehen macht sie größer. Offen: nach oben ziehen staucht sie etwas.
@@ -237,23 +319,42 @@ final class NotchModel: ObservableObject {
         return s
     }
 
+    /// Breite, mit der der Inhalt mitwächst: die der Form, aber ohne das Dehnen am Anschlag (dort rückt
+    /// nur ein Teil des Inhalts, siehe HUDCompactView).
+    var contentWidth: CGFloat { bodySize.width - (shown == .hud ? abs(stretch) : 0) }
+
     /// Breite der Ohren oben
     var ear: CGFloat {
-        switch shown {
-        case .closed: hovering ? 6 : 3.5
-        case .expanded: 23
-        default: 6
+        switch rounded {
+        case .closed: hovering ? 7 : 5.63
+        case .expanded: openIdle ? 18.5 : 22
+        case .track: 11.3
+        default: hovering ? 10.3 : 9.1
         }
     }
 
     /// Ausdehnung der unteren Ecke
     var corner: CGFloat {
-        // Zu: wie die echte Notch (gemessen), sonst wirkt sie beim Zusammenziehen kleiner als die Kamera-Aussparung
-        switch shown {
-        case .closed: hovering ? 11 : 9
-        case .expanded: 42
-        default: 10
+        // Alle Werte aus Alcoves Umriss (zu, kompakt, HUD, HUD unter dem Zeiger), zusammen mit der Kurve in NotchShape
+        switch rounded {
+        case .closed: hovering ? 14.6 : 14.1
+        case .expanded: openIdle ? 39.7 : 41.5
+        case .track: 25.7
+        default: hovering ? 16.6 : 16.1
         }
+    }
+
+    /// 1 = Kurven der geöffneten Form (siehe NotchShape)
+    var openness: CGFloat { rounded == .expanded || rounded == .track ? 1 : 0 }
+
+    /// Beim Öffnen festgehalten: Es läuft keine Musik und lief auch eben keine. Alcove zeigt dann eine ruhigere
+    /// Fassung der geöffneten Ansicht (etwas kleinere Ohren und Ecken, Cover klein, aber nicht abgedunkelt).
+    @Published private(set) var openIdle = false
+
+    /// Läuft Musik oder lief sie bis eben (innerhalb der Ruhedauer)?
+    var mediaLive: Bool {
+        guard let t = media.track else { return false }
+        return t.playing || Date().timeIntervalSince(media.lastPlaying) < Pref.double(Pref.idleDuration)
     }
 
     var shapeSize: CGSize { CGSize(width: bodySize.width + ear * 2, height: bodySize.height) }
@@ -264,36 +365,97 @@ final class NotchModel: ObservableObject {
     // MARK: Aktionen
 
     func showHUD(_ s: HUDState, atLimit: Bool) {
-        // Anderes HUD, während eines zu sehen ist (Helligkeit → Ton): wie Alcove kurz anziehen
+        let visible = shown == .hud && pending == nil
+        // Anderes HUD, während eines zu sehen ist (Helligkeit → Ton): wie Alcove ganz zusammenziehen
         // und mit dem neuen Inhalt wieder herauswachsen, statt den Inhalt hart zu tauschen.
-        let swap = shown == .hud && pending == nil && hudContent.map { $0.kind != s.kind } == true
+        let swap = visible && hudContent.map { $0.kind != s.kind } == true
         if swap { hudSwap = true }
         hud = s
-        hudHide?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.hud = nil; self?.update() }
-        hudHide = w
-        let d = Pref.double(s.kind == .volume ? Pref.volumeDuration : Pref.brightnessDuration)
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, d), execute: w)
-        if swap { releaseStretch(); contract(for: Motion.swapDuration) } else { update() }
-
-        // Am Anschlag schiebt sich die Form langsam ein Stück heraus und bleibt dort, solange weiter
-        // gedrückt wird. Erst danach gleitet sie zurück. Vorher federte sie bei jedem Druck neu: Wackeln.
-        if atLimit {
-            let side: CGFloat = (s.muted ? 0 : s.level) >= 0.5 ? 1 : -1
-            if stretch != Motion.stretchAmount * side {
-                withAnimation(Motion.stretchOut) { stretch = Motion.stretchAmount * side }
+        hideHUD(after: duration(s.kind))
+        if wantsExpanded {
+            // Geöffnet: Die Form zieht sich zusammen und das HUD übernimmt (wie Alcove). Sie bleibt danach zu,
+            // auch wenn der Zeiger noch darauf steht.
+            wantsExpanded = false
+            releaseStretch()
+            let viaMedia = showsCompactMedia && !isDismissed(.media)
+            hideHUD(after: duration(s.kind) + (viaMedia ? Motion.hudFromOpenExtraMedia : Motion.hudFromOpenExtra))
+            if viaMedia {
+                move(to: .media, Motion.close)
+                let w = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.pending = nil
+                    self.contract(for: Motion.shrinkToHUD)
+                }
+                pending = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + Motion.closeToMedia, execute: w)
+            } else {
+                contract(for: Motion.closeForHUD, with: Motion.close)
             }
-            stretchRelease?.cancel()
-            let r = DispatchWorkItem { [weak self] in self?.releaseStretch() }
-            stretchRelease = r
-            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stretchHold, execute: r)
+        } else if swap {
+            releaseStretch()
+            contract(for: Motion.shrinkDuration)
+        } else {
+            update()
+        }
+
+        // Am Anschlag schiebt sich die Form ein Stück heraus, solange die Taste gehalten wird, und gleitet
+        // beim Loslassen zurück (hudKeyReleased). Nur wenn das HUD schon steht: Der Druck, der es erst
+        // hervorholt, dehnt noch nicht. Am Anschlag bleibt das HUD außerdem kürzer stehen.
+        limitHeld = atLimit
+        hudExpired = false
+        releaseLater?.cancel()
+        limitPresses = atLimit ? limitPresses + 1 : 0
+        if atLimit {
+            // Der erste Druck am Anschlag zählt noch wie ein normaler, ab dem zweiten (auch Wiederholungen beim
+            // Halten) bleibt das HUD kürzer stehen (an Alcove gemessen: ~1,05 s statt ~1,5 s).
+            if limitPresses > 1 { hideHUD(after: duration(s.kind) * Motion.limitHideShare) }
+            if visible, !swap {
+                let side: CGFloat = (s.muted ? 0 : s.level) >= 0.5 ? 1 : -1
+                if stretch != Motion.stretchAmount * side {
+                    withAnimation(Motion.stretchOut) { stretch = Motion.stretchAmount * side }
+                }
+            }
         } else {
             releaseStretch()
         }
     }
 
+    /// Lautstärke- oder Helligkeitstaste losgelassen.
+    func hudKeyReleased(atLimit: Bool) {
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.limitHeld = false
+            self.releaseStretch()
+            // War die Zeit schon abgelaufen, während die Taste noch gehalten wurde: jetzt erst zählen
+            if self.hudExpired, let h = self.hud {
+                self.hudExpired = false
+                self.hideHUD(after: self.duration(h.kind) * Motion.limitHideShare)
+            }
+        }
+        releaseLater = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stretchReleaseLag, execute: w)
+    }
+
+    private func duration(_ kind: HUDKind) -> Double {
+        Pref.double(kind == .volume ? Pref.volumeDuration : Pref.brightnessDuration)
+    }
+
+    private func hideHUD(after seconds: Double) {
+        hudHide?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // Solange die Taste am Anschlag gehalten wird, bleibt das HUD stehen
+            if self.limitHeld { self.hudExpired = true; return }
+            self.limitPresses = 0
+            self.hud = nil
+            self.releaseStretch()
+            self.update()
+        }
+        hudHide = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.35, seconds), execute: w)
+    }
+
     private func releaseStretch() {
-        stretchRelease?.cancel(); stretchRelease = nil
         guard stretch != 0 else { return }
         withAnimation(Motion.stretchBack) { stretch = 0 }
     }
@@ -317,6 +479,7 @@ final class NotchModel: ObservableObject {
         guard on != wantsExpanded, !on || hasExpandedContent else { return }
         wantsExpanded = on
         if on {
+            openIdle = !mediaLive
             agents.dismissAlert()
             Haptics.tap()
         }
@@ -325,36 +488,71 @@ final class NotchModel: ObservableObject {
         update()
     }
 
-    func setHovering(_ on: Bool) {
-        guard on != hovering else { return }
-        withAnimation(Motion.bloom) { hovering = on }
+    func setHovering(_ on: Bool, stays: Bool = false) {
+        guard on != hovering || (on && stays != hoverStays) else { return }
+        // Die Form springt dem Zeiger zügig entgegen (Alcove: +8 pt in ~0,08 s) und federt beim Verlassen zurück
+        let running = motion.flatMap { Date().timeIntervalSince($0.at) < 0.3 ? $0.animation : nil }
+        withAnimation(running ?? (on && !hovering ? Motion.bloomIn : Motion.bloom)) {
+            hovering = on
+            hoverStays = on && stays
+        }
     }
 }
 
 /// Notch-Form: oben nach außen auslaufende Ohren, unten fließende Ecken (an Alcove angepasst).
+///
+/// `open` (0…1) blendet von der Kurve der geschlossenen und kompakten Form zur Kurve der geöffneten. Die erste
+/// ist eine gemeinsame Anpassung an vier Umrisse von Alcove (zu, Musik, HUD, HUD unter dem Zeiger; Abweichung
+/// unter 0,5 pt): weich auslaufende Ohren, die Ecke beginnt früh und läuft flach aus. Von der geöffneten hat
+/// Alcove zwei, beide am 03.12.2026 an seinem Umriss angepasst (Abweichung danach unter 0,3 pt):
+/// läuft Musik oder lief sie eben noch, sind Ohren und Ecken etwas größer als im Ruhezustand (`idle`).
 struct NotchShape: Shape {
     var ear: CGFloat
     var corner: CGFloat
+    var open: CGFloat = 0
+    var idle = false
+    /// Kurve der Titelwechsel-Anzeige statt der geöffneten
+    var peek = false
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(ear, corner) }
-        set { ear = newValue.first; corner = newValue.second }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(ear, corner), open) }
+        set { ear = newValue.first.first; corner = newValue.first.second; open = newValue.second }
+    }
+
+    /// Kurvenwerte: Breite des Ohrs (Anteil der Höhe), seine zwei Stützpunkte, dann dasselbe für die Ecke
+    private typealias Curve = (earWidth: CGFloat, ear1: CGFloat, ear2: CGFloat, cornerWidth: CGFloat, corner1: CGFloat, corner2: CGFloat)
+    private static let closed: Curve = (0.83, 0.176, 0.082, 0.854, 0.597, 0.012)
+    private static let live: Curve = (0.934, 0.361, 0.179, 0.989, 0.385, 0.287)
+    private static let rest: Curve = (0.868, 0.155, 0.105, 0.981, 0.259, 0.426)
+    private static let peekCurve: Curve = (0.818, 0.534, 0.23, 0.982, 0.084, 0.596)
+
+    /// Faktor für Ohr und Ecke, solange die Form über ihre Ruhehöhe hinausschwingt
+    static func overshoot(height: CGFloat, rest: CGFloat) -> CGFloat {
+        rest > 0 ? max(1, height / rest) : 1
     }
 
     func path(in r: CGRect) -> Path {
         let w = r.width, h = r.height
+        let o = max(0, min(1, open))
+        let a = Self.closed, b = peek ? Self.peekCurve : idle ? Self.rest : Self.live
+        func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * o }
+        // Ohr: t hoch, tw breit; der Körper beginnt immer bei x = t
         let t = min(ear, w / 4, h / 2)
-        let b = min(corner, h - t, (w - 2 * t) / 2)
-        let cb = b * 0.32
+        let tw = t * mix(a.earWidth, b.earWidth)
+        let e1 = tw * mix(a.ear1, b.ear1), e2 = t * mix(a.ear2, b.ear2)
+        // Ecke: c hoch, cw breit
+        let c = min(corner, h - t, (w - 2 * t) / 2)
+        let cw = c * mix(a.cornerWidth, b.cornerWidth)
+        let c1 = c * mix(a.corner1, b.corner1), c2 = cw * mix(a.corner2, b.corner2)
         var p = Path()
-        p.move(to: CGPoint(x: 0, y: 0))
-        p.addCurve(to: CGPoint(x: t, y: t), control1: CGPoint(x: t * 0.65, y: 0), control2: CGPoint(x: t, y: t * 0.25))
-        p.addLine(to: CGPoint(x: t, y: h - b))
-        p.addCurve(to: CGPoint(x: t + b, y: h), control1: CGPoint(x: t, y: h - cb), control2: CGPoint(x: t + cb, y: h))
-        p.addLine(to: CGPoint(x: w - t - b, y: h))
-        p.addCurve(to: CGPoint(x: w - t, y: h - b), control1: CGPoint(x: w - t - cb, y: h), control2: CGPoint(x: w - t, y: h - cb))
+        p.move(to: CGPoint(x: t - tw, y: 0))
+        p.addCurve(to: CGPoint(x: t, y: t), control1: CGPoint(x: t - tw + e1, y: 0), control2: CGPoint(x: t, y: e2))
+        p.addLine(to: CGPoint(x: t, y: h - c))
+        p.addCurve(to: CGPoint(x: t + cw, y: h), control1: CGPoint(x: t, y: h - c1), control2: CGPoint(x: t + c2, y: h))
+        p.addLine(to: CGPoint(x: w - t - cw, y: h))
+        p.addCurve(to: CGPoint(x: w - t, y: h - c), control1: CGPoint(x: w - t - c2, y: h), control2: CGPoint(x: w - t, y: h - c1))
         p.addLine(to: CGPoint(x: w - t, y: t))
-        p.addCurve(to: CGPoint(x: w, y: 0), control1: CGPoint(x: w - t, y: t * 0.25), control2: CGPoint(x: w - t * 0.65, y: 0))
+        p.addCurve(to: CGPoint(x: w - t + tw, y: 0), control1: CGPoint(x: w - t, y: e2), control2: CGPoint(x: w - t + tw - e1, y: 0))
         p.closeSubpath()
         return p.offsetBy(dx: r.minX, dy: r.minY)
     }

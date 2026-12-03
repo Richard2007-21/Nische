@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.start()
         agents.start()
         hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
+        hud.onRelease = { [weak self] limit in self?.model.hudKeyReleased(atLimit: limit) }
         // Im Probelauf keine Tasten abfangen: Das würde bei jedem Neubau nach den Bedienungshilfen fragen
         if !CommandLine.arguments.contains("--probe") { hud.start() }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
@@ -33,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                           trailing: .text(e.title.count > 12 ? String(e.title.prefix(11)) + "…" : e.title)), duration: 5)
         }
         model.calendar.start()
-        if CommandLine.arguments.contains("--probe") { Probe.listen(model) }
+        if CommandLine.arguments.contains("--probe") { Probe.listen(model, hud) }
     }
 
     func applicationWillTerminate(_ n: Notification) { media.stop() }
