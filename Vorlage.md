@@ -25,6 +25,19 @@ Federn aus dem Programmcode von Alcove (`Spring(duration:bounce:)`, 2026-12-01 p
 - Inhalt: starke Unschärfe und Ausblenden beim Wechsel, wächst mit der Form.
 - HUD am Anschlag (max./min.): Balken und Notch dehnen sich kurz ein paar pt und federn zurück (Gummiband).
 
+### Nachgemessen am 2026-12-03 (MacBook Pro, Notch 184,5 × 32 pt)
+Bild für Bild aus einer Aufnahme von Alcove ausgemessen und Federn angepasst (kleinste Quadrate). Diese Werte stehen in `Motion` (NotchModel.swift) und ersetzen die Schätzungen oben:
+- Öffnen: Feder 0,45 | 0,37 (Spitze 185 hoch). Schließen: 0,39 | −0,02.
+- Herauswachsen: HUD und Mitteilung 0,41 | −0,04, Musik und KI 0,48 | −0,03. Zusammenziehen: 0,35 | −0,198.
+- Wechsel der Aktivität: ~275 ms zusammenziehen (bis ~192 breit), dann herauswachsen. Wechsel Ton ↔ Helligkeit: nur ~125 ms einziehen (bis ~270 breit), dann wieder heraus.
+- Zeiger auf der Notch: +22 × +5, Feder 0,3 | 0,25. Die Verzögerung bis zum Öffnen ist eine Einstellung (bei Richard 0,1 s).
+- Inhalt wächst mit der Form (gleichmäßig skaliert, geöffnet oben verankert, kompakt mittig). Einblenden ~55 → 190 ms, Ausblenden ~0,1 s, jeweils mit Unschärfe.
+- HUD am Anschlag: Nur die Kante auf der Seite des Anschlags wandert 5 pt nach außen (~290 ms), hält, und kommt in ~165 ms zurück. Der Balken rückt 4,5 pt mit und wird 2,5 pt länger. Kein Wackeln.
+- Hof der geöffneten Form: Hintergrund direkt am Rand ~25 % dunkler, nach ~40 pt nichts mehr, unten ~5 pt weiter. Zusätzlich wird der Hintergrund weichgezeichnet, Menüleisten-Symbole neben der Notch verschwimmen bis ~45 pt. Umsetzung in Halo.swift.
+- Alcove hat keinen hellen Kontrastrand um die Form.
+
+Probelauf zum Nachmessen: `Nische --probe` starten, dann `Nische --probe-send "hover open"` (Befehle in Probe.swift). So lassen sich Zustände ohne Maus auslösen und mit `screencapture -v` aufnehmen.
+
 ## Geöffnet: Now Playing (x ab linker Körperkante, y ab Oberkante)
 - Cover: x 18, y 31, Breite 55,5 (Video 16:9 → 31 hoch), Ecken ~6.
 - Titel: x 87,5, 15 pt Semibold weiß, läuft als Lauftext mit weichen Rändern. Künstler darunter 15 pt grau.

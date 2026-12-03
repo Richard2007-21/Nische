@@ -14,20 +14,22 @@ enum Palette {
 struct NotchRootView: View {
     static let noShadow = ProcessInfo.processInfo.environment["NISCHE_NOSHADOW"] != nil
     static let noBlur = ProcessInfo.processInfo.environment["NISCHE_NOBLUR"] != nil
+    /// Von der Bildprüfung gesetzt: dort gibt es kein Fenster, hinter dem etwas weichgezeichnet werden könnte
+    static var offline = false
     @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
 
     var body: some View {
         let size = model.shapeSize
-        // Form als Maske, deren Größe in jedem Bild neu berechnet wird. Neu eingeblendeter Inhalt
-        // steht sofort in Endgröße; so deckt das wachsende Schwarz ihn auf, statt dass er übersteht.
-        let sil = NotchSilhouette(width: size.width, height: size.height, ear: model.ear, corner: model.corner)
+        // Form als Maske, deren Größe in jedem Bild neu berechnet wird. Der Inhalt darunter wird
+        // im selben Takt mitskaliert (FollowShape), so wächst und schrumpft er mit der Form.
+        let sil = NotchSilhouette(width: size.width, height: size.height, ear: model.ear, corner: model.corner, shift: model.shift)
         let win = NotchController.windowSize
         ZStack(alignment: .top) {
             Color.black
             content
-                .padding(.horizontal, model.ear)
                 .frame(width: size.width, height: size.height, alignment: .top)
+                .offset(x: model.shift)
                 .frame(maxWidth: .infinity, alignment: .top)
         }
         .frame(width: win.width, height: win.height, alignment: .top)
@@ -39,55 +41,64 @@ struct NotchRootView: View {
                 .mask(VStack(spacing: 0) { Color.clear.frame(height: 3); Color.black })
                 .opacity(Pref.bool(Pref.contrastOutline) && model.expanded ? 1 : 0)
         }
-        .background(sil.fill(Color.black)
-            .shadow(color: .black.opacity(model.expanded && !Self.noShadow ? 0.32 : 0), radius: 22, y: 10))
+        .background {
+            if Self.offline {
+                // Bildprüfung ohne Fenster: einfacher Schatten statt des Hofs
+                sil.fill(Color.black).shadow(color: .black.opacity(model.expanded && !Self.noShadow ? 0.32 : 0), radius: 22, y: 10)
+            } else {
+                Halo(width: model.bodySize.width, height: size.height, amount: model.expanded && !Self.noShadow ? 1 : 0)
+            }
+        }
         .contentShape(sil)
         .onTapGesture { if !model.expanded { model.setExpanded(true) } }
         .contextMenu { NotchMenu(media: media) }
-        .opacity(model.hidden ? 0 : 1)
+        .opacity(model.hidden || model.inMissionControl ? 0 : 1)
         .environment(\.colorScheme, .dark)
     }
 
+    /// Alle Anzeigen liegen übereinander und bleiben bestehen; sichtbar ist nur die aktuelle.
+    /// Beim Wechsel blendet die alte mit Unschärfe aus und die neue ein, beide folgen dabei der Form.
+    /// (Mit SwiftUI-Übergängen ginge das nicht: entfernte Ansichten bekommen die laufende Breite nicht mehr.)
     private var content: some View {
-        ZStack(alignment: .top) {
-            // Immer vorhanden, nur ein- und ausgeblendet: Beim ersten Öffnen aufzubauen kostete
-            // zwei Bilder (sichtbarer Ruckler). Animationen darin ruhen, solange sie zu ist.
+        let width = model.bodySize.width
+        let notch = model.notchSize
+        return ZStack(alignment: .top) {
             ExpandedView(model: model, media: media, agents: model.agents)
-                .frame(width: 345, height: model.notchSize.height + 143, alignment: .top)
-                .modifier(BlurFade(active: !model.expanded, scale: 0.92))
-                .animation(model.expanded ? .easeOut(duration: 0.26) : .easeIn(duration: 0.09), value: model.expanded)
+                .frame(width: 345, height: notch.height + 143, alignment: .top)
+                .modifier(BlurFade(active: !model.expanded))
+                .animation(model.expanded ? Motion.fadeInOpen : Motion.fadeOutOpen, value: model.expanded)
+                .modifier(FollowShape(width: width, full: 345, anchor: .top))
                 .allowsHitTesting(model.expanded)
                 .environment(\.notchActive, model.expanded)
-            // Eigene Breite, sonst streckt die (unsichtbare) geöffnete Ansicht sie auf 345 pt
-            compact
-                .frame(width: model.bodySize.width, height: model.notchSize.height)
+            layer(.hud) {
+                if let hud = model.hudContent {
+                    HUDCompactView(state: hud, notch: notch, stretch: abs(model.stretch))
+                }
+            }
+            layer(.notice) {
+                if let n = model.noticeContent { NoticeView(notice: n, notch: notch) }
+            }
+            layer(.peek) {
+                if let alert = model.alertContent {
+                    AgentPeekView(alert: alert, notch: notch, agents: model.agents)
+                }
+            }
+            layer(model.compactKind) {
+                CompactView(model: model, media: media, notch: notch)
+            }
         }
     }
 
-    @ViewBuilder private var compact: some View {
-        switch model.shown {
-        case .hud:
-            if let hud = model.hud {
-                HUDCompactView(state: hud, notch: model.notchSize, stretch: model.stretch)
-                    .transition(.blurFade(scale: 0.85))
-            }
-        case .notice:
-            if let n = model.notice {
-                NoticeView(notice: n, notch: model.notchSize)
-                    .id(n.id)
-                    .transition(.blurFade(scale: 0.85))
-            }
-        case .peek:
-            if let alert = model.agents.alert {
-                AgentPeekView(alert: alert, notch: model.notchSize, agents: model.agents)
-                    .transition(.blurFade(scale: 0.85))
-            }
-        case .media, .ai:
-            CompactView(model: model, media: media, notch: model.notchSize)
-                .transition(.blurFade(scale: 0.8))
-        case .closed, .expanded:
-            EmptyView()
-        }
+    private func layer<V: View>(_ activity: Activity, @ViewBuilder _ view: () -> V) -> some View {
+        let on = model.shown == activity
+        let full = model.restSize(activity).width
+        return view()
+            .frame(width: full, height: model.notchSize.height)
+            .modifier(BlurFade(active: !on))
+            .animation(on ? Motion.fadeIn : Motion.fadeOut, value: on)
+            .modifier(FollowShape(width: model.bodySize.width, full: full, anchor: .center))
+            .allowsHitTesting(on)
+            .environment(\.notchActive, on)
     }
 }
 
@@ -106,15 +117,38 @@ struct NotchSilhouette: Shape {
     var height: CGFloat
     var ear: CGFloat
     var corner: CGFloat
+    /// Versatz der Mitte (Dehnen am Anschlag nach einer Seite)
+    var shift: CGFloat = 0
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(AnimatablePair(width, height), AnimatablePair(ear, corner)) }
-        set { width = newValue.first.first; height = newValue.first.second; ear = newValue.second.first; corner = newValue.second.second }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>> {
+        get { AnimatablePair(AnimatablePair(width, height), AnimatablePair(AnimatablePair(ear, corner), shift)) }
+        set {
+            width = newValue.first.first; height = newValue.first.second
+            ear = newValue.second.first.first; corner = newValue.second.first.second; shift = newValue.second.second
+        }
     }
 
     func path(in r: CGRect) -> Path {
         NotchShape(ear: ear, corner: corner)
-            .path(in: CGRect(x: r.midX - width / 2, y: r.minY, width: width, height: height))
+            .path(in: CGRect(x: r.midX - width / 2 + shift, y: r.minY, width: width, height: height))
+    }
+}
+
+/// Skaliert den Inhalt gleichmäßig auf (aktuelle Breite der Form / Breite, für die er gebaut ist).
+/// Die Breite wird mit derselben Feder animiert wie die Form, der Inhalt wächst also Bild für Bild mit
+/// (an Alcove gemessen: beim Öffnen stehen z. B. die Knöpfe erst klein am unteren Rand der halb offenen Form).
+struct FollowShape: ViewModifier, Animatable {
+    var width: CGFloat
+    let full: CGFloat
+    let anchor: UnitPoint
+
+    var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(max(0.01, width / max(full, 1)), anchor: anchor)
     }
 }
 
@@ -122,25 +156,10 @@ struct NotchSilhouette: Shape {
 
 struct BlurFade: ViewModifier {
     let active: Bool
-    let scale: CGFloat
     func body(content: Content) -> some View {
         content
             .blur(radius: active && !NotchRootView.noBlur ? 10 : 0)
             .opacity(active ? 0 : 1)
-            .scaleEffect(active ? scale : 1, anchor: .top)
-    }
-}
-
-extension AnyTransition {
-    /// Rein: weich aus der Unschärfe. Raus: schnell ausblenden, damit beim Zusammenziehen
-    /// nichts verschmiert oder gequetscht mitläuft.
-    static func blurFade(scale: CGFloat) -> AnyTransition {
-        .asymmetric(
-            insertion: .modifier(active: BlurFade(active: true, scale: scale), identity: BlurFade(active: false, scale: scale))
-                .animation(.easeOut(duration: 0.26)),
-            // Raus: mit Unschärfe ausblenden, während sich die Form zusammenzieht (nicht abrupt)
-            removal: .modifier(active: BlurFade(active: true, scale: 1), identity: BlurFade(active: false, scale: 1))
-                .animation(.easeIn(duration: 0.18)))
     }
 }
 
@@ -153,12 +172,13 @@ struct CompactView: View {
 
     var body: some View {
         let ai = model.agentIndicator
+        let kind = model.compactKind
         // Jede Seite bleibt in ihrem sichtbaren Flügel, nichts rutscht unter die Kamera-Aussparung
-        let wing = max(0, (model.bodySize.width - notch.width) / 2)
+        let wing = model.mediaWing
         HStack(spacing: 0) {
             Group {
-                if model.shown == .media {
-                    Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 3, flipKey: media.trackChange)
+                if kind == .media {
+                    Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 3)
                 } else {
                     AppIcon(bundleID: model.agents.leadApp, size: 18)
                 }
@@ -166,7 +186,7 @@ struct CompactView: View {
             .frame(width: wing, alignment: .center)
             Spacer(minLength: 0)
             Group {
-                if let ai, model.shown == .ai || ai != .done {
+                if let ai, kind == .ai || ai != .done {
                     AgentStateGlyph(indicator: ai, dot: 3.2, showCount: false)
                 } else if Pref.bool(Pref.compactWaveform) {
                     Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.75, gap: 1.75)
@@ -189,7 +209,7 @@ struct HUDCompactView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 9) {
+            HStack(spacing: 6) {
                 // Ein Symbol mit stufenlosem Wert: Wellen bzw. Strahlen kommen hinzu, statt dass
                 // das ganze Symbol neu geladen wird
                 Image(systemName: symbol, variableValue: shownLevel)
@@ -202,7 +222,7 @@ struct HUDCompactView: View {
                         .foregroundStyle(.white)
                 }
             }
-            .padding(.leading, 9)
+            .padding(.leading, 8)
             Spacer(minLength: 0)
             HStack(spacing: 7) {
                 if Pref.bool(Pref.hudShowPercentage) {
@@ -211,9 +231,10 @@ struct HUDCompactView: View {
                         .foregroundStyle(Palette.secondary)
                 }
                 LevelBar(level: shownLevel, style: Pref.string(state.kind == .volume ? Pref.volumeStyle : Pref.brightnessStyle))
-                    .frame(width: 67.5 + stretch, height: 4.5)
+                    // Am Anschlag wird der Balken etwas länger und rückt zum Rand (gemessen: +2,5 lang, +7 am Ende)
+                    .frame(width: 67.5 + stretch * 0.32, height: 4.5)
             }
-            .padding(.trailing, 11.5)
+            .padding(.trailing, 11.5 - stretch * 0.44)
         }
         .frame(height: notch.height)
     }
@@ -307,7 +328,7 @@ struct ExpandedMediaView: View {
             Color.clear.frame(height: notch.height + 1)
             // Cover, Titel, Wellenform
             HStack(alignment: .top, spacing: 0) {
-                Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 5, flipKey: media.trackChange)
+                Artwork(image: media.artwork, width: 55.5, maxHeight: 44, radius: 5)
                     // Pausiert wird das Cover wie bei Alcove dunkler und blasser
                     .saturation(track.playing ? 1 : 0.55)
                     .opacity(track.playing ? 1 : 0.42)
@@ -519,10 +540,61 @@ struct Artwork: View {
     let width: CGFloat
     let maxHeight: CGFloat
     let radius: CGFloat
-    let flipKey: Int
-    @State private var angle: Double = 0
+    /// Die Karte hat reihum drei Seiten. `position` zählt die Wendungen, die gezeigte Seite ist `position % 3`.
+    /// Das alte Bild bleibt beim Titelwechsel stehen, bis das neue Cover da ist; dann wendet die Karte.
+    @State private var faces: [NSImage?] = [nil, nil, nil]
+    @State private var position = 0
+    @State private var started = false
+    @State private var turn = 0
 
     var body: some View {
+        ArtworkCard(progress: Double(position), faces: started ? faces : [image, image, image],
+                    width: width, maxHeight: maxHeight, radius: radius)
+            .onAppear { faces[0] = image; started = true }
+            .onChange(of: image) { _, new in change(to: new) }
+    }
+
+    private var current: NSImage? { faces[position % 3] }
+
+    private func change(to new: NSImage?) {
+        turn += 1
+        let mine = turn
+        guard let new else {
+            // Zwischen zwei Titeln fehlt das Cover kurz. Erst wenn es wirklich ausbleibt, den Platzhalter zeigen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if turn == mine, current != nil { flip(to: nil) } }
+            return
+        }
+        flip(to: new)
+    }
+
+    /// Neues Cover: eine einzige Feder dreht die Karte über die Kante. Das Bild wechselt genau dort, wo die
+    /// Karte hochkant steht (siehe `ArtworkCard`), nicht nach einer Uhr; so sieht man den Tausch nie.
+    private func flip(to new: NSImage?) {
+        guard current !== new else { return }
+        guard Pref.bool(Pref.artworkFlip) else { faces[position % 3] = new; return }
+        faces[(position + 1) % 3] = new
+        withAnimation(.spring(duration: 0.55, bounce: 0.22)) { position += 1 }
+    }
+}
+
+/// Die Cover-Karte. `progress` läuft bei jeder Wendung um 1 weiter: bis zur Hälfte dreht die alte Seite
+/// bis zur Kante (90°), danach kommt die neue von der anderen Seite (−90° → 0°) und federt leicht nach.
+private struct ArtworkCard: View, Animatable {
+    var progress: Double
+    let faces: [NSImage?]
+    let width: CGFloat
+    let maxHeight: CGFloat
+    let radius: CGFloat
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let side = Int(progress.rounded())
+        let image = faces[((side % 3) + 3) % 3]
+        let angle = (progress - Double(side)) * 180
         // Form folgt dem Bild: Videos breit (16:9), Cover quadratisch, nie beschnitten
         let aspect = image.map { $0.size.height / max($0.size.width, 1) } ?? 1
         let w = min(width, maxHeight / max(aspect, 0.01))
@@ -541,11 +613,7 @@ struct Artwork: View {
         }
         .frame(width: w, height: h)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
-        .onChange(of: flipKey) { _, _ in
-            guard Pref.bool(Pref.artworkFlip) else { return }
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { angle += 360 }
-        }
+        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
     }
 }
 

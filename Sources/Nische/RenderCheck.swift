@@ -6,6 +6,7 @@ import SwiftUI
 enum RenderCheck {
     static func run(outDir: String) {
         Pref.registerDefaults()
+        NotchRootView.offline = true
         let media = NowPlayingService()
         let agents = AgentMonitor()
         let model = NotchModel(media: media, agents: agents)

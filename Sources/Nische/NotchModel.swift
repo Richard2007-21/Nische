@@ -10,34 +10,65 @@ enum Activity: Equatable {
 }
 
 enum Motion {
-    // Federn wie in Alcove: Werte aus dessen Programmcode (Spring(duration:bounce:)),
-    // per Video bestätigt (Öffnen überschwingt ~7 %, Spitze nach ~0,3 s).
-    static let open = Animation.spring(duration: 0.55, bounce: 0.375)
-    static let close = Animation.spring(duration: 0.32, bounce: -0.195)
-    /// Aktivität wächst seitlich heraus (ohne Überschwingen, ~0,5 s).
-    static let grow = Animation.spring(duration: 0.45, bounce: -0.1)
-    /// Erst in die Notch zurückziehen, bevor eine andere Aktivität kommt (~0,3 s).
+    // Federn wie in Alcove. Am 03.12.2026 Bild für Bild an einer Aufnahme von Alcove gemessen
+    // (Breite und Höhe der Form in jedem Bild) und die Federwerte rechnerisch angepasst.
+    /// Öffnen: Spitze nach ~0,27 s, überschwingt ~7 % (185 statt 175 hoch), ruhig nach ~0,65 s.
+    static let open = Animation.spring(duration: 0.45, bounce: 0.37)
+    /// Schließen aus der geöffneten Form (~0,5 s, ohne Überschwingen).
+    static let close = Animation.spring(duration: 0.39, bounce: -0.02)
+    /// HUD und Mitteilungen wachsen seitlich heraus (ohne Überschwingen, ~0,4 s).
+    static let grow = Animation.spring(duration: 0.41, bounce: -0.04)
+    /// Musik und KI wachsen etwas ruhiger heraus (~0,5 s).
+    static let growMedia = Animation.spring(duration: 0.48, bounce: -0.03)
+    /// In die Notch zurückziehen: am Ende einer Anzeige und bevor eine andere kommt.
     static let shrink = Animation.spring(duration: 0.35, bounce: -0.198)
-    static let shrinkDuration = 0.3
+    static let shrinkDuration = 0.275
+    /// Anderes HUD, solange eines zu sehen ist: nur kurz anziehen, dann wieder heraus.
+    static let swapDuration = 0.125
     /// Leichtes Anschwellen unter dem Zeiger.
     static let bloom = Animation.spring(duration: 0.3, bounce: 0.25)
-    /// Gummiband am Anschlag.
-    static let rubber = Animation.spring(duration: 0.3, bounce: 0.5)
+    /// Am Anschlag: langsam ein paar Punkt herausschieben, halten, weich zurück (kein Wackeln).
+    static let stretchOut = Animation.spring(duration: 0.5, bounce: 0)
+    static let stretchBack = Animation.spring(duration: 0.28, bounce: 0)
+    static let stretchAmount: CGFloat = 5
+    static let stretchHold = 0.45
+
+    // Inhalt: wird mit Unschärfe ein- und ausgeblendet, während er mit der Form mitwächst.
+    static let fadeInOpen = Animation.easeOut(duration: 0.17).delay(0.035)
+    static let fadeOutOpen = Animation.easeIn(duration: 0.1)
+    static let fadeIn = Animation.easeOut(duration: 0.2).delay(0.06)
+    static let fadeOut = Animation.easeIn(duration: 0.12)
 }
 
 @MainActor
 final class NotchModel: ObservableObject {
-    @Published private(set) var shown: Activity = .closed
+    @Published private(set) var shown: Activity = .closed {
+        didSet { if shown == .media || shown == .ai { compactKind = shown } }
+    }
     @Published var hovering = false
-    @Published var hud: HUDState?
-    @Published var notice: Notice?
+    @Published var hud: HUDState? {
+        didSet { if let hud, !hudSwap { hudContent = hud } }
+    }
+    @Published var notice: Notice? {
+        didSet { if let notice { noticeContent = notice } }
+    }
+    // Zuletzt gezeigter Inhalt je Anzeige. Er bleibt stehen, damit er beim Zurückziehen
+    // mit der Form schrumpfen und ausblenden kann, statt sofort zu verschwinden.
+    private(set) var hudContent: HUDState?
+    private(set) var noticeContent: Notice?
+    private(set) var alertContent: AgentAlert?
+    private(set) var compactKind: Activity = .media
+    private var hudSwap = false
     private var noticeHide: DispatchWorkItem?
-    /// Kurzes Dehnen am Anschlag (pt)
+    /// Dehnen am Anschlag (pt): > 0 schiebt die rechte Kante heraus (Maximum), < 0 die linke (Minimum)
     @Published var stretch: CGFloat = 0
+    private var stretchRelease: DispatchWorkItem?
     /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm, wie bei Alcove
     @Published var pull: CGFloat = 0
     @Published var notchSize = CGSize(width: 179, height: 32)
     @Published var hidden = false
+    /// Mission Control ist offen (nur geprüft, wenn „In Mission Control ausblenden“ an ist)
+    @Published var inMissionControl = false
 
     let media: NowPlayingService
     let agents: AgentMonitor
@@ -119,6 +150,7 @@ final class NotchModel: ObservableObject {
 
     func update() {
         objectWillChange.send()
+        if let a = agents.alert { alertContent = a }
         if let t = media.track, !t.playing {
             idleTimer?.cancel()
             let left = Pref.double(Pref.idleDuration) - Date().timeIntervalSince(media.lastPlaying)
@@ -132,45 +164,69 @@ final class NotchModel: ObservableObject {
         guard target != shown, pending == nil else { return }
         let from = shown
         if from.isCompact || from == .peek, target.isCompact || target == .peek {
-            withAnimation(Motion.shrink) { shown = .closed }
-            let w = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.pending = nil
-                let now = self.desired
-                withAnimation(now == .expanded ? Motion.open : Motion.grow) { self.shown = now }
-            }
-            pending = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.shrinkDuration, execute: w)
+            contract(for: Motion.shrinkDuration)
             return
         }
         let anim: Animation
         switch target {
         case .expanded: anim = Motion.open
-        case .closed: anim = Motion.close
-        default: anim = from == .expanded ? Motion.close : Motion.grow
+        case .closed: anim = from == .expanded ? Motion.close : Motion.shrink
+        default: anim = from == .expanded ? Motion.close : growth(target)
         }
         withAnimation(anim) { shown = target }
     }
 
+    private func growth(_ a: Activity) -> Animation {
+        switch a {
+        case .expanded: Motion.open
+        case .media, .ai: Motion.growMedia
+        default: Motion.grow
+        }
+    }
+
+    /// In die Notch zurückziehen und danach mit dem dann gewünschten Inhalt wieder herauswachsen.
+    private func contract(for delay: Double) {
+        withAnimation(Motion.shrink) { shown = .closed }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pending = nil
+            self.hudSwap = false
+            if let hud = self.hud { self.hudContent = hud }
+            let now = self.desired
+            guard now != self.shown else { return }
+            withAnimation(now == .closed ? Motion.shrink : self.growth(now)) { self.shown = now }
+        }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
+    }
+
     /// Nur für die Bildprüfung: Zustand ohne Animation setzen
-    func forceShown(_ a: Activity) { wantsExpanded = a == .expanded; shown = a }
+    func forceShown(_ a: Activity) {
+        wantsExpanded = a == .expanded
+        if let al = agents.alert { alertContent = al }
+        shown = a
+    }
 
     // MARK: Maße (Körper ohne Ohren)
 
     var hudWing: CGFloat { 92.5 }
     var mediaWing: CGFloat { 37 }
 
-    var bodySize: CGSize {
+    /// Größe einer Anzeige in Ruhe (ohne Zeiger, Dehnen, Ziehen). Für diese Breite ist ihr Inhalt gebaut.
+    func restSize(_ a: Activity) -> CGSize {
         let n = notchSize
-        var s: CGSize
-        switch shown {
-        case .closed: s = n
-        case .media, .ai: s = CGSize(width: n.width + mediaWing * 2, height: n.height)
-        case .hud: s = CGSize(width: n.width + hudWing * 2 + stretch * 2, height: n.height)
-        case .peek: s = CGSize(width: n.width + hudWing * 2, height: n.height)
-        case .notice: s = CGSize(width: n.width + (notice?.wing ?? hudWing) * 2, height: n.height)
-        case .expanded: s = CGSize(width: 345, height: n.height + 143)
+        switch a {
+        case .closed: return n
+        case .media, .ai: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        case .hud, .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)
+        case .notice: return CGSize(width: n.width + (noticeContent?.wing ?? hudWing) * 2, height: n.height)
+        case .expanded: return CGSize(width: 345, height: n.height + 143)
         }
+    }
+
+    var bodySize: CGSize {
+        var s = restSize(shown)
+        if shown == .hud { s.width += abs(stretch) }
         if hovering, shown != .expanded, shown != .hud, shown != .peek, shown != .notice {
             s.width += 22; s.height += 5
         }
@@ -202,22 +258,44 @@ final class NotchModel: ObservableObject {
 
     var shapeSize: CGSize { CGSize(width: bodySize.width + ear * 2, height: bodySize.height) }
 
+    /// Am Anschlag wächst nur eine Seite: die Mitte der Form rückt um die halbe Dehnung mit.
+    var shift: CGFloat { shown == .hud ? stretch / 2 : 0 }
+
     // MARK: Aktionen
 
     func showHUD(_ s: HUDState, atLimit: Bool) {
+        // Anderes HUD, während eines zu sehen ist (Helligkeit → Ton): wie Alcove kurz anziehen
+        // und mit dem neuen Inhalt wieder herauswachsen, statt den Inhalt hart zu tauschen.
+        let swap = shown == .hud && pending == nil && hudContent.map { $0.kind != s.kind } == true
+        if swap { hudSwap = true }
         hud = s
         hudHide?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.hud = nil; self?.update() }
         hudHide = w
         let d = Pref.double(s.kind == .volume ? Pref.volumeDuration : Pref.brightnessDuration)
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, d), execute: w)
-        update()
-        if atLimit, shown == .hud {
-            withAnimation(Motion.rubber) { stretch = 4 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
-                withAnimation(Motion.rubber) { self?.stretch = 0 }
+        if swap { releaseStretch(); contract(for: Motion.swapDuration) } else { update() }
+
+        // Am Anschlag schiebt sich die Form langsam ein Stück heraus und bleibt dort, solange weiter
+        // gedrückt wird. Erst danach gleitet sie zurück. Vorher federte sie bei jedem Druck neu: Wackeln.
+        if atLimit {
+            let side: CGFloat = (s.muted ? 0 : s.level) >= 0.5 ? 1 : -1
+            if stretch != Motion.stretchAmount * side {
+                withAnimation(Motion.stretchOut) { stretch = Motion.stretchAmount * side }
             }
+            stretchRelease?.cancel()
+            let r = DispatchWorkItem { [weak self] in self?.releaseStretch() }
+            stretchRelease = r
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stretchHold, execute: r)
+        } else {
+            releaseStretch()
         }
+    }
+
+    private func releaseStretch() {
+        stretchRelease?.cancel(); stretchRelease = nil
+        guard stretch != 0 else { return }
+        withAnimation(Motion.stretchBack) { stretch = 0 }
     }
 
     /// Etwas zum Zeigen da? Ohne Inhalt bleibt die Notch zu, statt eine leere Fläche zu öffnen.
@@ -243,6 +321,7 @@ final class NotchModel: ObservableObject {
             Haptics.tap()
         }
         pending?.cancel(); pending = nil
+        hudSwap = false
         update()
     }
 
