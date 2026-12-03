@@ -39,8 +39,8 @@ enum Motion {
     static let shrinkToHUD = 0.31
     /// Aus der geöffneten Form heraus bleibt das HUD länger stehen: Alcove blendet es erst ~2,1 s nach dem
     /// Herauswachsen aus (ohne Musik 2,73 s nach der Taste, mit Musik 2,95 s; sonst 1,63 s).
-    static let hudFromOpenExtra = 1.04
-    static let hudFromOpenExtraMedia = 1.29
+    static let hudFromOpenExtra = 1.1
+    static let hudFromOpenExtraMedia = 1.36
     /// Leichtes Anschwellen unter dem Zeiger.
     static let bloom = Animation.spring(duration: 0.3, bounce: 0.25)
     static let bloomIn = Animation.spring(duration: 0.16, bounce: 0)
@@ -219,8 +219,13 @@ final class NotchModel: ObservableObject {
     /// Zustand wechseln und sich die Bewegung merken: Kommt gleich darauf der Zeiger dazu (Anschwellen), läuft
     /// das mit derselben Feder weiter, statt die Bewegung mit einer anderen zu überschreiben.
     private var motion: (animation: Animation, at: Date)?
+    /// Höhe vor dem letzten Wechsel. Die Ruhehöhe für das Mitwachsen der Rundungen beim Überschwingen ist die
+    /// größere von alter und neuer Höhe: Beim Schließen (hoch → flach) darf nichts mitwachsen.
+    private var fromHeight: CGFloat = 0
+    var restHeight: CGFloat { max(bodySize.height, fromHeight) }
     private func move(to a: Activity, _ animation: Animation) {
         motion = (animation, Date())
+        fromHeight = bodySize.height
         let opening = a == .expanded && shown != .expanded
         if a == .track { peekCurve = true } else if a == .expanded { peekCurve = false }
         withAnimation(animation) {

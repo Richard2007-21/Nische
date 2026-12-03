@@ -33,7 +33,7 @@ struct NotchRootView: View {
         let size = model.shapeSize
         // Form als Maske, deren Größe in jedem Bild neu berechnet wird. Der Inhalt darunter wird
         // im selben Takt mitskaliert (FollowShape), so wächst und schrumpft er mit der Form.
-        let sil = NotchSilhouette(width: model.bodySize.width, height: size.height, ear: ear, corner: corner, open: open, idle: model.openIdle, peek: model.peekCurve, rest: model.bodySize.height, shift: model.shift)
+        let sil = NotchSilhouette(width: model.bodySize.width, height: size.height, ear: ear, corner: corner, open: open, idle: model.openIdle, peek: model.peekCurve, rest: model.restHeight, shift: model.shift)
         let win = NotchController.windowSize
         return ZStack(alignment: .top) {
             Color.black
@@ -56,7 +56,7 @@ struct NotchRootView: View {
                 // Bildprüfung ohne Fenster: einfacher Schatten statt des Hofs
                 sil.fill(Color.black).shadow(color: .black.opacity(model.expanded && !Self.noShadow ? 0.32 : 0), radius: 22, y: 10)
             } else {
-                Halo(width: model.bodySize.width, height: size.height, rest: model.bodySize.height, ear: ear, corner: corner,
+                Halo(width: model.bodySize.width, height: size.height, rest: model.restHeight, ear: ear, corner: corner,
                      openness: open, idle: model.openIdle, peek: model.peekCurve,
                      open: model.expanded && !Self.noShadow, shadowOnly: model.shown == .track && !Self.noShadow)
             }
