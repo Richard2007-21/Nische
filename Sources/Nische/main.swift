@@ -21,7 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.start()
         agents.start()
         hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
-        hud.start()
+        // Im Probelauf keine Tasten abfangen: Das würde bei jedem Neubau nach den Bedienungshilfen fragen
+        if !CommandLine.arguments.contains("--probe") { hud.start() }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
         battery.start()
         output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                           trailing: .text(e.title.count > 12 ? String(e.title.prefix(11)) + "…" : e.title)), duration: 5)
         }
         model.calendar.start()
+        if CommandLine.arguments.contains("--probe") { Probe.listen(model) }
     }
 
     func applicationWillTerminate(_ n: Notification) { media.stop() }
@@ -50,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 let args = CommandLine.arguments
 if args.contains("--hook") { TerminalSitzungen.hook() }
+if let i = args.firstIndex(of: "--probe-send"), i + 1 < args.count {
+    MainActor.assumeIsolated { Probe.send(args[i + 1]) }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render"), i + 1 < args.count {
     MainActor.assumeIsolated { RenderCheck.run(outDir: args[i + 1]) }
     exit(0)

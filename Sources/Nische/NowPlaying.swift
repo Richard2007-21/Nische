@@ -52,6 +52,9 @@ final class NowPlayingService: ObservableObject {
     /// Wann zuletzt abgespielt wurde (für die Ruhedauer nach dem Pausieren)
     private(set) var lastPlaying = Date.distantPast
 
+    /// Nur für den Probelauf (`--probe`): ein anderes Cover einsetzen, um die Wende-Animation aufzunehmen.
+    func probeArtwork(_ image: NSImage?) { artwork = image }
+
     private var process: Process?
     private var lastArtworkHash: Int?
     private var lastIdentity: String?
