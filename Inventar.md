@@ -117,4 +117,9 @@ Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugin
 - [x] Beispiele: Kurzzeitwecker (alle Bereiche, Knöpfe), Systemlast (Recht „run“)
 - [x] Geöffnete Notch zeigt, was kompakt zu sehen war: KI-Anzeige → Chats mit Limits, Musik → Player, Plugin → seine Ansicht
 - [ ] Mehrere Aktivitäten zugleich sichtbar (das iPhone zeigt eine zweite klein daneben), Wechsel zwischen ihnen in der geöffneten Ansicht
-- [ ] Einstellungen je Plugin (eigene Felder), Plugins aus einer Datei installieren, Liste zum Laden
+- [x] Format wie bei BarDrop: Plugin als Datei `.nische` (ZIP mit Manifest und Skript, Regeln wie `.bdrop`), Installieren per Doppelklick oder „Importieren …“ mit Anzeige von Rechten und Skript, Entfernen
+- [x] Manifest mit BarDrops Schlüsseln und Regeln: `settings` (Schalter, Auswahl, Text), `permissions` (network, run, clipboard), `tools` (nachgeladene Programme mit Prüfsumme), `consent`, `minAppVersion`, Texte in zwei Sprachen
+- [x] Rechte gelten für genau den Code (Prüfsumme über Manifest und Skript), Nachfrage beim Einschalten
+- [x] Skript-Aufrufe in BarDrops Form: `await nische.fetch`, `await nische.run` (Name, Pfad oder Programm aus `tools`), `nische.sleep`, `nische.settings`, `nische.notify`, `nische.setClipboard`, `nische.readFile`
+- [x] Prüfen und Packen: `werkzeug/plugin_pruefen.py MeinPlugin/ --pack`
+- [ ] Katalog zum Laden von Plugins (bei BarDrop `Plugins/index.json`)

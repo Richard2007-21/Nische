@@ -2,7 +2,7 @@
 // Links ein Symbol, rechts die Restzeit, geöffnet ein Balken mit Knöpfen, am Ende eine Zeile unter der Notch.
 
 var FARBE = "#FF9F0A";
-var dauer = (nische.storage.get("minuten") || 25) * 60000;   // Millisekunden
+var dauer = (parseInt(nische.settings.minuten, 10) || 25) * 60000;   // Millisekunden, aus den Einstellungen
 var ende = null;       // Zeitpunkt, an dem der Wecker klingelt; null = steht
 var rest = dauer;      // Restzeit, solange er steht
 var takt = null;
@@ -43,7 +43,7 @@ function tick() {
     ende = null;
     rest = dauer;
     zeige();
-    nische.peek({ symbol: "bell.fill", text: "Die Zeit ist um" }, 6);
+    nische.peek({ symbol: "bell.fill", text: nische.settings.hinweis || "Die Zeit ist um" }, 6);
     return;
   }
   zeige();   // hält den Balken in der geöffneten Ansicht aktuell

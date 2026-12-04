@@ -180,17 +180,23 @@ struct PluginPane: View {
 
     var body: some View {
         SettingsPage {
-            SettingsSection(note: "Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Wie man eins schreibt, steht in Plugins.md im Projekt.",
+            SettingsSection(note: "Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Plugins kommen als Datei mit der Endung .nische (Doppelklick oder „Importieren“). Wie man eins schreibt, steht in Plugins.md im Projekt.",
                             trailing: {
                 HStack(spacing: 6) {
+                    Button("Importieren …") { PluginImport.waehlen() }.buttonStyle(KlackButtonStyle())
                     Button("Ordner") { NSWorkspace.shared.open(PluginHost.ordner) }.buttonStyle(KlackButtonStyle())
                     Button("Neu laden") { host.neuLaden() }.buttonStyle(KlackButtonStyle())
                 }
             }) {
-                if host.plugins.isEmpty {
+                if host.plugins.isEmpty, host.unlesbar.isEmpty {
                     SettingsRow("Noch keine Plugins") { EmptyView() }
                 }
                 ForEach(host.plugins) { e in PluginZeile(eintrag: e, host: host) }
+                ForEach(host.unlesbar, id: \.ordner) { u in
+                    SettingsRow(u.ordner.lastPathComponent, subtitle: "Nicht lesbar: \(u.grund)") {
+                        Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([u.ordner]) }.buttonStyle(KlackButtonStyle())
+                    }
+                }
             }
         }
     }
@@ -205,7 +211,7 @@ private struct PluginZeile: View {
         let an = Binding(get: { host.istAn(eintrag) }, set: { host.setze(eintrag, an: $0) })
         let vorrang = Binding(get: { host.vorrang(m.id) },
                               set: { UserDefaults.standard.set($0, forKey: PluginHost.vorrangSchluessel(m.id)); host.objectWillChange.send() })
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 10) {
                 Image(systemName: m.symbol)
                     .font(.system(size: 13, weight: .semibold))
@@ -216,27 +222,61 @@ private struct PluginZeile: View {
                     HStack(spacing: 6) {
                         Text(m.name).font(.system(size: 13.5))
                         if eintrag.eingebaut { marke("Beispiel") }
-                        ForEach(m.rechte.sorted(), id: \.self) { r in marke(r == "network" ? "Netz" : r == "run" ? "Programme" : r) }
+                        ForEach(m.rechte.sorted(), id: \.self) { r in
+                            marke(r == "network" ? "Internet" : r == "run" ? "Programme" : r == "clipboard" ? "Zwischenablage" : r)
+                        }
                     }
-                    Text([m.beschreibung, m.version.isEmpty ? nil : "Version \(m.version)", m.autor.isEmpty ? nil : m.autor]
-                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([m.beschreibung, "Version \(m.version)", m.autor].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                    if let f = eintrag.fehler { Text(f).font(.system(size: 11)).foregroundStyle(.red).lineLimit(2) }
+                    if let f = eintrag.fehler { Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red).lineLimit(3) }
                 }
                 Spacer(minLength: 8)
                 KlackSwitch(isOn: an)
             }
             if host.istAn(eintrag) {
-                HStack(spacing: 8) {
-                    Text("Vor Musik und KI-Status zeigen").font(.system(size: 12)).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    KlackSwitch(isOn: vorrang)
+                VStack(spacing: 6) {
+                    zeile("Vor Musik und KI-Status zeigen") { KlackSwitch(isOn: vorrang) }
+                    ForEach(m.einstellungen) { s in einstellung(s) }
                 }
                 .padding(.leading, 36)
+            }
+            if !eintrag.eingebaut {
+                HStack(spacing: 6) {
+                    Spacer()
+                    Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([eintrag.ordner]) }.buttonStyle(KlackButtonStyle())
+                    Button("Entfernen") { host.entfernen(eintrag) }.buttonStyle(KlackButtonStyle(destructive: true))
+                }
             }
         }
         .padding(.horizontal, SettingsTheme.rowPadding)
         .padding(.vertical, 8)
+    }
+
+    private func zeile<C: View>(_ titel: String, @ViewBuilder _ regler: () -> C) -> some View {
+        HStack(spacing: 8) {
+            Text(titel).font(.system(size: 12)).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            regler()
+        }
+    }
+
+    /// Einstellung aus dem Manifest: Schalter, Auswahl (Menü) oder Textfeld
+    @ViewBuilder private func einstellung(_ s: PluginEinstellung) -> some View {
+        let wert = Binding(get: { host.wert(eintrag, s) }, set: { host.setze(eintrag, s, $0) })
+        zeile(s.titel) {
+            switch s.art {
+            case .toggle:
+                KlackSwitch(isOn: Binding(get: { wert.wrappedValue == "true" }, set: { wert.wrappedValue = $0 ? "true" : "false" }))
+            case .choice:
+                Picker("", selection: wert) {
+                    ForEach(s.optionen, id: \.wert) { o in Text(o.titel).tag(o.wert) }
+                }
+                .labelsHidden().fixedSize()
+            case .text:
+                PluginTextfeld(wert: wert).frame(width: 160)
+            }
+        }
+        .help(s.info ?? "")
     }
 
     private func marke(_ text: String) -> some View {
@@ -245,5 +285,22 @@ private struct PluginZeile: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Capsule().fill(Color.primary.opacity(0.08)))
+    }
+}
+
+/// Textfeld, das erst mit Enter oder beim Verlassen übernimmt (jede Änderung startet das Plugin neu)
+private struct PluginTextfeld: View {
+    @Binding var wert: String
+    @State private var text = ""
+    @FocusState private var fokus: Bool
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 12))
+            .focused($fokus)
+            .onAppear { text = wert }
+            .onSubmit { wert = text }
+            .onChange(of: fokus) { _, f in if !f, text != wert { wert = text } }
     }
 }

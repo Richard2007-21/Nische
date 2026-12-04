@@ -1,4 +1,5 @@
-// Systemlast: fragt alle 5 Sekunden „ps“ nach der Prozessorlast aller Prozesse (braucht das Recht „run“).
+// Systemlast: fragt regelmäßig „ps“ nach der Prozessorlast aller Prozesse (braucht das Recht „run“).
+// Zeigt die Aufrufe mit await, wie bei BarDrop-Plugins, und Einstellungen aus dem Manifest.
 
 var kerne = 8;
 var verlauf = [];
@@ -22,30 +23,35 @@ function zeige(prozent, top) {
   });
 }
 
-function messen() {
-  nische.run("/bin/ps", ["-A", "-o", "%cpu=,comm="], function (fehler, r) {
-    if (fehler || r.code !== 0) { console.log("ps: " + (fehler || r.stderr)); return; }
-    var summe = 0, hoechste = 0, name = "";
-    r.stdout.split("\n").forEach(function (zeile) {
-      var m = zeile.trim().match(/^([0-9.,]+)\s+(.*)$/);
-      if (!m) { return; }
-      var v = parseFloat(m[1].replace(",", "."));
-      summe += v;
-      if (v > hoechste) { hoechste = v; name = m[2].split("/").pop(); }
-    });
-    var prozent = Math.min(100, summe / kerne);
-    // Wird es plötzlich eng, einmal Bescheid sagen
-    verlauf.push(prozent);
-    if (verlauf.length > 3) { verlauf.shift(); }
-    if (verlauf.length === 3 && verlauf[2] >= 85 && verlauf[0] < 85) {
-      nische.peek({ symbol: "flame.fill", text: name + " lastet den Mac aus" }, 4);
-    }
-    zeige(prozent, name + " (" + Math.round(hoechste) + " %)");
+async function messen() {
+  var r = await nische.run("ps", ["-A", "-o", "%cpu=,comm="]);
+  if (r.code !== 0) { console.log("ps: " + r.stderr); return; }
+  var summe = 0, hoechste = 0, name = "";
+  r.stdout.split("\n").forEach(function (zeile) {
+    var m = zeile.trim().match(/^([0-9.,]+)\s+(.*)$/);
+    if (!m) { return; }
+    var v = parseFloat(m[1].replace(",", "."));
+    summe += v;
+    if (v > hoechste) { hoechste = v; name = m[2].split("/").pop(); }
   });
+  var prozent = Math.min(100, summe / kerne);
+  // Wird es plötzlich eng, einmal Bescheid sagen
+  verlauf.push(prozent);
+  if (verlauf.length > 3) { verlauf.shift(); }
+  if (nische.settings.warnen && verlauf.length === 3 && verlauf[2] >= 85 && verlauf[0] < 85) {
+    nische.peek({ symbol: "flame.fill", text: name + " lastet den Mac aus" }, 4);
+  }
+  zeige(prozent, name + " (" + Math.round(hoechste) + " %)");
 }
 
-nische.run("/usr/sbin/sysctl", ["-n", "hw.ncpu"], function (fehler, r) {
-  if (!fehler && r.code === 0) { kerne = parseInt(r.stdout, 10) || kerne; }
-  messen();
-  setInterval(messen, 5000);
-});
+async function start() {
+  var r = await nische.run("sysctl", ["-n", "hw.ncpu"]);
+  if (r.code === 0) { kerne = parseInt(r.stdout, 10) || kerne; }
+  var abstand = (parseInt(nische.settings.abstand, 10) || 5) * 1000;
+  while (true) {
+    try { await messen(); } catch (e) { console.log("Fehler: " + e.message); }
+    await nische.sleep(abstand);
+  }
+}
+
+start();

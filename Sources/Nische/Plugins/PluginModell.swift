@@ -137,38 +137,139 @@ struct PluginPeek: Equatable {
     var nummer: Int
 }
 
-/// Angaben aus `manifest.json`
+/// Einstellung eines Plugins (Manifest `settings`, wie bei BarDrop): Schalter, Auswahl oder Textfeld
+struct PluginEinstellung: Equatable, Identifiable {
+    enum Art: String { case toggle, choice, text }
+    var key: String
+    var art: Art
+    var titel: String
+    var info: String?
+    /// Vorgabe: bei `toggle` "true"/"false", sonst der Text
+    var vorgabe: String
+    var optionen: [(wert: String, titel: String)] = []
+    var id: String { key }
+
+    static func == (a: PluginEinstellung, b: PluginEinstellung) -> Bool {
+        a.key == b.key && a.art == b.art && a.titel == b.titel && a.vorgabe == b.vorgabe && a.optionen.map(\.wert) == b.optionen.map(\.wert)
+    }
+}
+
+/// Programm, das Nische für ein Plugin nachlädt (Manifest `tools`, wie bei BarDrop)
+struct PluginTool: Equatable {
+    var id: String
+    var name: String
+    var url: String
+    var sha256: String?
+    var checksums: String?
+    var license: String?
+    var archive: String?
+    var executable: String?
+    var refreshDays: Double?
+}
+
+struct PluginFehler: LocalizedError {
+    let text: String
+    var errorDescription: String? { text }
+}
+
+/// Angaben aus `manifest.json`. Schlüssel, Typen und Regeln wie bei BarDrop-Plugins (dort docs/PLUGINS.de.md),
+/// ohne `match`, `triggers` und `actionTitle`: Ein Notch-Plugin läuft dauernd und hängt an keinem Objekt.
 struct PluginManifest: Equatable, Identifiable {
     var id: String
     var name: String
     var beschreibung: String
     var version: String
     var autor: String
+    var homepage: String?
     var symbol: String
     var farbe: Color
     var skript: String
-    /// „network“ (Abrufe aus dem Netz), „run“ (Programme starten)
+    /// „network“ (Internet), „run“ (Programme starten), „clipboard“ (Zwischenablage setzen)
     var rechte: Set<String>
+    var einstellungen: [PluginEinstellung] = []
+    var tools: [PluginTool] = []
+    /// Hinweis, dem man einmal zustimmen muss, bevor das Plugin eingeschaltet wird
+    var zustimmung: String?
 
-    init?(_ d: [String: Any]) {
-        /// Text direkt oder je Sprache ({"de": …, "en": …}), wie bei BarDrop-Plugins
-        func text(_ k: String) -> String? {
-            if let s = d[k] as? String { return s }
-            if let m = d[k] as? [String: String] { return m["de"] ?? m["en"] ?? m.values.first }
-            return nil
+    static let bekannteRechte: Set<String> = ["network", "run", "clipboard"]
+    static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
+
+    /// Text direkt oder je Sprache ({"de": …, "en": …}): Deutsch, sonst Englisch, sonst der alphabetisch erste
+    static func text(_ roh: Any?) -> String? {
+        if let s = roh as? String { return s }
+        if let m = roh as? [String: String] { return m["de"] ?? m["en"] ?? m.sorted { $0.key < $1.key }.first?.value }
+        return nil
+    }
+
+    private static func passt(_ s: String, _ muster: String) -> Bool { s.range(of: muster, options: .regularExpression) != nil }
+    static func neuer(_ a: String, als b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+            if p != q { return p > q }
         }
-        guard let id = d["id"] as? String, id.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil,
-              let name = text("name") else { return nil }
+        return false
+    }
+
+    init(_ d: [String: Any]) throws {
+        if let schema = d["schema"] as? NSNumber, schema.intValue != 1 { throw PluginFehler(text: "schema muss 1 sein") }
+        guard let id = d["id"] as? String, id.count <= 120,
+              Self.passt(id, #"^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$"#) else {
+            throw PluginFehler(text: "id fehlt oder ist ungültig (Muster wie io.github.name.mein-plugin)")
+        }
+        guard let name = Self.text(d["name"]), !name.isEmpty else { throw PluginFehler(text: "name fehlt") }
+        guard let version = d["version"] as? String, Self.passt(version, #"^\d+(\.\d+){0,2}$"#) else {
+            throw PluginFehler(text: "version fehlt oder ist ungültig (1, 1.2 oder 1.2.3, als Text)")
+        }
+        let skript = d["script"] as? String ?? "main.js"
+        guard skript.hasSuffix(".js"), !skript.contains("/"), !skript.hasPrefix(".") else {
+            throw PluginFehler(text: "script muss auf .js enden, ohne / und ohne Punkt am Anfang")
+        }
+        let rechte = Set((d["permissions"] as? [String]) ?? [])
+        if let fremd = rechte.subtracting(Self.bekannteRechte).sorted().first { throw PluginFehler(text: "Unbekanntes Recht „\(fremd)“") }
+        if let min = d["minAppVersion"] as? String, Self.neuer(min, als: Self.appVersion) {
+            throw PluginFehler(text: "Braucht Nische \(min) oder neuer")
+        }
         self.id = id
         self.name = name
-        beschreibung = text("description") ?? ""
-        version = d["version"] as? String ?? ""
+        self.version = version
+        self.skript = skript
+        self.rechte = rechte
+        beschreibung = Self.text(d["description"]) ?? ""
         autor = d["author"] as? String ?? ""
+        homepage = d["homepage"] as? String
         let icon = d["icon"] as? [String: Any]
         symbol = icon?["symbol"] as? String ?? "puzzlepiece.extension.fill"
-        farbe = (icon?["color"] as? String).flatMap(Color.init(hex:)) ?? Color(red: 0.4, green: 0.6, blue: 1)
-        skript = d["script"] as? String ?? "main.js"
-        rechte = Set((d["permissions"] as? [String]) ?? [])
+        farbe = (icon?["color"] as? String).flatMap(Color.init(hex:)) ?? Color(white: 0.5)
+        zustimmung = Self.text(d["consent"])
+        for roh in (d["settings"] as? [[String: Any]]) ?? [] {
+            guard let key = roh["key"] as? String, let art = (roh["type"] as? String).flatMap(PluginEinstellung.Art.init(rawValue:)),
+                  let titel = Self.text(roh["title"]) else { throw PluginFehler(text: "settings: key, type oder title fehlt") }
+            var e = PluginEinstellung(key: key, art: art, titel: titel, info: Self.text(roh["info"]), vorgabe: "")
+            e.optionen = ((roh["options"] as? [[String: Any]]) ?? []).compactMap { o in
+                guard let w = o["value"] as? String else { return nil }
+                return (w, Self.text(o["title"]) ?? w)
+            }
+            switch art {
+            case .toggle: e.vorgabe = (roh["default"] as? Bool) == true ? "true" : "false"
+            case .choice:
+                guard !e.optionen.isEmpty else { throw PluginFehler(text: "settings „\(key)“: options fehlt") }
+                e.vorgabe = roh["default"] as? String ?? e.optionen[0].wert
+            case .text: e.vorgabe = roh["default"] as? String ?? ""
+            }
+            einstellungen.append(e)
+        }
+        for roh in (d["tools"] as? [[String: Any]]) ?? [] {
+            guard let tid = roh["id"] as? String, Self.passt(tid, #"^[A-Za-z0-9._-]+$"#), let tname = roh["name"] as? String,
+                  let url = roh["url"] as? String, url.hasPrefix("https://") else { throw PluginFehler(text: "tools: id, name oder url (https) fehlt") }
+            let t = PluginTool(id: tid, name: tname, url: url, sha256: roh["sha256"] as? String, checksums: roh["checksums"] as? String,
+                               license: roh["license"] as? String, archive: roh["archive"] as? String, executable: roh["executable"] as? String,
+                               refreshDays: (roh["refreshDays"] as? NSNumber)?.doubleValue)
+            guard t.sha256 != nil || t.checksums != nil else { throw PluginFehler(text: "tools „\(tid)“: sha256 oder checksums fehlt") }
+            if let a = t.archive { guard a == "zip", let x = t.executable, !x.hasPrefix("/"), !x.contains("..") else { throw PluginFehler(text: "tools „\(tid)“: archive muss zip sein, mit executable") } }
+            tools.append(t)
+        }
+        if !tools.isEmpty, !rechte.contains("run") { throw PluginFehler(text: "tools braucht das Recht „run“") }
     }
 }
 

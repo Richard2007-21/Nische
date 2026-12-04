@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = NotchController(model: model)
         media.start()
         agents.start()
+        PluginHost.shared.beiHinweis = { [weak self] symbol, text in
+            self?.model.showNotice(Notice(symbol: symbol, label: text), duration: 3)
+        }
         PluginHost.shared.start()
         hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
         hud.onRelease = { [weak self] limit in self?.model.hudKeyReleased(atLimit: limit) }
@@ -41,6 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         model.calendar.start()
         if CommandLine.arguments.contains("--probe") { Probe.listen(model, hud) }
+    }
+
+    /// Doppelklick auf eine Plugin-Datei (.nische): mit Nachfrage installieren
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for u in urls where u.pathExtension.lowercased() == PluginPaket.endung { PluginImport.zeige(u) }
     }
 
     func applicationWillTerminate(_ n: Notification) {

@@ -1,11 +1,63 @@
 {
   "schema": 1,
   "id": "de.nische.kurzzeitwecker",
-  "name": { "de": "Kurzzeitwecker", "en": "Timer" },
-  "description": { "de": "25 Minuten herunterzählen, mit Start, Pause und Zurück in der geöffneten Notch.", "en": "Counts down 25 minutes." },
+  "name": {
+    "de": "Kurzzeitwecker",
+    "en": "Timer"
+  },
+  "description": {
+    "de": "25 Minuten herunterzählen, mit Start, Pause und Zurück in der geöffneten Notch.",
+    "en": "Counts down 25 minutes."
+  },
   "version": "1.0",
   "author": "Nische",
-  "icon": { "symbol": "timer", "color": "#FF9F0A" },
+  "icon": {
+    "symbol": "timer",
+    "color": "#FF9F0A"
+  },
   "script": "main.js",
-  "permissions": []
+  "permissions": [],
+  "minAppVersion": "0.1",
+  "settings": [
+    {
+      "key": "minuten",
+      "type": "choice",
+      "title": {
+        "de": "Dauer",
+        "en": "Duration"
+      },
+      "default": "25",
+      "options": [
+        {
+          "value": "5",
+          "title": "5 min"
+        },
+        {
+          "value": "15",
+          "title": "15 min"
+        },
+        {
+          "value": "25",
+          "title": "25 min"
+        },
+        {
+          "value": "45",
+          "title": "45 min"
+        },
+        {
+          "value": "60",
+          "title": "60 min"
+        }
+      ]
+    },
+    {
+      "key": "hinweis",
+      "type": "text",
+      "title": {
+        "de": "Text am Ende",
+        "en": "Text when done"
+      },
+      "default": "Die Zeit ist um"
+    }
+  ]
 }

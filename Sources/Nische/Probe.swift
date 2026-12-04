@@ -64,6 +64,9 @@ enum Probe {
         case "plugin":
             let host = PluginHost.shared
             if p.count > 3, p[1] == "knopf" { host.knopf(p[2], PluginButton(id: p[3])) }
+            else if p.count > 2, p[1] == "an" || p[1] == "aus" || p[1] == "weg", let e = host.plugins.first(where: { $0.id == p[2] }) {
+                if p[1] == "weg" { host.entfernen(e) } else { host.setze(e, an: p[1] == "an") }
+            }
             else {
                 Probe.log("plugin stand geladen=\(host.plugins.map { "\($0.id)\(host.istAn($0) ? "+" : "-")\($0.fehler.map { " FEHLER \($0)" } ?? "")" }) zeigt=\(host.gezeigt?.id ?? "–") aktiv=\(host.aktivitaeten.keys.sorted()) zeile=\(host.peek?.text ?? "–") form=\(model.shown)")
             }

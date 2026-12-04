@@ -1,11 +1,57 @@
 {
   "schema": 1,
   "id": "de.nische.systemlast",
-  "name": { "de": "Systemlast", "en": "System Load" },
-  "description": { "de": "Zeigt die Auslastung des Prozessors. Beispiel für das Recht, Programme zu starten.", "en": "Shows CPU usage." },
+  "name": {
+    "de": "Systemlast",
+    "en": "System Load"
+  },
+  "description": {
+    "de": "Zeigt die Auslastung des Prozessors. Beispiel für das Recht, Programme zu starten.",
+    "en": "Shows CPU usage."
+  },
   "version": "1.0",
   "author": "Nische",
-  "icon": { "symbol": "cpu", "color": "#5E9BFF" },
+  "icon": {
+    "symbol": "cpu",
+    "color": "#5E9BFF"
+  },
   "script": "main.js",
-  "permissions": ["run"]
+  "permissions": [
+    "run"
+  ],
+  "minAppVersion": "0.1",
+  "settings": [
+    {
+      "key": "abstand",
+      "type": "choice",
+      "title": {
+        "de": "Messen alle",
+        "en": "Measure every"
+      },
+      "default": "5",
+      "options": [
+        {
+          "value": "2",
+          "title": "2 s"
+        },
+        {
+          "value": "5",
+          "title": "5 s"
+        },
+        {
+          "value": "15",
+          "title": "15 s"
+        }
+      ]
+    },
+    {
+      "key": "warnen",
+      "type": "toggle",
+      "title": {
+        "de": "Bei hoher Last Bescheid sagen",
+        "en": "Tell me when load is high"
+      },
+      "default": true
+    }
+  ]
 }

@@ -47,6 +47,18 @@ cat > $APP/Contents/Info.plist <<P
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Nische-Plugin</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>de.johann.nische.plugin</string></array>
+</dict></array>
+<key>UTExportedTypeDeclarations</key><array><dict>
+<key>UTTypeIdentifier</key><string>de.johann.nische.plugin</string>
+<key>UTTypeDescription</key><string>Nische-Plugin</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>nische</string></array></dict>
+</dict></array>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Nische zeigt deine nächsten Termine in der Notch.</string>
 <key>NSMicrophoneUsageDescription</key><string>Nische nimmt beim Diktat deine Stimme auf und setzt sie auf diesem Mac in Text um.</string>

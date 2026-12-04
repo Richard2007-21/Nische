@@ -20,6 +20,10 @@ final class PluginHost: ObservableObject {
     }
 
     @Published private(set) var plugins: [Eintrag] = []
+    /// Ordner, deren Manifest sich nicht lesen lässt (mit dem Grund)
+    @Published private(set) var unlesbar: [(ordner: URL, grund: String)] = []
+    /// Kurze Meldung eines Plugins (`nische.notify`): Symbol und Text, erscheint als Mitteilung in der Notch
+    var beiHinweis: (String, String) -> Void = { _, _ in }
     /// Aktivitäten je Plugin (auch die von außen, Kennung „extern.<id>“)
     @Published private(set) var aktivitaeten: [String: PluginActivity] = [:]
     @Published private(set) var peek: PluginPeek?
@@ -30,7 +34,7 @@ final class PluginHost: ObservableObject {
     private var peekEnde: DispatchWorkItem?
     private var peekNummer = 0
 
-    static let ordner = FileManager.default.homeDirectoryForCurrentUser
+    nonisolated static let ordner = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/Nische/Plugins")
     static let datenOrdner = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/Nische/Plugin-Daten")
@@ -48,9 +52,40 @@ final class PluginHost: ObservableObject {
     func vorrang(_ id: String) -> Bool { UserDefaults.standard.bool(forKey: Self.vorrangSchluessel(id)) }
 
     func setze(_ e: Eintrag, an: Bool) {
+        // Rechte, Zustimmung und Programme: einmal fragen, gilt für genau diesen Code
+        // Die mitgelieferten Beispiele gehören zur App und brauchen keine Nachfrage.
+        if an, !e.eingebaut, !PluginRechte.fragen(e.manifest, e.ordner) { objectWillChange.send(); return }
         UserDefaults.standard.set(an, forKey: Self.anSchluessel(e.id))
         if an { starte(e) } else { stoppe(e.id) }
         objectWillChange.send()
+    }
+
+    // MARK: Einstellungen eines Plugins (Manifest `settings`)
+
+    static func einstellungSchluessel(_ id: String, _ key: String) -> String { "plugin.einst.\(id).\(key)" }
+    func wert(_ e: Eintrag, _ s: PluginEinstellung) -> String {
+        UserDefaults.standard.string(forKey: Self.einstellungSchluessel(e.id, s.key)) ?? s.vorgabe
+    }
+    /// Neuer Wert: Das Plugin startet neu und liest ihn aus `nische.settings`
+    func setze(_ e: Eintrag, _ s: PluginEinstellung, _ wert: String) {
+        UserDefaults.standard.set(wert, forKey: Self.einstellungSchluessel(e.id, s.key))
+        if istAn(e) { starte(e) }
+        objectWillChange.send()
+    }
+    private func einstellungen(_ e: Eintrag) -> [String: Any] {
+        var d: [String: Any] = [:]
+        for s in e.manifest.einstellungen { d[s.key] = s.art == .toggle ? (wert(e, s) == "true") as Any : wert(e, s) as Any }
+        return d
+    }
+
+    /// Installiertes Plugin löschen (mitgelieferte Beispiele bleiben)
+    func entfernen(_ e: Eintrag) {
+        guard !e.eingebaut else { return }
+        stoppe(e.id)
+        try? FileManager.default.removeItem(at: e.ordner)
+        PluginRechte.zuruecksetzen(e.id)
+        UserDefaults.standard.removeObject(forKey: Self.anSchluessel(e.id))
+        neuLaden()
     }
 
     // MARK: Was die Notch zeigt
@@ -80,17 +115,20 @@ final class PluginHost: ObservableObject {
     func neuLaden() {
         for id in Array(laeufer.keys) { stoppe(id) }
         var liste: [Eintrag] = []
+        var kaputt: [(URL, String)] = []
         let fm = FileManager.default
         let orte: [(URL, Bool)] = [(Self.ordner, false)] + (Bundle.main.resourceURL.map { [($0.appendingPathComponent("Plugins"), true)] } ?? [])
         for (ort, eingebaut) in orte {
             for u in ((try? fm.contentsOfDirectory(at: ort, includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path }) {
-                guard let d = try? Data(contentsOf: u.appendingPathComponent("manifest.json")),
-                      let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                      let m = PluginManifest(j), !liste.contains(where: { $0.id == m.id }) else { continue }
-                liste.append(Eintrag(manifest: m, ordner: u, eingebaut: eingebaut))
+                guard (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true, !u.lastPathComponent.hasPrefix(".") else { continue }
+                do {
+                    let m = try PluginPaket.manifest(in: u)
+                    if !liste.contains(where: { $0.id == m.id }) { liste.append(Eintrag(manifest: m, ordner: u, eingebaut: eingebaut)) }
+                } catch { kaputt.append((u, error.localizedDescription)) }
             }
         }
         plugins = liste
+        unlesbar = kaputt
         for e in liste where istAn(e) { starte(e) }
     }
 
@@ -98,7 +136,26 @@ final class PluginHost: ObservableObject {
         stoppe(e.id)
         merke(fehler: nil, e.id)
         let id = e.id, ordner = e.ordner
-        let l = PluginLaeufer(manifest: e.manifest, ordner: ordner, daten: Self.datenOrdner.appendingPathComponent("\(id).json"))
+        // Geändertes Skript oder Manifest: Die Zusage gilt nicht mehr
+        guard e.eingebaut || PluginRechte.erteilt(e.manifest, ordner) else {
+            merke(fehler: "Die Rechte sind noch nicht erlaubt oder das Plugin wurde geändert. Aus- und wieder einschalten.", id)
+            return
+        }
+        // Fehlende Programme erst laden, dann starten
+        let fehlend = e.manifest.tools.filter { !PluginTools.vorhanden($0) }
+        guard fehlend.isEmpty else {
+            merke(fehler: "Lädt \(fehlend.map(\.name).joined(separator: ", ")) …", id)
+            PluginTools.laden(fehlend) { [weak self] fehler in
+                guard let self, let jetzt = self.plugins.first(where: { $0.id == id }), self.istAn(jetzt) else { return }
+                if let fehler { self.merke(fehler: "Programm ließ sich nicht laden. \(fehler)", id) } else { self.starte(jetzt) }
+            }
+            return
+        }
+        let l = PluginLaeufer(manifest: e.manifest, ordner: ordner, daten: Self.datenOrdner.appendingPathComponent("\(id).json"),
+                              einstellungen: einstellungen(e))
+        l.beiHinweis = { [weak self] text in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.beiHinweis(e.manifest.symbol, text) } }
+        }
         l.beiAktivitaet = { [weak self] roh in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.setze(id, PluginActivity(roh, ordner: ordner)) } }
         }
@@ -192,10 +249,14 @@ final class PluginLaeufer: @unchecked Sendable {
     var beiPeek: (@Sendable (String?, String, Double) -> Void) = { _, _, _ in }
     var beiFehler: (@Sendable (String) -> Void) = { _ in }
 
-    init(manifest: PluginManifest, ordner: URL, daten: URL) {
+    private let einstellungen: [String: Any]
+    var beiHinweis: (@Sendable (String) -> Void) = { _ in }
+
+    init(manifest: PluginManifest, ordner: URL, daten: URL, einstellungen: [String: Any] = [:]) {
         self.manifest = manifest
         self.ordner = ordner
         self.daten = daten
+        self.einstellungen = einstellungen
         queue = DispatchQueue(label: "Nische.Plugin.\(manifest.id)", qos: .utility)
     }
 
@@ -251,9 +312,25 @@ final class PluginLaeufer: @unchecked Sendable {
             if JSONSerialization.isValidJSONObject(s), let d = try? JSONSerialization.data(withJSONObject: s) { try? d.write(to: self.daten, options: .atomic) }
         }
         let http: @convention(block) (String, JSValue, JSValue) -> Void = { [weak self] adresse, opt, cb in self?.http(adresse, opt, cb) }
-        let run: @convention(block) (String, JSValue, JSValue) -> Void = { [weak self] pfad, args, cb in self?.run(pfad, args, cb) }
+        let run: @convention(block) (String, JSValue, JSValue, JSValue) -> Void = { [weak self] befehl, args, zeile, cb in self?.run(befehl, args, zeile, cb) }
+        let notify: @convention(block) (String) -> Void = { [weak self] s in self?.beiHinweis(String(s.prefix(80))) }
+        let clip: @convention(block) (String) -> Void = { [weak self] s in
+            guard self?.manifest.rechte.contains("clipboard") == true else { return }
+            DispatchQueue.main.async { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string) }
+        }
+        // Liest eine Textdatei aus dem eigenen Plugin-Ordner (höchstens 1 MB), sonst nichts
+        let read: @convention(block) (String) -> Any? = { [weak self] name in
+            guard let self, !name.contains(".."), !name.hasPrefix("/"),
+                  let d = try? Data(contentsOf: self.ordner.appendingPathComponent(name)), d.count <= 1_048_576 else { return nil }
+            return String(decoding: d, as: UTF8.self)
+        }
         setze("show", show); setze("hide", hide); setze("peek", peek); setze("log", log); setze("openURL", open)
-        setze("http", http); setze("run", run)
+        setze("notify", notify); setze("setClipboard", clip); setze("readFile", read)
+        c.setObject(http, forKeyedSubscript: "__http" as NSString)
+        c.setObject(run, forKeyedSubscript: "__run" as NSString)
+        n.setObject(einstellungen, forKeyedSubscript: "settings" as NSString)
+        n.setObject("de", forKeyedSubscript: "language" as NSString)
+        n.setObject(PluginManifest.appVersion, forKeyedSubscript: "appVersion" as NSString)
         if let speicher = JSValue(newObjectIn: c) {
             speicher.setObject(get, forKeyedSubscript: "get" as NSString)
             speicher.setObject(set, forKeyedSubscript: "set" as NSString)
@@ -272,14 +349,24 @@ final class PluginLaeufer: @unchecked Sendable {
         var clearTimeout = __clear, clearInterval = __clear;
         var console = { log: function () { nische.log(Array.prototype.map.call(arguments, String).join(" ")); } };
         console.warn = console.error = console.info = console.log;
-        var fetch = function (url, options) {
+        // Wie bei BarDrop: Aufrufe mit await liefern ein Versprechen
+        nische.fetch = function (url, options) {
             return new Promise(function (ok, fehler) {
-                nische.http(url, options || {}, function (e, r) {
-                    if (e) { fehler(new Error(e)); return; }
-                    ok({ status: r.status, ok: r.status >= 200 && r.status < 300,
+                __http(url, options || {}, function (e, r) { if (e) { fehler(new Error(e)); } else { ok(r); } });
+            });
+        };
+        nische.run = function (befehl, argumente, options) {
+            return new Promise(function (ok, fehler) {
+                __run(befehl, argumente || [], (options && options.onOutput) || null,
+                      function (e, r) { if (e) { fehler(new Error(e)); } else { ok(r); } });
+            });
+        };
+        nische.sleep = function (ms) { return new Promise(function (ok) { setTimeout(ok, Math.max(0, ms || 0)); }); };
+        var fetch = function (url, options) {
+            return nische.fetch(url, options).then(function (r) {
+                return { status: r.status, ok: r.status >= 200 && r.status < 300, url: r.url, headers: r.headers,
                          text: function () { return Promise.resolve(r.text); },
-                         json: function () { return Promise.resolve(JSON.parse(r.text)); } });
-                });
+                         json: function () { return Promise.resolve(JSON.parse(r.text)); } };
             });
         };
         """)
@@ -315,39 +402,68 @@ final class PluginLaeufer: @unchecked Sendable {
     }
 
     private func http(_ adresse: String, _ opt: JSValue, _ cb: JSValue) {
-        guard manifest.rechte.contains("network") else { antworte(cb, "Recht „network“ fehlt im Manifest", nil); return }
+        guard manifest.rechte.contains("network") else { antworte(cb, "Permission “network” is missing in manifest.json", nil); return }
         guard let u = URL(string: adresse), ["http", "https"].contains(u.scheme ?? "") else { antworte(cb, "Adresse ungültig", nil); return }
-        var r = URLRequest(url: u, timeoutInterval: 20)
+        var r = URLRequest(url: u, timeoutInterval: 60)
         let o = opt.isObject ? opt.toDictionary() : nil
         r.httpMethod = o?["method"] as? String ?? "GET"
+        r.setValue("Nische/\(PluginManifest.appVersion)", forHTTPHeaderField: "User-Agent")
         for (k, v) in (o?["headers"] as? [String: String]) ?? [:] { r.setValue(v, forHTTPHeaderField: k) }
         if let b = o?["body"] as? String { r.httpBody = b.data(using: .utf8) }
         URLSession.shared.dataTask(with: r) { [weak self] d, antwort, e in
             if let e { self?.antworte(cb, e.localizedDescription, nil); return }
-            self?.antworte(cb, nil, ["status": (antwort as? HTTPURLResponse)?.statusCode ?? 0,
-                                     "text": String(decoding: (d ?? Data()).prefix(2_000_000), as: UTF8.self)])
+            let h = antwort as? HTTPURLResponse
+            var kopf: [String: String] = [:]
+            for (k, v) in h?.allHeaderFields ?? [:] { kopf["\(k)".lowercased()] = "\(v)" }
+            self?.antworte(cb, nil, ["status": h?.statusCode ?? 0, "url": h?.url?.absoluteString ?? adresse, "headers": kopf,
+                                     "text": String(decoding: (d ?? Data()).prefix(20_000_000), as: UTF8.self)])
         }.resume()
     }
 
-    private func run(_ pfad: String, _ args: JSValue, _ cb: JSValue) {
-        guard manifest.rechte.contains("run") else { antworte(cb, "Recht „run“ fehlt im Manifest", nil); return }
+    /// `befehl`: Kennung aus `tools`, absoluter Pfad oder ein Name aus den üblichen Ordnern. Keine Shell.
+    private func run(_ befehl: String, _ args: JSValue, _ zeile: JSValue, _ cb: JSValue) {
+        guard manifest.rechte.contains("run") else { antworte(cb, "Permission “run” is missing in manifest.json", nil); return }
+        let fm = FileManager.default
+        let suchorte = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin", "/usr/local/bin"]
+        var pfad: String?
+        if manifest.tools.contains(where: { $0.id == befehl }) { pfad = PluginTools.pfad(befehl).path }
+        else if befehl.hasPrefix("/") { pfad = befehl }
+        else { pfad = suchorte.map { "\($0)/\(befehl)" }.first { fm.isExecutableFile(atPath: $0) } }
+        guard let pfad, fm.isExecutableFile(atPath: pfad) else { antworte(cb, "Programm „\(befehl)“ nicht gefunden", nil); return }
         let liste = (args.isArray ? args.toArray() : [])?.map { "\($0)" } ?? []
+        let mitZeilen = !zeile.isUndefined && !zeile.isNull
         DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
             let p = Process()
             p.executableURL = URL(fileURLWithPath: pfad)
             p.arguments = liste
+            var umgebung = ProcessInfo.processInfo.environment
+            umgebung["PATH"] = (self.manifest.tools.map { PluginTools.pfad($0.id).deletingLastPathComponent().path } + suchorte).joined(separator: ":")
+            p.environment = umgebung
+            p.standardInput = FileHandle.nullDevice
             let aus = Pipe(), fehler = Pipe()
             p.standardOutput = aus; p.standardError = fehler
-            do { try p.run() } catch { self?.antworte(cb, error.localizedDescription, nil); return }
-            // Höchstens 15 s
+            do { try p.run() } catch { self.antworte(cb, error.localizedDescription, nil); return }
+            // Höchstens 10 Minuten
             let ende = DispatchWorkItem { if p.isRunning { p.terminate() } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: ende)
-            let a = aus.fileHandleForReading.readDataToEndOfFile(), f = fehler.fileHandleForReading.readDataToEndOfFile()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 600, execute: ende)
+            // Beide Ausgaben gleichzeitig lesen (sonst staut sich eine)
+            var a = Data(), f = Data()
+            let gruppe = DispatchGroup()
+            DispatchQueue.global().async(group: gruppe) { a = aus.fileHandleForReading.readDataToEndOfFile() }
+            DispatchQueue.global().async(group: gruppe) { f = fehler.fileHandleForReading.readDataToEndOfFile() }
+            gruppe.wait()
             p.waitUntilExit()
             ende.cancel()
-            self?.antworte(cb, nil, ["code": Int(p.terminationStatus),
-                                     "stdout": String(decoding: a.prefix(1_000_000), as: UTF8.self),
-                                     "stderr": String(decoding: f.prefix(100_000), as: UTF8.self)])
+            let o = String(decoding: a.prefix(1_000_000), as: UTF8.self), e = String(decoding: f.prefix(1_000_000), as: UTF8.self)
+            self.queue.async {
+                guard !self.beendet else { return }
+                // onOutput: jede Zeile von stdout und stderr, bevor das Ergebnis kommt
+                if mitZeilen {
+                    for z in (o + "\n" + e).split(whereSeparator: { $0 == "\n" || $0 == "\r" }) { zeile.call(withArguments: [String(z)]) }
+                }
+                if !cb.isUndefined, !cb.isNull { cb.call(withArguments: [NSNull(), ["code": Int(p.terminationStatus), "stdout": o, "stderr": e]]) }
+            }
         }
     }
 }
