@@ -23,6 +23,8 @@ final class Diktat: ObservableObject {
     private let aufnahme = DiktatAufnahme()
     private var haelt = false
     private var eingerastet = false
+    /// Hat das Diktat den Ton des Macs stumm gestellt? Nur dann stellt es ihn danach wieder an.
+    private var stummGestellt = false
     private var seit = Date()
     /// Ab dieser Haltedauer gilt ein Druck als „halten“ (darunter als einmal drücken)
     private static let halteSchwelle: TimeInterval = 0.4
@@ -98,6 +100,12 @@ final class Diktat: ObservableObject {
         DiktatEngine.shared.vorbereiten(pfad.path)
         pegel = [Float](repeating: 0, count: Self.striche)
         zustand = .aufnahme
+        // Ton des Macs für die Aufnahme stumm (wie Handys „Mute while recording“). Ohne Anzeige: Die Lautstärke-
+        // Anzeige reagiert nur auf die Tasten. War schon stumm, bleibt es danach auch so.
+        if Pref.bool(Pref.diktatStumm), !SystemVolume.muted {
+            SystemVolume.muted = true
+            stummGestellt = true
+        }
         Haptics.tap()
         return true
     }
@@ -106,6 +114,7 @@ final class Diktat: ObservableObject {
     func beenden() {
         guard zustand == .aufnahme else { return }
         let toene = aufnahme.stop()
+        tonWiederAn()
         let dauer = Double(toene.count) / 16000
         haelt = false; eingerastet = false
         // Unter 0,3 s war es ein Versehen
@@ -137,8 +146,15 @@ final class Diktat: ObservableObject {
     func abbrechen() {
         guard zustand == .aufnahme else { return }
         _ = aufnahme.stop()
+        tonWiederAn()
         haelt = false; eingerastet = false
         zustand = .ruhe
+    }
+
+    private func tonWiederAn() {
+        guard stummGestellt else { return }
+        stummGestellt = false
+        SystemVolume.muted = false
     }
 
     /// Im Probelauf: Tondatei statt Mikrofon

@@ -88,7 +88,8 @@ Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Di
 - [x] Modell bleibt 5 Minuten geladen, danach wird der Speicher frei
 - [ ] Live-Text schon während des Sprechens (Handys Anzeige „live“, Modelle mit Marke „live“)
 - [ ] Nachbearbeitung durch ein Sprachmodell, eigene Wörter, Füllwörter entfernen, ins Englische übersetzen
-- [ ] Töne beim Start und Ende, Ton der anderen Apps beim Aufnehmen stummschalten
+- [x] Ton des Macs während der Aufnahme stumm (abschaltbar, ohne Anzeige in der Notch; war er schon stumm, bleibt er es)
+- [ ] Töne beim Start und Ende
 - [ ] Mikrofon wählen, Mikrofon dauerhaft offen (schnellerer Start)
 - [ ] Aufnahmen als Tondatei behalten, nach dem Einfügen automatisch Enter senden
 - [ ] Anderes Symbol links statt des Mikrofons (Richard überlegt noch)

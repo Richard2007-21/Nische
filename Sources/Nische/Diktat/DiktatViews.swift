@@ -66,6 +66,7 @@ struct DiktatPane: View {
     @AppStorage(Pref.diktatLeerzeichen) var leerzeichen = false
     @AppStorage(Pref.diktatZwischenablage) var zwischenablage = true
     @AppStorage(Pref.diktatAlleModelle) var alleZeigen = false
+    @AppStorage(Pref.diktatStumm) var stumm = true
     @AppStorage(Pref.diktatVerlaufGrenze) var grenze = 50.0
     @ObservedObject var modelle = DiktatModelle.shared
     @ObservedObject var verlauf = DiktatVerlauf.shared
@@ -92,6 +93,7 @@ struct DiktatPane: View {
                     SettingsRow("Tastenkürzel") { DiktatKuerzelFeld() }
                     PickerRow("Auslösen", selection: $modus,
                               options: [("beides", "Halten oder tippen"), ("halten", "Gedrückt halten"), ("umschalten", "Einmal drücken")], menu: true)
+                    ToggleRow("Ton beim Aufnehmen stumm", info: "Solange das Diktat aufnimmt, ist der Ton des Macs aus. Danach ist er wieder an.", isOn: $stumm)
                 }
             }
             if an {

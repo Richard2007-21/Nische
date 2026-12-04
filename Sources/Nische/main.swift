@@ -42,7 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--probe") { Probe.listen(model, hud) }
     }
 
-    func applicationWillTerminate(_ n: Notification) { media.stop() }
+    func applicationWillTerminate(_ n: Notification) {
+        media.stop()
+        // Läuft gerade ein Diktat, den Ton nicht stumm zurücklassen
+        Diktat.shared.abbrechen()
+    }
 
     /// Erneut öffnen (z. B. per Doppelklick im Finder) zeigt die Einstellungen, weil es kein Symbol in der Menüleiste gibt.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

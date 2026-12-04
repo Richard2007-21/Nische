@@ -84,6 +84,7 @@ enum Pref {
     static let diktatLeerzeichen = "diktatLeerzeichen"
     static let diktatZwischenablage = "diktatZwischenablage"
     static let diktatModell = "diktatModell"
+    static let diktatStumm = "diktatStumm" // Ton des Macs während der Aufnahme stumm
     static let diktatAlleModelle = "diktatAlleModelle"
     static let diktatVerlaufGrenze = "diktatVerlaufGrenze"
 
@@ -159,6 +160,7 @@ enum Pref {
             diktatLeerzeichen: false,
             diktatZwischenablage: true,
             diktatModell: "",
+            diktatStumm: true,
             diktatAlleModelle: false,
             diktatVerlaufGrenze: 50.0,
         ])
