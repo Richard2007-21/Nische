@@ -75,6 +75,17 @@ enum Pref {
     static let aiAlertDuration = "aiAlertDuration"
     static let aiKeepAwake = "aiKeepAwake"
     static let aiChatApps = "aiChatApps"
+    // Diktat
+    static let diktatAn = "diktatAn"
+    static let diktatTaste = "diktatTaste" // fn, m:<Sondertasten>, k:<Taste>:<Sondertasten> (siehe DiktatKuerzel)
+    static let diktatModus = "diktatModus" // beides, halten, umschalten
+    static let diktatSprache = "diktatSprache" // auto oder Kürzel wie de
+    static let diktatAusgabe = "diktatAusgabe" // einfuegen, kopieren
+    static let diktatLeerzeichen = "diktatLeerzeichen"
+    static let diktatZwischenablage = "diktatZwischenablage"
+    static let diktatModell = "diktatModell"
+    static let diktatAlleModelle = "diktatAlleModelle"
+    static let diktatVerlaufGrenze = "diktatVerlaufGrenze"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -140,6 +151,16 @@ enum Pref {
             aiAlertDuration: 6.0,
             aiKeepAwake: false,
             aiChatApps: true,
+            diktatAn: true,
+            diktatTaste: "fn",
+            diktatModus: "beides",
+            diktatSprache: "auto",
+            diktatAusgabe: "einfuegen",
+            diktatLeerzeichen: false,
+            diktatZwischenablage: true,
+            diktatModell: "",
+            diktatAlleModelle: false,
+            diktatVerlaufGrenze: 50.0,
         ])
     }
 

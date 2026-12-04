@@ -1,0 +1,372 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+
+/// Diktat wie in der App Handy: Kürzel drücken, sprechen, der Text landet dort, wo der Cursor steht.
+/// Während der Aufnahme zeigt die Notch links ein Mikrofon und rechts den Pegel.
+@MainActor
+final class Diktat: ObservableObject {
+    static let shared = Diktat()
+
+    enum Zustand { case ruhe, aufnahme, erkennt }
+    @Published private(set) var zustand = Zustand.ruhe
+    /// Letzte Lautstärken (0…1), ältester Wert zuerst: die Striche rechts in der Notch
+    @Published private(set) var pegel = [Float](repeating: 0, count: Diktat.striche)
+    static let striche = 9
+
+    var aktiv: Bool { zustand != .ruhe }
+    /// Kurze Meldung in der Notch (kein Modell, kein Mikrofon …)
+    var beiHinweis: (String, String) -> Void = { _, _ in }
+    /// Nur im Probelauf: Text nicht einfügen, nur ins Protokoll
+    var nurProtokoll = false
+
+    private let aufnahme = DiktatAufnahme()
+    private var haelt = false
+    private var eingerastet = false
+    private var seit = Date()
+    /// Ab dieser Haltedauer gilt ein Druck als „halten“ (darunter als einmal drücken)
+    private static let halteSchwelle: TimeInterval = 0.4
+
+    private init() {
+        aufnahme.beiPegel = { [weak self] wert in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.neuerPegel(wert) } }
+        }
+    }
+
+    private func neuerPegel(_ wert: Float) {
+        guard zustand == .aufnahme else { return }
+        var p = pegel
+        p.removeFirst()
+        // Etwas träge abfallen lassen, damit die Striche nicht flackern
+        p.append(max(wert, (p.last ?? 0) * 0.55))
+        pegel = p
+    }
+
+    // MARK: Kürzel
+
+    private var modus: String { Pref.string(Pref.diktatModus) }
+
+    func gedrueckt() {
+        guard Pref.bool(Pref.diktatAn) else { return }
+        switch zustand {
+        case .ruhe:
+            guard starten() else { return }
+            haelt = true
+            seit = Date()
+            eingerastet = modus == "umschalten"
+        case .aufnahme:
+            if eingerastet { beenden() }
+        case .erkennt:
+            break
+        }
+    }
+
+    func losgelassen() {
+        guard zustand == .aufnahme, haelt else { return }
+        haelt = false
+        switch modus {
+        case "halten": beenden()
+        case "umschalten": break
+        default:
+            // Beides: lange gehalten → Loslassen beendet. Kurz getippt → läuft weiter bis zum nächsten Druck.
+            if Date().timeIntervalSince(seit) >= Self.halteSchwelle { beenden() } else { eingerastet = true }
+        }
+    }
+
+    // MARK: Ablauf
+
+    @discardableResult
+    private func starten() -> Bool {
+        guard let modell = DiktatModelle.shared.gewaehlt, let pfad = DiktatModelle.shared.pfad(modell) else {
+            beiHinweis("mic.slash.fill", "Kein Sprachmodell")
+            return false
+        }
+        switch DiktatAufnahme.erlaubt {
+        case .authorized: break
+        case .notDetermined:
+            // macOS fragt einmal; danach das Kürzel noch einmal drücken
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
+            return false
+        default:
+            beiHinweis("mic.slash.fill", "Mikrofon gesperrt")
+            return false
+        }
+        do { try aufnahme.start() } catch {
+            beiHinweis("mic.slash.fill", "Kein Mikrofon")
+            return false
+        }
+        DiktatEngine.shared.vorbereiten(pfad.path)
+        pegel = [Float](repeating: 0, count: Self.striche)
+        zustand = .aufnahme
+        Haptics.tap()
+        return true
+    }
+
+    /// Aufnahme abschließen und umsetzen
+    func beenden() {
+        guard zustand == .aufnahme else { return }
+        let toene = aufnahme.stop()
+        let dauer = Double(toene.count) / 16000
+        haelt = false; eingerastet = false
+        // Unter 0,3 s war es ein Versehen
+        guard dauer >= 0.3, let modell = DiktatModelle.shared.gewaehlt, let pfad = DiktatModelle.shared.pfad(modell) else {
+            zustand = .ruhe
+            return
+        }
+        zustand = .erkennt
+        DiktatEngine.shared.erkennen(toene, pfad: pfad.path, sprache: Self.sprache(fuer: modell)) { [weak self] text in
+            guard let self else { return }
+            self.zustand = .ruhe
+            guard let text, !text.isEmpty else { return }
+            DiktatVerlauf.shared.neu(text: text, dauer: dauer, modell: modell.name)
+            if self.nurProtokoll { Probe.log("diktat text=\(text)") } else { self.ausgeben(text) }
+        }
+    }
+
+    /// Sprachvorgabe für das Modell: die gewählte Sprache, wenn es sie kann. Bei „Automatisch“ nichts, außer das
+    /// Modell erkennt die Sprache nicht selbst: Dann gilt die Sprache des Macs (Handy lädt dafür ein Zusatzmodell).
+    static func sprache(fuer m: DiktatModell) -> String? {
+        let wahl = Pref.string(Pref.diktatSprache)
+        if wahl != "auto", !wahl.isEmpty { return m.sprachen.contains(wahl) ? wahl : nil }
+        guard !m.sprachErkennung else { return nil }
+        let mac = String((Locale.preferredLanguages.first ?? "de").prefix(2))
+        return m.sprachen.contains(mac) ? mac : nil
+    }
+
+    /// Aufnahme verwerfen (Esc)
+    func abbrechen() {
+        guard zustand == .aufnahme else { return }
+        _ = aufnahme.stop()
+        haelt = false; eingerastet = false
+        zustand = .ruhe
+    }
+
+    /// Im Probelauf: Tondatei statt Mikrofon
+    func probe(datei: URL) {
+        guard zustand == .ruhe, let modell = DiktatModelle.shared.gewaehlt, let pfad = DiktatModelle.shared.pfad(modell),
+              let toene = DiktatEngine.toene(aus: datei) else { Probe.log("diktat probe: kein Modell oder Datei unlesbar"); return }
+        zustand = .erkennt
+        DiktatEngine.shared.erkennen(toene, pfad: pfad.path, sprache: Self.sprache(fuer: modell)) { [weak self] text in
+            self?.zustand = .ruhe
+            Probe.log("diktat text=\(text ?? "–")")
+            if let text, !text.isEmpty { DiktatVerlauf.shared.neu(text: text, dauer: Double(toene.count) / 16000, modell: modell.name) }
+        }
+    }
+
+    /// Im Probelauf: Zustand und Pegel von Hand setzen (für Bildschirmfotos der Anzeige)
+    func probe(zustand z: Zustand, pegel p: [Float]? = nil) {
+        zustand = z
+        if let p { pegel = p }
+    }
+
+    // MARK: Text ausgeben
+
+    func ausgeben(_ erkannt: String) {
+        let text = erkannt + (Pref.bool(Pref.diktatLeerzeichen) ? " " : "")
+        let pb = NSPasteboard.general
+        if Pref.string(Pref.diktatAusgabe) == "kopieren" {
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            return
+        }
+        // Über die Zwischenablage einfügen (⌘V) und den alten Inhalt danach zurücklegen, wie Handy
+        let vorher: [[NSPasteboard.PasteboardType: Data]] = (pb.pasteboardItems ?? []).map { item in
+            var d: [NSPasteboard.PasteboardType: Data] = [:]
+            for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
+            return d
+        }
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        let marke = pb.changeCount
+        let quelle = CGEventSource(stateID: .combinedSessionState)
+        for unten in [true, false] {
+            let e = CGEvent(keyboardEventSource: quelle, virtualKey: 9, keyDown: unten)   // 9 = V
+            e?.flags = .maskCommand
+            e?.post(tap: .cghidEventTap)
+        }
+        guard Pref.bool(Pref.diktatZwischenablage) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            // Nur zurücklegen, wenn inzwischen nichts anderes kopiert wurde
+            guard pb.changeCount == marke else { return }
+            pb.clearContents()
+            let items: [NSPasteboardItem] = vorher.map { d in
+                let i = NSPasteboardItem()
+                for (t, v) in d { i.setData(v, forType: t) }
+                return i
+            }
+            if !items.isEmpty { pb.writeObjects(items) }
+        }
+    }
+}
+
+/// Verlauf der diktierten Texte (`~/Library/Application Support/Nische/Diktat/verlauf.json`).
+@MainActor
+final class DiktatVerlauf: ObservableObject {
+    static let shared = DiktatVerlauf()
+
+    struct Eintrag: Codable, Identifiable, Equatable {
+        var id = UUID()
+        var zeit: Date
+        var text: String
+        var dauer: Double
+        var modell: String
+    }
+
+    @Published private(set) var eintraege: [Eintrag] = []
+    private static let datei = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Nische/Diktat/verlauf.json")
+
+    private init() {
+        if let d = try? Data(contentsOf: Self.datei), let e = try? JSONDecoder().decode([Eintrag].self, from: d) { eintraege = e }
+    }
+
+    func neu(text: String, dauer: Double, modell: String) {
+        eintraege.insert(Eintrag(zeit: Date(), text: text, dauer: dauer, modell: modell), at: 0)
+        let grenze = max(1, Int(Pref.double(Pref.diktatVerlaufGrenze)))
+        if eintraege.count > grenze { eintraege.removeLast(eintraege.count - grenze) }
+        sichern()
+    }
+
+    func loeschen(_ e: Eintrag) { eintraege.removeAll { $0.id == e.id }; sichern() }
+    func leeren() { eintraege = []; sichern() }
+
+    private func sichern() {
+        try? FileManager.default.createDirectory(at: Self.datei.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(eintraege) { try? d.write(to: Self.datei, options: .atomic) }
+    }
+}
+
+/// Tastenkürzel: eine Taste mit Sondertasten oder nur Sondertasten (z. B. Fn allein, ⌃⌥).
+struct DiktatKuerzel: Equatable {
+    /// Tastencode; nil = nur Sondertasten
+    var taste: Int?
+    var sonder: CGEventFlags
+
+    static let wichtig: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn]
+    static let fn = DiktatKuerzel(taste: nil, sonder: .maskSecondaryFn)
+
+    /// Gespeicherte Form: „fn“, „m:<Sondertasten>“ oder „k:<Taste>:<Sondertasten>“
+    init(text: String) {
+        let p = text.split(separator: ":").map(String.init)
+        if p.count == 2, p[0] == "m", let m = UInt64(p[1]) { taste = nil; sonder = CGEventFlags(rawValue: m) }
+        else if p.count == 3, p[0] == "k", let k = Int(p[1]), let m = UInt64(p[2]) { taste = k; sonder = CGEventFlags(rawValue: m) }
+        else { self = .fn }
+    }
+    init(taste: Int?, sonder: CGEventFlags) { self.taste = taste; self.sonder = sonder.intersection(Self.wichtig) }
+
+    var text: String {
+        if self == .fn { return "fn" }
+        if let taste { return "k:\(taste):\(sonder.rawValue)" }
+        return "m:\(sonder.rawValue)"
+    }
+
+    static var aktuell: DiktatKuerzel { DiktatKuerzel(text: Pref.string(Pref.diktatTaste)) }
+
+    var anzeige: String {
+        var s = ""
+        if sonder.contains(.maskSecondaryFn) { s += "fn " }
+        if sonder.contains(.maskControl) { s += "⌃" }
+        if sonder.contains(.maskAlternate) { s += "⌥" }
+        if sonder.contains(.maskShift) { s += "⇧" }
+        if sonder.contains(.maskCommand) { s += "⌘" }
+        if let taste { s += Self.name(taste) }
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func name(_ code: Int) -> String {
+        let fest: [Int: String] = [49: "Leertaste", 36: "↩", 48: "⇥", 51: "⌫", 53: "esc", 76: "⌤", 117: "⌦",
+                                   123: "←", 124: "→", 125: "↓", 126: "↑", 122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5",
+                                   97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
+                                   105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19"]
+        if let n = fest[code] { return n }
+        // Zeichen der Taste in der aktuellen Tastaturbelegung
+        if let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true),
+           let z = NSEvent(cgEvent: e)?.charactersIgnoringModifiers, !z.isEmpty { return z.uppercased() }
+        return "Taste \(code)"
+    }
+}
+
+/// Fängt das Kürzel systemweit ab (braucht wie die Lautstärke-Anzeige die Freigabe „Bedienungshilfen“).
+/// Während der Aufnahme: Esc verwirft, Enter beendet und setzt um.
+@MainActor
+final class DiktatTaste {
+    static let shared = DiktatTaste()
+    /// Solange in den Einstellungen ein neues Kürzel aufgenommen wird, ruht die Erkennung
+    static var pausiert = false
+
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var warten: Timer?
+    /// Das Kürzel ist gerade gedrückt
+    private var unten = false
+
+    func start() {
+        if AXIsProcessTrusted() { einrichten(); return }
+        warten = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+            Task { @MainActor in
+                guard let self, AXIsProcessTrusted() else { return }
+                t.invalidate(); self.einrichten()
+            }
+        }
+    }
+
+    private func einrichten() {
+        guard tap == nil else { return }
+        let maske: CGEventMask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                        eventsOfInterest: maske, callback: diktatTapCallback, userInfo: nil) else { return }
+        tap = t
+        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true)
+    }
+
+    fileprivate func wiederAn() { if let tap { CGEvent.tapEnable(tap: tap, enable: true) } }
+
+    /// true = Ereignis verschlucken
+    fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        guard Pref.bool(Pref.diktatAn), !Self.pausiert else { return false }
+        let diktat = Diktat.shared
+        let k = DiktatKuerzel.aktuell
+        let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        let sonder = event.flags.intersection(DiktatKuerzel.wichtig)
+
+        if type == .flagsChanged {
+            guard k.taste == nil else { return false }
+            let passt = sonder == k.sonder
+            if passt, !unten { unten = true; diktat.gedrueckt() }
+            else if !passt, unten { unten = false; diktat.losgelassen() }
+            return false
+        }
+
+        if let taste = k.taste, code == taste {
+            // Pfeil- und F-Tasten tragen selbst das Fn-Zeichen: beim Vergleich nur beachten, wenn das Kürzel es verlangt
+            let ohneFn: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+            if type == .keyDown, sonder.intersection(ohneFn) == k.sonder.intersection(ohneFn) {
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0, !unten { unten = true; diktat.gedrueckt() }
+                return true
+            }
+            if type == .keyUp, unten { unten = false; diktat.losgelassen(); return true }
+        }
+
+        guard type == .keyDown, diktat.zustand == .aufnahme else { return false }
+        switch code {
+        case 53: diktat.abbrechen(); return true          // Esc
+        case 36, 76: diktat.beenden(); return true        // Enter
+        default:
+            // Eine andere Taste, während nur Sondertasten gehalten sind: Das Kürzel war als Sondertaste gemeint
+            // (z. B. Fn + Rückschritt). Aufnahme verwerfen, wenn sie eben erst begonnen hat.
+            if k.taste == nil, unten { diktat.abbrechen() }
+            return false
+        }
+    }
+}
+
+private func diktatTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    // Läuft auf dem Hauptthread (die Quelle hängt an dessen Schleife)
+    let schlucken: Bool = MainActor.assumeIsolated {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { DiktatTaste.shared.wiederAn(); return false }
+        return DiktatTaste.shared.handle(type, event)
+    }
+    return schlucken ? nil : Unmanaged.passUnretained(event)
+}

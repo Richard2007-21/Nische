@@ -5,9 +5,12 @@ import Combine
 /// Was die Notch gerade zeigt. Werte aus Vorlage.md (an Alcove gemessen).
 enum Activity: Equatable {
     /// `track`: Titelwechsel, die Musik-Anzeige wächst kurz nach unten und nennt den neuen Titel
-    case closed, media, ai, hud, notice, peek, track, expanded
+    /// `dictation`: Diktat läuft (links Mikrofon, rechts Pegel), so groß wie die Musik-Anzeige
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation }
+    /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
+    var mediaSized: Bool { self == .media || self == .ai || self == .dictation }
 }
 
 enum Motion {
@@ -120,6 +123,8 @@ final class NotchModel: ObservableObject {
         media.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         agents.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         calendar.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        // Nur der Zustand zählt: Der Pegel ändert sich viele Male je Sekunde und geht die Form nichts an
+        Diktat.shared.$zustand.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         media.$trackChange.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.trackChanged() }
         }.store(in: &bag)
@@ -165,6 +170,8 @@ final class NotchModel: ObservableObject {
     }
 
     private var desired: Activity {
+        // Diktat geht vor: Wer spricht, soll sehen, dass aufgenommen wird
+        if Diktat.shared.aktiv { return .dictation }
         if wantsExpanded { return .expanded }
         if hud != nil { return .hud }
         if notice != nil { return .notice }
@@ -203,6 +210,11 @@ final class NotchModel: ObservableObject {
         let target = desired
         guard target != shown, pending == nil else { return }
         let from = shown
+        if from.mediaSized, target.mediaSized, from == .dictation || target == .dictation {
+            // Gleiche Form: Das Diktat erscheint sofort, ohne dass sich die Notch erst zusammenzieht
+            move(to: target, Motion.growMedia)
+            return
+        }
         if from.isCompact || from == .peek, target.isCompact || target == .peek {
             contract(for: Motion.shrinkDuration)
             return
@@ -255,7 +267,7 @@ final class NotchModel: ObservableObject {
     private func growth(_ a: Activity) -> Animation {
         switch a {
         case .expanded: Motion.open
-        case .media, .ai: Motion.growMedia
+        case .media, .ai, .dictation: Motion.growMedia
         case .track: Motion.trackGrow
         default: Motion.grow
         }
@@ -297,7 +309,7 @@ final class NotchModel: ObservableObject {
         let n = notchSize
         switch a {
         case .closed: return n
-        case .media, .ai: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        case .media, .ai, .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .hud, .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)

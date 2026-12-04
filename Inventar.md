@@ -73,3 +73,22 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 
 ## Eigene Ergänzung
 - [x] KI-Status (Nische)
+
+### Diktat (nach der App Handy, github.com/cjpais/Handy)
+Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Die Erkennung läuft ganz auf dem Mac, mit derselben Engine wie Handy (transcribe.cpp, siehe `Vendor/transcribe`) und Handys Modellen. Code in `Sources/Nische/Diktat`.
+- [x] Anzeige in der Notch: links Mikrofon, rechts neun Striche mit dem Pegel; beim Umsetzen eine ruhige Welle. Größe wie die Musik-Anzeige, geht allem anderen vor.
+- [x] Tastenkürzel frei wählbar, Voreinstellung Fn allein (auch nur Sondertasten wie ⌃⌥ oder Taste mit Sondertasten)
+- [x] Auslösen: „Halten oder tippen“ (Voreinstellung, wie Handys hold_or_toggle: ab 0,4 s Halten beendet das Loslassen, ein kurzer Druck rastet ein), „Gedrückt halten“, „Einmal drücken“
+- [x] Während der Aufnahme: Enter beendet und setzt um, Esc verwirft (beide Tasten erreichen die App davor nicht)
+- [x] Ausgabe: am Cursor einfügen (über die Zwischenablage und ⌘V, alter Inhalt kommt danach zurück) oder nur kopieren; Leerzeichen anhängen
+- [x] Sprache: automatisch oder fest. Modelle, die die Sprache nicht selbst erkennen (Canary, Cohere, Granite), bekommen bei „Automatisch“ die Sprache des Macs.
+- [x] Sprachmodelle aus Handys Katalog laden, wählen, löschen (72 Modelle, gezeigt werden zuerst die empfohlenen mit Deutsch). Download von Hugging Face („handy-computer“) mit Prüfsumme und Platzprüfung, Ablage in `~/Library/Application Support/Nische/Diktat/Modelle`.
+- [x] Modelle, die Handy schon geladen hat (`~/.cache/huggingface/hub`), werden mitbenutzt (nur gelesen)
+- [x] Verlauf der Texte in den Einstellungen (kopieren, löschen, leeren, Anzahl begrenzen)
+- [x] Modell bleibt 5 Minuten geladen, danach wird der Speicher frei
+- [ ] Live-Text schon während des Sprechens (Handys Anzeige „live“, Modelle mit Marke „live“)
+- [ ] Nachbearbeitung durch ein Sprachmodell, eigene Wörter, Füllwörter entfernen, ins Englische übersetzen
+- [ ] Töne beim Start und Ende, Ton der anderen Apps beim Aufnehmen stummschalten
+- [ ] Mikrofon wählen, Mikrofon dauerhaft offen (schnellerer Start)
+- [ ] Aufnahmen als Tondatei behalten, nach dem Einfügen automatisch Enter senden
+- [ ] Anderes Symbol links statt des Mikrofons (Richard überlegt noch)

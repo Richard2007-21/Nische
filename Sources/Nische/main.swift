@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hud.onRelease = { [weak self] limit in self?.model.hudKeyReleased(atLimit: limit) }
         // Im Probelauf keine Tasten abfangen: Das würde bei jedem Neubau nach den Bedienungshilfen fragen
         if !CommandLine.arguments.contains("--probe") { hud.start() }
+        // Diktat: Meldungen (kein Modell, kein Mikrofon) erscheinen als kurze Mitteilung in der Notch
+        Diktat.shared.beiHinweis = { [weak self] symbol, text in
+            self?.model.showNotice(Notice(symbol: symbol, label: text), duration: 3)
+        }
+        if !CommandLine.arguments.contains("--probe") { DiktatTaste.shared.start() }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
         battery.start()
         output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }

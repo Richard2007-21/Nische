@@ -99,6 +99,9 @@ struct NotchRootView: View {
             layer(model.compactKind) {
                 CompactView(model: model, media: media, notch: notch)
             }
+            layer(.dictation) {
+                DiktatCompactView(notch: notch, wing: model.mediaWing)
+            }
             // Titelwechsel: Zeile mit dem neuen Titel unter der Musik-Anzeige, die dabei stehen bleibt
             TrackPeekView(media: media, width: model.restSize(.track).width, shown: model.shown == .track)
                 .frame(width: model.restSize(.track).width, height: model.restSize(.track).height, alignment: .top)

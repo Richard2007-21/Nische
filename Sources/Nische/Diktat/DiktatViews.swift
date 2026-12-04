@@ -1,0 +1,292 @@
+import AppKit
+import SwiftUI
+
+// MARK: - Notch: links Mikrofon, rechts Pegel
+
+struct DiktatCompactView: View {
+    @ObservedObject var diktat = Diktat.shared
+    let notch: CGSize
+    let wing: CGFloat
+
+    var body: some View {
+        let erkennt = diktat.zustand == .erkennt
+        HStack(spacing: 0) {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .opacity(erkennt ? 0.55 : 1)
+                .padding(.leading, 9)
+                .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt)
+                .padding(.trailing, 9.3)
+                .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+        .animation(.easeOut(duration: 0.15), value: erkennt)
+    }
+}
+
+/// Neun Striche: bei der Aufnahme die letzten Lautstärken, beim Umsetzen eine ruhige Welle.
+struct DiktatStriche: View {
+    @Environment(\.notchActive) private var active
+    let pegel: [Float]
+    let erkennt: Bool
+
+    var body: some View {
+        if erkennt {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                striche { i in 3 + 5 * CGFloat((sin(t * 7 - Double(i) * 0.75) + 1) / 2) }
+                    .opacity(0.7)
+            }
+        } else {
+            striche { i in 2.5 + 10.5 * CGFloat(pegel.indices.contains(i) ? pegel[i] : 0) }
+                .animation(.linear(duration: 0.07), value: pegel)
+        }
+    }
+
+    private func striche(_ hoehe: @escaping (Int) -> CGFloat) -> some View {
+        HStack(spacing: 1.3) {
+            ForEach(0..<Diktat.striche, id: \.self) { i in
+                Capsule().fill(.white).frame(width: 1.67, height: hoehe(i))
+            }
+        }
+        .frame(height: 13)
+    }
+}
+
+// MARK: - Einstellungen
+
+struct DiktatPane: View {
+    @AppStorage(Pref.diktatAn) var an = true
+    @AppStorage(Pref.diktatModus) var modus = "beides"
+    @AppStorage(Pref.diktatSprache) var sprache = "auto"
+    @AppStorage(Pref.diktatAusgabe) var ausgabe = "einfuegen"
+    @AppStorage(Pref.diktatLeerzeichen) var leerzeichen = false
+    @AppStorage(Pref.diktatZwischenablage) var zwischenablage = true
+    @AppStorage(Pref.diktatAlleModelle) var alleZeigen = false
+    @AppStorage(Pref.diktatVerlaufGrenze) var grenze = 50.0
+    @ObservedObject var modelle = DiktatModelle.shared
+    @ObservedObject var verlauf = DiktatVerlauf.shared
+
+    private static let sprachen: [(String, String)] = [
+        ("auto", "Automatisch"), ("de", "Deutsch"), ("en", "Englisch"), ("fr", "Französisch"), ("es", "Spanisch"),
+        ("it", "Italienisch"), ("nl", "Niederländisch"), ("pl", "Polnisch"), ("pt", "Portugiesisch"), ("tr", "Türkisch"),
+        ("ru", "Russisch"), ("uk", "Ukrainisch"),
+    ]
+
+    private var modusHinweis: String {
+        switch modus {
+        case "halten": "Kürzel gedrückt halten und sprechen. Loslassen setzt den Text um."
+        case "umschalten": "Kürzel einmal drücken und sprechen. Noch einmal drücken oder Enter setzt den Text um."
+        default: "Gedrückt halten und loslassen, oder kurz tippen: Dann läuft die Aufnahme, bis du das Kürzel noch einmal drückst oder Enter. Esc verwirft."
+        }
+    }
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection(note: an ? modusHinweis : nil) {
+                MasterToggle(pane: .dictation, isOn: $an)
+                if an {
+                    SettingsRow("Tastenkürzel") { DiktatKuerzelFeld() }
+                    PickerRow("Auslösen", selection: $modus,
+                              options: [("beides", "Halten oder tippen"), ("halten", "Gedrückt halten"), ("umschalten", "Einmal drücken")], menu: true)
+                }
+            }
+            if an {
+                SettingsSection("Text") {
+                    PickerRow("Sprache", selection: $sprache, options: Self.sprachen, menu: true)
+                    PickerRow("Ausgabe", selection: $ausgabe, options: [("einfuegen", "Am Cursor einfügen"), ("kopieren", "Nur kopieren")], menu: true)
+                    ToggleRow("Leerzeichen anhängen", isOn: $leerzeichen)
+                    if ausgabe == "einfuegen" {
+                        ToggleRow("Zwischenablage danach zurücklegen", isOn: $zwischenablage)
+                    }
+                }
+
+                SettingsSection("Sprachmodelle",
+                                note: "Die Modelle kommen aus dem Katalog der App Handy und laufen ganz auf diesem Mac. Was Handy schon geladen hat, benutzt Nische mit.") {
+                    ForEach(sichtbar) { m in DiktatModellZeile(modell: m, modelle: modelle) }
+                    ToggleRow("Alle Modelle zeigen", isOn: $alleZeigen)
+                }
+
+                SettingsSection("Verlauf", trailing: {
+                    if !verlauf.eintraege.isEmpty {
+                        Button("Leeren") { verlauf.leeren() }.buttonStyle(KlackButtonStyle())
+                    }
+                }) {
+                    if verlauf.eintraege.isEmpty {
+                        SettingsRow("Noch nichts diktiert") { EmptyView() }
+                    } else {
+                        ForEach(verlauf.eintraege) { e in DiktatVerlaufZeile(eintrag: e, verlauf: verlauf) }
+                    }
+                    SliderRow("Einträge behalten", value: $grenze, range: 10...200, step: 10) { "\(Int($0))" }
+                }
+            }
+        }
+    }
+
+    /// Vorhandene zuerst, dann die von Handy empfohlenen, die Deutsch können. „Alle Modelle zeigen“ bringt den Rest.
+    private var sichtbar: [DiktatModell] {
+        _ = modelle.stand
+        let liste = modelle.alle.filter { alleZeigen || ($0.empfohlen && $0.kannDeutsch) || modelle.istDa($0) || modelle.fortschritt[$0.id] != nil }
+        func rang(_ m: DiktatModell) -> Int { modelle.istDa(m) ? 0 : m.kannDeutsch ? 1 : 2 }
+        return liste.enumerated().sorted { (rang($0.element), $0.offset) < (rang($1.element), $1.offset) }.map(\.element)
+    }
+}
+
+private struct DiktatModellZeile: View {
+    let modell: DiktatModell
+    @ObservedObject var modelle: DiktatModelle
+
+    var body: some View {
+        let da = modelle.istDa(modell)
+        let aktiv = modelle.gewaehlt?.id == modell.id
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(modell.name).font(.system(size: 13.5))
+                    if modelle.nurVonHandy(modell) { marke("aus Handy") }
+                    if modell.live { marke("live") }
+                }
+                Text("\(modell.groesseText) · \(modell.sprachenText)")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                if let f = modelle.fehler[modell.id] {
+                    Text(f).font(.system(size: 11)).foregroundStyle(.red)
+                }
+            }
+            Spacer(minLength: 8)
+            if let p = modelle.fortschritt[modell.id] {
+                ProgressView(value: p).frame(width: 70)
+                Text("\(Int(p * 100)) %").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                Button { modelle.abbrechen(modell) } label: { Image(systemName: "xmark") }.buttonStyle(KlackButtonStyle())
+            } else if da {
+                if aktiv {
+                    Label("Aktiv", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(nsColor: .controlAccentColor))
+                } else {
+                    Button("Wählen") { modelle.waehlen(modell) }.buttonStyle(KlackButtonStyle())
+                }
+                if !modelle.nurVonHandy(modell) {
+                    Button { modelle.loeschen(modell) } label: { Image(systemName: "trash") }
+                        .buttonStyle(KlackButtonStyle())
+                        .help("Modell von diesem Mac löschen")
+                }
+            } else {
+                Button("Laden") { modelle.laden(modell) }.buttonStyle(KlackButtonStyle())
+            }
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .padding(.vertical, 7)
+        .frame(minHeight: SettingsTheme.rowHeight)
+    }
+
+    private func marke(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Capsule().fill(Color.primary.opacity(0.08)))
+    }
+}
+
+private struct DiktatVerlaufZeile: View {
+    let eintrag: DiktatVerlauf.Eintrag
+    @ObservedObject var verlauf: DiktatVerlauf
+    @State private var kopiert = false
+
+    private static let zeit: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.doesRelativeDateFormatting = true
+        f.dateStyle = .short
+        f.timeStyle = .short
+        return f
+    }()
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(eintrag.text)
+                    .font(.system(size: 13))
+                    .lineLimit(4)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(Self.zeit.string(from: eintrag.zeit)) · \(Int(eintrag.dauer.rounded())) s · \(eintrag.modell)")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(eintrag.text, forType: .string)
+                kopiert = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { kopiert = false }
+            } label: { Image(systemName: kopiert ? "checkmark" : "doc.on.doc") }
+                .buttonStyle(KlackButtonStyle())
+                .help("Text kopieren")
+            Button { verlauf.loeschen(eintrag) } label: { Image(systemName: "xmark") }
+                .buttonStyle(KlackButtonStyle())
+                .help("Eintrag löschen")
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Feld für das Tastenkürzel: anklicken, dann die gewünschte Taste oder Kombination drücken
+/// (auch nur Sondertasten wie Fn allein oder ⌃⌥). Esc bricht ab.
+struct DiktatKuerzelFeld: View {
+    @AppStorage(Pref.diktatTaste) private var text = "fn"
+    @State private var nimmtAuf = false
+    @State private var monitor: Any?
+    @State private var gehalten: CGEventFlags = []
+
+    var body: some View {
+        Button(nimmtAuf ? "Taste drücken …" : DiktatKuerzel(text: text).anzeige) {
+            nimmtAuf ? ende() : start()
+        }
+        .buttonStyle(KlackButtonStyle(prominent: nimmtAuf))
+        .onDisappear { ende() }
+    }
+
+    private func start() {
+        nimmtAuf = true
+        gehalten = []
+        DiktatTaste.pausiert = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { e in
+            let m = Self.sonder(e.modifierFlags)
+            if e.type == .keyDown {
+                if e.keyCode == 53, m.isEmpty { ende(); return nil }
+                // Pfeil- und F-Tasten melden Fn von selbst mit: nicht ins Kürzel nehmen
+                text = DiktatKuerzel(taste: Int(e.keyCode), sonder: m.subtracting(.maskSecondaryFn)).text
+                ende()
+                return nil
+            }
+            if !m.isEmpty { gehalten.formUnion(m) }
+            else if !gehalten.isEmpty {
+                // Alle Sondertasten wieder los: Die Kombination allein ist das Kürzel
+                text = DiktatKuerzel(taste: nil, sonder: gehalten).text
+                ende()
+            }
+            return e
+        }
+    }
+
+    private func ende() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        nimmtAuf = false
+        DiktatTaste.pausiert = false
+    }
+
+    private static func sonder(_ f: NSEvent.ModifierFlags) -> CGEventFlags {
+        var m: CGEventFlags = []
+        if f.contains(.command) { m.insert(.maskCommand) }
+        if f.contains(.option) { m.insert(.maskAlternate) }
+        if f.contains(.control) { m.insert(.maskControl) }
+        if f.contains(.shift) { m.insert(.maskShift) }
+        if f.contains(.function) { m.insert(.maskSecondaryFn) }
+        return m
+    }
+}

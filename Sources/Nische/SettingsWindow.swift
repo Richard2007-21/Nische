@@ -59,7 +59,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai
+    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai, dictation
     var id: String { rawValue }
 
     var title: String {
@@ -72,6 +72,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sound: "Ton"
         case .nowPlaying: "Now Playing"
         case .ai: "KI-Status"
+        case .dictation: "Diktat"
         }
     }
 
@@ -85,6 +86,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sound: "speaker.wave.2.fill"
         case .nowPlaying: "play.fill"
         case .ai: "text.bubble.fill"
+        case .dictation: "mic.fill"
         }
     }
 
@@ -98,6 +100,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sound: Color(red: 0.86, green: 0.33, blue: 0.9)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
+        case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
         }
     }
 
@@ -155,6 +158,8 @@ struct SettingsRoot: View {
             row(.nowPlaying)
             row(.calendar)
             row(.ai)
+            group("Eingabe")
+            row(.dictation)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -202,6 +207,7 @@ struct SettingsRoot: View {
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
             case .ai: AIPane()
+            case .dictation: DiktatPane()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -251,7 +257,7 @@ private struct SidebarRow: View {
 // MARK: Bausteine wie bei Alcove
 
 /// Hauptschalter einer Seite: kleines blaues Zeichen, Name, Schalter.
-private struct MasterToggle: View {
+struct MasterToggle: View {
     let pane: SettingsPane
     @Binding var isOn: Bool
     var info: String?

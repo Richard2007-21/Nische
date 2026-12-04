@@ -60,6 +60,56 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
                                     trailing: .battery(level: 64, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        // Einstellungen auf einer Seite öffnen („einstellungen:dictation“) oder schließen („einstellungen:zu“)
+        case "einstellungen":
+            if p.count > 1, let pane = SettingsPane(rawValue: p[1]) {
+                SettingsNavigation.shared.pane = pane
+                AppDelegate.shared?.openSettings()
+            } else {
+                NSApp.windows.first { $0.title == "Nische" }?.close()
+            }
+        // Diktat ohne Tasten: „diktat:an“ / „diktat:los“ wie Drücken und Loslassen des Kürzels (echtes Mikrofon),
+        // „diktat:datei:<Pfad>“ setzt eine Tondatei um, „diktat:bild:aufnahme|erkennt|ruhe“ zeigt nur die Anzeige
+        case "diktat":
+            Diktat.shared.nurProtokoll = true
+            switch p.count > 1 ? p[1] : "" {
+            case "an": Diktat.shared.gedrueckt()
+            case "los": Diktat.shared.losgelassen()
+            case "ende": Diktat.shared.beenden()
+            case "abbruch": Diktat.shared.abbrechen()
+            case "datei": Diktat.shared.probe(datei: URL(fileURLWithPath: p.dropFirst(2).joined(separator: ":")))
+            case "bild":
+                let z = p.count > 2 ? p[2] : "ruhe"
+                Diktat.shared.probe(zustand: z == "aufnahme" ? .aufnahme : z == "erkennt" ? .erkennt : .ruhe,
+                                    pegel: [0.15, 0.4, 0.75, 0.5, 0.95, 0.6, 0.3, 0.7, 0.2])
+            case "laden", "waehlen", "loeschen":
+                let ms = DiktatModelle.shared
+                guard p.count > 2, let m = ms.alle.first(where: { $0.id == p[2] }) else { Probe.log("diktat: Modell unbekannt"); break }
+                if p[1] == "laden" { ms.laden(m) } else if p[1] == "waehlen" { ms.waehlen(m) } else { ms.loeschen(m) }
+            case "modelle":
+                let ms = DiktatModelle.shared
+                Probe.log("diktat modelle da=\(ms.alle.filter(ms.istDa).map(\.id)) laedt=\(ms.fortschritt.mapValues { Int($0 * 100) }) fehler=\(ms.fehler) gewaehlt=\(ms.gewaehlt?.id ?? "–")")
+            case "ausgabe": Diktat.shared.ausgeben(p.dropFirst(2).joined(separator: ":"))
+            case "seite":
+                // Einstellungsseite in voller Länge als Bild sichern (zum Prüfen ohne Rollen)
+                let v = NSHostingView(rootView: DiktatPane().frame(width: 440, height: 2200).background(Color(white: 0.16))
+                    .environment(\.colorScheme, .dark))
+                v.frame = NSRect(x: 0, y: 0, width: 440, height: 2200)
+                v.appearance = NSAppearance(named: .darkAqua)
+                let w = NSWindow(contentRect: v.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                w.contentView = v
+                v.layoutSubtreeIfNeeded()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                        v.cacheDisplay(in: v.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: p.dropFirst(2).joined(separator: ":")))
+                    }
+                    _ = w
+                }
+            case "stand":
+                Probe.log("diktat stand=\(Diktat.shared.zustand) mikrofon=\(DiktatAufnahme.erlaubt.rawValue) modell=\(DiktatModelle.shared.gewaehlt?.id ?? "–") katalog=\(DiktatModelle.shared.alle.count)")
+            default: break
+            }
         // Steuerung wie die Knöpfe im Player (geht an die gewählte Quelle) und Stand ins Protokoll
         case "spiel": model.media.togglePlayPause()
         case "weiter": model.media.next()

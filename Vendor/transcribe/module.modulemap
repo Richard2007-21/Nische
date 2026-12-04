@@ -1,0 +1,4 @@
+module CTranscribe {
+    header "include/transcribe.h"
+    export *
+}

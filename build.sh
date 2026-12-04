@@ -29,6 +29,8 @@ cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
 
 # App-Symbol (gezeichnet mit Resources/logo.py)
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
+# Katalog der Sprachmodelle für das Diktat (aus der App Handy)
+cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
 
 cat > $APP/Contents/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -45,6 +47,7 @@ cat > $APP/Contents/Info.plist <<P
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Nische zeigt deine nächsten Termine in der Notch.</string>
+<key>NSMicrophoneUsageDescription</key><string>Nische nimmt beim Diktat deine Stimme auf und setzt sie auf diesem Mac in Text um.</string>
 <key>NSAppleEventsUsageDescription</key><string>Nische liest den laufenden Titel aus Musik und Spotify und setzt den Favoriten-Stern.</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Nische zeigt den Akkustand verbundener Kopfhörer.</string>
 </dict></plist>
