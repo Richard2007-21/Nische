@@ -55,7 +55,10 @@ struct KISlot: View {
     var body: some View {
         switch art {
         case .symbol: AppIcon(bundleID: agents.leadApp, size: 18)
-        case .anbieter: AnbieterSymbol(anbieter: agents.leadAnbieter, size: 17)
+        // 13,5 pt groß wie im Vorbild, mittig im Feld des App-Symbols
+        case .anbieter:
+            AnbieterSymbol(anbieter: agents.leadAnbieter, size: 13.5, atmet: agents.stand == .denkt || agents.stand == .werkzeug)
+                .frame(width: 18, height: 18)
         case .modell:
             Text(agents.modellKurz)
                 .font(Self.schrift)
@@ -100,6 +103,24 @@ struct KISlot: View {
 struct AnbieterSymbol: View {
     let anbieter: Anbieter?
     var size: CGFloat = 18
+    /// Solange die KI arbeitet, „atmet“ das Zeichen: einmal in 2,4 s größer und heller, dann kleiner und dunkler.
+    /// Am 04.12.2026 an einer Aufnahme gemessen, die Richard als Vorbild geschickt hat: gleichmäßige Schwingung,
+    /// Größe 84 bis 100 %, Helligkeit 66 bis 100 %, beides im Gleichtakt.
+    var atmet = false
+    @Environment(\.notchActive) private var active
+
+    var body: some View {
+        if atmet {
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { ctx in
+                let w = (sin(ctx.date.timeIntervalSinceReferenceDate * 2 * .pi / 2.4) + 1) / 2
+                zeichenAnsicht
+                    .scaleEffect(0.85 + 0.15 * w)
+                    .opacity(0.7 + 0.3 * w)
+            }
+        } else {
+            zeichenAnsicht
+        }
+    }
 
     /// Apps des Anbieters, die erste vorhandene zählt
     static func apps(_ a: Anbieter) -> [String] {
@@ -115,7 +136,7 @@ struct AnbieterSymbol: View {
         }
     }
 
-    var body: some View {
+    @ViewBuilder private var zeichenAnsicht: some View {
         if let a = anbieter,
            let url = Self.apps(a).lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first,
            let bild = Self.zeichen(url) {
