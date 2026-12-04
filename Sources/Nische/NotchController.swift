@@ -21,6 +21,37 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Eigener Raum außerhalb der Schreibtische, ganz oben. Fenster darin bleiben beim Wechsel des Schreibtischs
+/// an ihrer Stelle auf dem Bildschirm stehen. In den normalen Schreibtischen schiebt macOS ein Fenster beim
+/// Wischen mit hinaus, auch mit „canJoinAllSpaces“ und „stationary“ (am 04.12.2026 nachgemessen; Alcoves
+/// Fenster liegt in keinem der Schreibtische). Dafür gibt es nur private Aufrufe des Fensterservers.
+@MainActor
+final class FixedSpace {
+    static let shared = FixedSpace()
+    private let connection = CGSMainConnectionID()
+    private var space: UInt64 = 0
+
+    private init() {
+        guard ProcessInfo.processInfo.environment["NISCHE_NOSPACE"] == nil else { return }
+        // Der Wert 1 ist Pflicht, sonst zeichnet der Finder Schreibtisch-Symbole in den Raum
+        space = CGSSpaceCreate(connection, 1, nil)
+        guard space != 0 else { return }
+        CGSSpaceSetAbsoluteLevel(connection, space, Int32.max)
+        CGSShowSpaces(connection, [space] as CFArray)
+    }
+
+    func hold(_ window: NSWindow) {
+        guard space != 0, window.windowNumber > 0 else { return }
+        CGSAddWindowsToSpaces(connection, [window.windowNumber] as CFArray, [space] as CFArray)
+    }
+}
+
+@_silgen_name("CGSMainConnectionID") private func CGSMainConnectionID() -> Int32
+@_silgen_name("CGSSpaceCreate") private func CGSSpaceCreate(_ connection: Int32, _ flag: Int32, _ options: CFDictionary?) -> UInt64
+@_silgen_name("CGSSpaceSetAbsoluteLevel") private func CGSSpaceSetAbsoluteLevel(_ connection: Int32, _ space: UInt64, _ level: Int32)
+@_silgen_name("CGSShowSpaces") private func CGSShowSpaces(_ connection: Int32, _ spaces: CFArray)
+@_silgen_name("CGSAddWindowsToSpaces") private func CGSAddWindowsToSpaces(_ connection: Int32, _ windows: CFArray, _ spaces: CFArray)
+
 /// Nimmt Wischgesten auf dem Trackpad an.
 final class NotchHostingView<V: View>: NSHostingView<V> {
     var onScroll: ((NSEvent) -> Void)?
@@ -53,6 +84,7 @@ final class NotchController {
         panel.contentView = hosting
         layout()
         panel.orderFrontRegardless()
+        FixedSpace.shared.hold(panel)
 
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -158,6 +190,8 @@ final class NotchController {
         let w = Self.windowSize
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
+        // Nach jeder Änderung am Fenster wieder in den festen Raum legen (siehe FixedSpace)
+        FixedSpace.shared.hold(panel)
     }
 
     /// Aktuelle Fläche der Notch in Bildschirmkoordinaten.

@@ -61,6 +61,7 @@ Die Rundungen sind keine Kreisbögen. `NotchShape` hat dafür je Zustand eigene 
 - Beim Überschwingen nach dem Öffnen (185 statt 175 pt hoch) sind Ohren und Ecken im selben Verhältnis größer.
 - Pause: Cover geöffnet auf 0,856 verkleinert und auf ~0,575 abgedunkelt, Feder 0,3 | 0,15.
 - Fensterebene: Alcove liegt auf Ebene 2147483629 (über allem, `CGShieldingWindowLevel() + 1`). Darum bleiben fremde Hinweistexte aus der Menüleiste darunter verborgen. Nische macht das genauso.
+- Schreibtisch-Wechsel: Alcoves Fenster liegen in keinem Schreibtisch (per `CGSCopySpacesForWindows` geprüft, Liste leer). Darum bleibt die Form beim Wischen stehen. Fenster in einem Schreibtisch gleiten immer mit, egal welche Ebene oder `collectionBehavior`. Nische legt sein Fenster deshalb in einen eigenen Raum über allen Schreibtischen (`FixedSpace` in NotchController.swift, private Fensterserver-Aufrufe `CGSSpaceCreate` mit Wert 1, `CGSSpaceSetAbsoluteLevel`, `CGSShowSpaces`, `CGSAddWindowsToSpaces`). Zum Abschalten beim Testen: Umgebungsvariable `NISCHE_NOSPACE`.
 - Wellenform: 6 Striche mit eigenem Ausschlag je Strich (kompakt 1,67 breit, Abstand 1,1, Höhe 10). Pausiert schmale Punkte.
 
 Messwerkzeuge liegen auf Richards Mac unter `Desktop/Ki/Nische-Animation` (Aufnahme, Umriss-Vergleich, Vergleichsvideos).
