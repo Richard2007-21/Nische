@@ -76,7 +76,9 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
   - [x] Punkte-Animationen 1:1 aus Threepoint 0.2.0 (github.com/zzuuuiii/Threepoint): `KI/Punkte.swift` enthält Threepoints `Morph` unverändert (Schimmer beim Denken, Karussell bei Werkzeugen, Verschmelzen bei Fertig, Figuren für Wartet, Fehler, Limit, Anstupsen alle 5 Minuten), gezeichnet in Weiß in der Notch, in der Liste und in der Meldung
   - [x] Claude Code außerhalb von T3 über seine Sitzungsprotokolle (`KI/ClaudeCode.swift`, aus Threepoint)
   - [x] Töne wie Threepoint: je einer für Wartet, Fertig, Fehler oder Limit, wählbar oder aus (Hauptschalter „Töne“, Voreinstellung aus)
-  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; je Seite die Farbe (Standard, Farbe der KI, Weiß). Die Flügel werden so breit wie nötig.
+  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Symbol (Symbol des Anbieters: Claude, ChatGPT bei Codex …), KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; je Seite die Farbe (Standard, Farbe der KI, Weiß). Die Flügel werden so breit wie nötig.
+  - [x] KI-Symbol ohne Kachel: Aus dem Symbol der App des Anbieters wird der Hintergrund herausgerechnet, übrig bleibt das Zeichen (Claude-Stern, ChatGPT-Knoten). Ohne die App der Anfangsbuchstabe in der Farbe des Anbieters.
+  - [x] Vorschau: Solange Einstellungen → KI-Status offen ist, zeigt die Notch die KI-Anzeige, auch wenn nichts läuft (dann mit Beispielwerten) oder Musik läuft
   - [x] Limits (Sitzung 5 h, Woche) und Modell aus T3 Codes Protokollen `~/.t3/userdata/logs/provider` (nur Claude über T3 Code), geöffnet als zwei Balken mit Zeit bis zum Zurücksetzen unter den Chats
   - [ ] Limits anderer Anbieter (Codex, Gemini) und von Claude Code außerhalb von T3
   - [ ] Limits in der geöffneten Notch auch, während Musik läuft (dann zeigt sie nur den Player)

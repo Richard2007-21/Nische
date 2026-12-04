@@ -51,7 +51,24 @@ final class AgentMonitor: ObservableObject {
     }
 
     /// App des wichtigsten Chats
-    var leadApp: String? { relevant.first.map(Self.app(of:)) ?? nil }
+    var leadApp: String? { (relevant.first.map(Self.app(of:)) ?? nil) ?? (vorschau ? Self.t3 : nil) }
+
+    /// Vorschau aus den Einstellungen: Die Notch zeigt die KI-Anzeige, auch wenn gerade nichts läuft.
+    /// Fehlen echte Werte, stehen Beispiele da (Claude, drehende Punkte, 42 % und 67 %, laufende Zeit).
+    @Published var vorschau = false {
+        didSet {
+            guard vorschau != oldValue else { return }
+            if vorschau { vorschauSeit = Date().addingTimeInterval(-83) }
+            punkte.setze(stand)
+        }
+    }
+    private var vorschauSeit = Date()
+    var leadAnbieter: Anbieter? { lead?.anbieter ?? (vorschau ? .claude : nil) }
+    /// Limits für die Flügel: die echten, in der Vorschau ohne echte Werte ein Beispiel
+    var anzeigeLimits: KILimits? {
+        if let l = limits, l.sitzung != nil || l.woche != nil { return l }
+        return vorschau ? KILimits(sitzung: 0.42, woche: 0.67) : limits
+    }
 
     var working: [Chat] { chats.filter { $0.zustand == .arbeitet } }
     var waiting: [Chat] { chats.filter { $0.zustand == .frage } }
@@ -94,17 +111,20 @@ final class AgentMonitor: ObservableObject {
     /// Stand der Punkte in der Notch, wie Threepoints Symbol in der Menüleiste
     var stand: Stand {
         guard Pref.bool(Pref.aiEnabled) else { return .ruhe }
-        return aktion.map(Self.stand) ?? (working.map(Self.stand).max() ?? .ruhe)
+        let echt = aktion.map(Self.stand) ?? (working.map(Self.stand).max() ?? .ruhe)
+        return echt == .ruhe && vorschau ? .werkzeug : echt
     }
 
     /// Chat, um den es in der Anzeige geht
     var lead: Chat? { relevant.first }
     /// Seit wann der wichtigste laufende Chat arbeitet (für „Arbeitszeit“)
-    var arbeitetSeit: Date? { (lead?.zustand == .arbeitet ? lead : working.max { $0.seit < $1.seit })?.seit }
+    var arbeitetSeit: Date? {
+        (lead?.zustand == .arbeitet ? lead : working.max { $0.seit < $1.seit })?.seit ?? (vorschau ? vorschauSeit : nil)
+    }
     /// Kurzer Name des Modells, sonst der Anbieter
     var modellKurz: String {
         if let m = limits?.modell, !m.isEmpty { return LimitLeser.kurz(m) }
-        return String((lead?.anbieter.name ?? "KI").prefix(8))
+        return String((leadAnbieter?.name ?? "KI").prefix(8))
     }
 
     /// Wie die Notch-Flügel aussehen sollen

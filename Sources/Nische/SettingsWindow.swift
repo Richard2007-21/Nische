@@ -574,7 +574,7 @@ private struct AIPane: View {
                 }
             }
             if enabled {
-                SettingsSection("Linke Seite") {
+                SettingsSection("Linke Seite", note: "Solange diese Seite offen ist, zeigt die Notch oben die Anzeige als Vorschau.") {
                     PickerRow("Anzeige", selection: $links, options: Self.slots, menu: true)
                     PickerRow("Farbe", selection: $linksFarbe, options: Self.farben, menu: true)
                 }
@@ -614,6 +614,21 @@ private struct AIPane: View {
                 }
             }
         }
+        // Vorschau in der Notch, solange diese Seite zu sehen ist; jede Änderung erscheint dort sofort
+        .onAppear { vorschau(true) }
+        .onDisappear { vorschau(false) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { n in
+            if (n.object as? NSWindow)?.title == "Nische" { vorschau(false) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
+            if (n.object as? NSWindow)?.title == "Nische" { vorschau(true) }
+        }
+        .onChange(of: [links, rechts, linksFarbe, rechtsFarbe]) { _, _ in AppDelegate.shared?.model.update() }
+    }
+
+    private func vorschau(_ an: Bool) {
+        AppDelegate.shared?.agents.vorschau = an
+        AppDelegate.shared?.model.update()
     }
 }
 

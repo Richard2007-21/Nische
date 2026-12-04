@@ -175,6 +175,8 @@ final class NotchModel: ObservableObject {
         if wantsExpanded { return .expanded }
         if hud != nil { return .hud }
         if notice != nil { return .notice }
+        // Einstellungen → KI-Status ist offen: die Anzeige als Vorschau zeigen, egal was sonst läuft
+        if agents.vorschau, Pref.bool(Pref.aiEnabled) { return .ai }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
         if trackPeek, showsCompactMedia, !isDismissed(.media) { return .track }
         if showsCompactMedia, !isDismissed(.media) { return .media }

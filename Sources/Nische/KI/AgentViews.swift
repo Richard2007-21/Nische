@@ -2,10 +2,11 @@ import SwiftUI
 
 /// Was ein Flügel der KI-Anzeige zeigt (Einstellungen → KI-Status → Links / Rechts)
 enum KISlotArt: String, CaseIterable {
-    case symbol, modell, punkte, sitzung, woche, beide, zeit, nichts
+    case symbol, anbieter, modell, punkte, sitzung, woche, beide, zeit, nichts
     var titel: String {
         switch self {
         case .symbol: "App-Symbol"
+        case .anbieter: "KI-Symbol"
         case .modell: "KI-Modell"
         case .punkte: "Ladeanimation"
         case .sitzung: "Sitzungslimit"
@@ -47,13 +48,14 @@ struct KISlot: View {
     @ObservedObject var agents: AgentMonitor
 
     /// Grundfarbe für Schrift und Punkte
-    private var ton: Color { farbe == .ki ? (agents.lead?.anbieter.farbe ?? .white) : .white }
+    private var ton: Color { farbe == .ki ? (agents.leadAnbieter?.farbe ?? .white) : .white }
     /// Limits: im Standard nach Auslastung (weiß, gelb, rot), sonst in der gewählten Farbe
     private func limitFarbe(_ w: Double?) -> Color { farbe == .standard ? LimitZahl.farbe(w) : ton }
 
     var body: some View {
         switch art {
         case .symbol: AppIcon(bundleID: agents.leadApp, size: 18)
+        case .anbieter: AnbieterSymbol(anbieter: agents.leadAnbieter, size: 17)
         case .modell:
             Text(agents.modellKurz)
                 .font(Self.schrift)
@@ -61,12 +63,12 @@ struct KISlot: View {
                 .lineLimit(1).fixedSize()
         // Die Punkte sind weiß gezeichnet: Malnehmen mit der Farbe färbt sie ein
         case .punkte: PunkteView(lauf: agents.punkte).colorMultiply(ton)
-        case .sitzung: LimitZahl(wert: agents.limits?.sitzung, farbe: limitFarbe(agents.limits?.sitzung))
-        case .woche: LimitZahl(wert: agents.limits?.woche, farbe: limitFarbe(agents.limits?.woche))
+        case .sitzung: LimitZahl(wert: agents.anzeigeLimits?.sitzung, farbe: limitFarbe(agents.anzeigeLimits?.sitzung))
+        case .woche: LimitZahl(wert: agents.anzeigeLimits?.woche, farbe: limitFarbe(agents.anzeigeLimits?.woche))
         case .beide:
             VStack(alignment: .trailing, spacing: -1.5) {
-                LimitZahl(wert: agents.limits?.sitzung, klein: true, farbe: limitFarbe(agents.limits?.sitzung))
-                LimitZahl(wert: agents.limits?.woche, klein: true, farbe: limitFarbe(agents.limits?.woche))
+                LimitZahl(wert: agents.anzeigeLimits?.sitzung, klein: true, farbe: limitFarbe(agents.anzeigeLimits?.sitzung))
+                LimitZahl(wert: agents.anzeigeLimits?.woche, klein: true, farbe: limitFarbe(agents.anzeigeLimits?.woche))
             }
         case .zeit: Arbeitszeit(seit: agents.arbeitetSeit, farbe: ton.opacity(farbe == .ki ? 1 : 0.85))
         case .nichts: EmptyView()
@@ -81,7 +83,7 @@ struct KISlot: View {
             ceil((s as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: groesse, weight: .semibold)]).width)
         }
         switch art {
-        case .symbol: return 18
+        case .symbol, .anbieter: return 18
         case .punkte: return ceil(Morph.breite * 15 / Morph.hoehe)
         case .modell: return text(agents.modellKurz)
         case .sitzung, .woche: return text("100 %")
@@ -89,6 +91,87 @@ struct KISlot: View {
         case .zeit: return text((agents.arbeitetSeit.map { Date().timeIntervalSince($0) } ?? 0) >= 3600 ? "0:00:00" : "00:00")
         case .nichts: return 0
         }
+    }
+}
+
+/// Zeichen der KI selbst (Claude, ChatGPT bei Codex, Gemini …) statt der App, in der der Chat läuft, und ohne
+/// Kachel: Aus dem Symbol der App des Anbieters wird der Hintergrund herausgerechnet, übrig bleibt das Zeichen in
+/// seinen Farben. Ist die App nicht auf dem Mac, steht der Anfangsbuchstabe in der Farbe des Anbieters.
+struct AnbieterSymbol: View {
+    let anbieter: Anbieter?
+    var size: CGFloat = 18
+
+    /// Apps des Anbieters, die erste vorhandene zählt
+    static func apps(_ a: Anbieter) -> [String] {
+        switch a {
+        case .claude: ["com.anthropic.claudefordesktop"]
+        case .codex: ["com.openai.codex", "com.openai.chat"]
+        case .gemini: ["com.google.GeminiMacOS"]
+        case .cursor: ["com.todesktop.230313mzl4w4u92"]
+        case .copilot: ["com.microsoft.copilot-mac"]
+        case .grok: ["ai.x.GrokApp"]
+        case .kiro: ["dev.kiro.desktop"]
+        default: []
+        }
+    }
+
+    var body: some View {
+        if let a = anbieter,
+           let url = Self.apps(a).lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first,
+           let bild = Self.zeichen(url) {
+            Image(nsImage: bild)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else if let a = anbieter {
+            Text(String(a.name.prefix(1)))
+                .font(.system(size: size * 0.8, weight: .bold, design: .rounded))
+                .foregroundStyle(a.farbe)
+                .frame(width: size, height: size)
+        } else {
+            Circle().fill(Palette.secondary).frame(width: size * 0.4, height: size * 0.4)
+        }
+    }
+
+    @MainActor private static var fertig: [String: NSImage] = [:]
+
+    /// Zeichen ohne Kachel: Alles, was der Farbe der Kachel gleicht, wird durchsichtig. Danach auf das Zeichen zugeschnitten.
+    @MainActor static func zeichen(_ app: URL) -> NSImage? {
+        if let b = fertig[app.path] { return b }
+        let n = 160
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: n * 4, bitsPerPixel: 32),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep), let px = rep.bitmapData else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        NSWorkspace.shared.icon(forFile: app.path).draw(in: NSRect(x: 0, y: 0, width: n, height: n))
+        NSGraphicsContext.restoreGraphicsState()
+        // Farbe der Kachel: knapp unter ihrer Oberkante, in der Mitte (dort liegt bei keinem dieser Symbole das Zeichen)
+        func farbe(_ x: Int, _ y: Int) -> (Double, Double, Double, Double) {
+            let i = (y * n + x) * 4, a = Double(px[i + 3]) / 255
+            guard a > 0 else { return (0, 0, 0, 0) }
+            return (Double(px[i]) / 255 / a, Double(px[i + 1]) / 255 / a, Double(px[i + 2]) / 255 / a, a)
+        }
+        let grund = farbe(n / 2, Int(Double(n) * 0.15))
+        var x0 = n, y0 = n, x1 = 0, y1 = 0
+        for y in 0..<n {
+            for x in 0..<n {
+                let f = farbe(x, y)
+                let abstand = max(abs(f.0 - grund.0), abs(f.1 - grund.1), abs(f.2 - grund.2))
+                // Nur das Innere der Kachel zählt: Ihr Rand (Glanzkante, Schatten) hat andere Farben als ihre Fläche
+                let innen = x > n * 16 / 100 && x < n * 84 / 100 && y > n * 16 / 100 && y < n * 84 / 100
+                let a = innen ? f.3 * min(1, max(0, (abstand - 0.1) / 0.22)) : 0
+                let i = (y * n + x) * 4
+                px[i] = UInt8(f.0 * a * 255); px[i + 1] = UInt8(f.1 * a * 255); px[i + 2] = UInt8(f.2 * a * 255); px[i + 3] = UInt8(a * 255)
+                if a > 0.2 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
+            }
+        }
+        guard x1 > x0, y1 > y0, let ganz = rep.cgImage,
+              let teil = ganz.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)) else { return nil }
+        let bild = NSImage(cgImage: teil, size: NSSize(width: teil.width, height: teil.height))
+        fertig[app.path] = bild
+        return bild
     }
 }
 
