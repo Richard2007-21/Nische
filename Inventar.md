@@ -22,7 +22,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [ ] Wischen zum Wechseln der Aktivität (swipeToCycleActivity)
 - [ ] Natürliche Bewegung (naturalMovement)
 - [ ] Akzentfarbe für Gesten
-- [x] Feinabstimmung Breite/Höhe
+- [-] Feinabstimmung Breite/Höhe: am 2026-12-04 vorerst entfernt, die Größe ist immer automatisch
 
 ## Mitteilungen
 ### Akku
