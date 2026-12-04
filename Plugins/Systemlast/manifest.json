@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "de.nische.systemlast",
+  "name": { "de": "Systemlast", "en": "System Load" },
+  "description": { "de": "Zeigt die Auslastung des Prozessors. Beispiel für das Recht, Programme zu starten.", "en": "Shows CPU usage." },
+  "version": "1.0",
+  "author": "Nische",
+  "icon": { "symbol": "cpu", "color": "#5E9BFF" },
+  "script": "main.js",
+  "permissions": ["run"]
+}

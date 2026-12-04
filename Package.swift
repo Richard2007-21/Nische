@@ -24,6 +24,7 @@ let package = Package(
                 .linkedFramework("MetalKit"),
                 .linkedFramework("Accelerate"),
                 .linkedFramework("AVFoundation"),
+                .linkedFramework("JavaScriptCore"),
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("CoreAudio"),

@@ -31,6 +31,8 @@ cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 # Katalog der Sprachmodelle für das Diktat (aus der App Handy)
 cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
+# Mitgelieferte Beispiel-Plugins (in den Einstellungen anfangs aus)
+cp -R Plugins $APP/Contents/Resources/Plugins
 
 cat > $APP/Contents/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

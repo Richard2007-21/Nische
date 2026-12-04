@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = NotchController(model: model)
         media.start()
         agents.start()
+        PluginHost.shared.start()
         hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
         hud.onRelease = { [weak self] limit in self?.model.hudKeyReleased(atLimit: limit) }
         // Im Probelauf keine Tasten abfangen: Das würde bei jedem Neubau nach den Bedienungshilfen fragen
@@ -64,6 +65,11 @@ let args = CommandLine.arguments
 if args.contains("--hook") { TerminalSitzungen.hook() }
 if let i = args.firstIndex(of: "--probe-send"), i + 1 < args.count {
     MainActor.assumeIsolated { Probe.send(args[i + 1]) }
+    exit(0)
+}
+// Aktivität von außen an die laufende App schicken (siehe Plugins.md): Nische --aktivitaet '<JSON>'
+if let i = args.firstIndex(of: "--aktivitaet"), i + 1 < args.count {
+    PluginHost.sende(args[i + 1])
     exit(0)
 }
 if let i = args.firstIndex(of: "--render"), i + 1 < args.count {

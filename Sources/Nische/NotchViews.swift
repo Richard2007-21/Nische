@@ -61,7 +61,7 @@ struct NotchRootView: View {
             } else {
                 Halo(width: model.bodySize.width, height: size.height, rest: model.restHeight, ear: ear, corner: corner,
                      openness: open, idle: model.openIdle, peek: model.peekCurve,
-                     open: model.expanded && !Self.noShadow, shadowOnly: model.shown == .track && !Self.noShadow)
+                     open: model.expanded && !Self.noShadow, shadowOnly: model.shown.isPeek && !Self.noShadow)
             }
         }
         .contentShape(sil)
@@ -102,6 +102,16 @@ struct NotchRootView: View {
             layer(.dictation) {
                 DiktatCompactView(notch: notch, wing: model.mediaWing)
             }
+            layer(.plugin) {
+                PluginCompactView(notch: notch, wing: model.pluginWing)
+            }
+            // Zeile eines Plugins unter seiner Anzeige, in der Form des Titelwechsels
+            PluginPeekView(width: model.restSize(.pluginPeek).width)
+                .frame(width: model.restSize(.pluginPeek).width, height: model.restSize(.pluginPeek).height, alignment: .top)
+                .modifier(BlurFade(active: model.shown != .pluginPeek))
+                .animation(model.shown == .pluginPeek ? Motion.fadeIn : Motion.fadeOut, value: model.shown == .pluginPeek)
+                .modifier(FollowShape(width: width, full: model.restSize(.pluginPeek).width, anchor: .top))
+                .allowsHitTesting(false)
             // Titelwechsel: Zeile mit dem neuen Titel unter der Musik-Anzeige, die dabei stehen bleibt
             TrackPeekView(media: media, width: model.restSize(.track).width, shown: model.shown == .track)
                 .frame(width: model.restSize(.track).width, height: model.restSize(.track).height, alignment: .top)
@@ -113,8 +123,9 @@ struct NotchRootView: View {
     }
 
     private func layer<V: View>(_ activity: Activity, @ViewBuilder _ view: () -> V) -> some View {
-        let track = model.shown == .track
-        let on = model.shown == activity || (activity == .media && track)
+        let track = model.shown.isPeek
+        let on = model.shown == activity || (activity == .media && model.shown == .track)
+            || (activity == .plugin && model.shown == .pluginPeek)
         let full = model.restSize(activity).width
         return view()
             .frame(width: full, height: model.notchSize.height)
@@ -465,12 +476,22 @@ struct ExpandedView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
     @ObservedObject var agents: AgentMonitor
+    @ObservedObject var plugins = PluginHost.shared
 
     var body: some View {
         let chats = agents.relevant
-        let showMedia = Pref.bool(Pref.enableNowPlaying) && media.track != nil
+        let plugin: (String, PluginExpanded)? = {
+            if case .plugin(let id) = model.openSource, let e = plugins.aktivitaeten[id]?.expanded { return (id, e) }
+            return nil
+        }()
+        // Geöffnet wird, was kompakt zu sehen war (KI-Anzeige → Chats mit Limits, Musik → Player). Fällt das weg
+        // (Chats erledigt, Musik beendet), kommt das jeweils andere.
+        let mediaDa = Pref.bool(Pref.enableNowPlaying) && media.track != nil
+        let showMedia = mediaDa && (model.openSource != .ai || chats.isEmpty)
         Group {
-            if showMedia, let track = media.track {
+            if let plugin {
+                PluginExpandedView(plugin: plugin.0, inhalt: plugin.1, notch: model.notchSize)
+            } else if showMedia, let track = media.track {
                 ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle)
             } else if !chats.isEmpty {
                 AgentListView(chats: chats, agents: agents)

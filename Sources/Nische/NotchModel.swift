@@ -6,9 +6,13 @@ import Combine
 enum Activity: Equatable {
     /// `track`: Titelwechsel, die Musik-Anzeige wächst kurz nach unten und nennt den neuen Titel
     /// `dictation`: Diktat läuft (links Mikrofon, rechts Pegel), so groß wie die Musik-Anzeige
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation
+    /// `plugin`: Aktivität eines Plugins (links und rechts je ein Baustein), `pluginPeek`: dazu eine Zeile darunter,
+    /// in derselben Form wie der Titelwechsel. Plugins liefern nur Inhalt, Form und Bewegung stehen hier fest.
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin }
+    /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
+    var isPeek: Bool { self == .track || self == .pluginPeek }
     /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
     var mediaSized: Bool { self == .media || self == .ai || self == .dictation }
 }
@@ -125,6 +129,7 @@ final class NotchModel: ObservableObject {
         calendar.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         // Nur der Zustand zählt: Der Pegel ändert sich viele Male je Sekunde und geht die Form nichts an
         Diktat.shared.$zustand.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
+        PluginHost.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         media.$trackChange.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.trackChanged() }
         }.store(in: &bag)
@@ -149,6 +154,7 @@ final class NotchModel: ObservableObject {
         switch a {
         case .media: return media.track?.identity ?? ""
         case .ai: return agents.working.map(\.id).joined()
+        case .plugin: return PluginHost.shared.gezeigt?.id ?? ""
         case .peek: return agents.alert?.id ?? ""
         case .notice: return notice?.id.uuidString ?? ""
         default: return ""
@@ -178,9 +184,14 @@ final class NotchModel: ObservableObject {
         // Einstellungen → KI-Status ist offen: die Anzeige als Vorschau zeigen, egal was sonst läuft
         if agents.vorschau, Pref.bool(Pref.aiEnabled) { return .ai }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
+        // Plugins: die Zeile darunter kommt sofort; die Anzeige selbst nach Musik und KI, außer sie hat Vorrang
+        let plugins = PluginHost.shared
+        if plugins.peek != nil, plugins.gezeigt != nil { return .pluginPeek }
+        if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin) { return .plugin }
         if trackPeek, showsCompactMedia, !isDismissed(.media) { return .track }
         if showsCompactMedia, !isDismissed(.media) { return .media }
         if agentIndicator != nil, !isDismissed(.ai) { return .ai }
+        if plugins.gezeigt != nil, !isDismissed(.plugin) { return .plugin }
         return .closed
     }
 
@@ -225,7 +236,7 @@ final class NotchModel: ObservableObject {
         switch target {
         case .expanded: anim = Motion.open
         case .closed: anim = from == .expanded ? Motion.close : Motion.shrink
-        default: anim = from == .expanded ? Motion.close : from == .track ? Motion.close : growth(target)
+        default: anim = from == .expanded ? Motion.close : from.isPeek ? Motion.close : growth(target)
         }
         move(to: target, anim)
     }
@@ -241,7 +252,7 @@ final class NotchModel: ObservableObject {
         motion = (animation, Date())
         fromHeight = bodySize.height
         let opening = a == .expanded && shown != .expanded
-        if a == .track { peekCurve = true } else if a == .expanded { peekCurve = false }
+        if a.isPeek { peekCurve = true } else if a == .expanded { peekCurve = false }
         withAnimation(animation) {
             shown = a
             if !opening { rounded = a }
@@ -269,8 +280,8 @@ final class NotchModel: ObservableObject {
     private func growth(_ a: Activity) -> Animation {
         switch a {
         case .expanded: Motion.open
-        case .media, .ai, .dictation: Motion.growMedia
-        case .track: Motion.trackGrow
+        case .media, .ai, .dictation, .plugin: Motion.growMedia
+        case .track, .pluginPeek: Motion.trackGrow
         default: Motion.grow
         }
     }
@@ -297,7 +308,7 @@ final class NotchModel: ObservableObject {
         if let al = agents.alert { alertContent = al }
         shown = a
         rounded = a
-        peekCurve = a == .track
+        peekCurve = a.isPeek
     }
 
     // MARK: Maße (Körper ohne Ohren)
@@ -305,6 +316,11 @@ final class NotchModel: ObservableObject {
     // Alcoves Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
     var hudWing: CGFloat { 92 }
     var mediaWing: CGFloat { 37 }
+    /// Plugin-Anzeige: so breit, wie der breitere Baustein braucht, zwischen der Musik-Anzeige und 110 pt
+    var pluginWing: CGFloat {
+        let a = PluginHost.shared.gezeigt?.aktivitaet
+        return max(mediaWing, min(110, max(a?.leading?.breite ?? 0, a?.trailing?.breite ?? 0) + 13))
+    }
     /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
     var aiWing: CGFloat {
         max(mediaWing, max(KISlot.breite(.links, agents), KISlot.breite(.rechts, agents)) + 13)
@@ -319,6 +335,8 @@ final class NotchModel: ObservableObject {
         case .ai: return CGSize(width: n.width + aiWing * 2, height: n.height)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
+        case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
+        case .pluginPeek: return CGSize(width: n.width + pluginWing * 2 + 19, height: 73.5)
         case .hud, .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)
         case .notice: return CGSize(width: n.width + (noticeContent?.wing ?? hudWing) * 2, height: n.height)
         case .expanded: return CGSize(width: 345, height: n.height + 143)
@@ -352,7 +370,7 @@ final class NotchModel: ObservableObject {
         switch rounded {
         case .closed: hovering ? 7 : 5.63
         case .expanded: openIdle ? 18.5 : 22
-        case .track: 11.3
+        case .track, .pluginPeek: 11.3
         default: hovering ? 10.3 : 9.1
         }
     }
@@ -363,13 +381,13 @@ final class NotchModel: ObservableObject {
         switch rounded {
         case .closed: hovering ? 14.6 : 14.1
         case .expanded: openIdle ? 39.7 : 41.5
-        case .track: 25.7
+        case .track, .pluginPeek: 25.7
         default: hovering ? 16.6 : 16.1
         }
     }
 
     /// 1 = Kurven der geöffneten Form (siehe NotchShape)
-    var openness: CGFloat { rounded == .expanded || rounded == .track ? 1 : 0 }
+    var openness: CGFloat { rounded == .expanded || rounded.isPeek ? 1 : 0 }
 
     /// Beim Öffnen festgehalten: Es läuft keine Musik und lief auch eben keine. Alcove zeigt dann eine ruhigere
     /// Fassung der geöffneten Ansicht (etwas kleinere Ohren und Ecken, Cover klein, aber nicht abgedunkelt).
@@ -487,6 +505,7 @@ final class NotchModel: ObservableObject {
     /// Etwas zum Zeigen da? Ohne Inhalt bleibt die Notch zu, statt eine leere Fläche zu öffnen.
     var hasExpandedContent: Bool {
         (Pref.bool(Pref.enableNowPlaying) && media.track != nil) || !agents.relevant.isEmpty
+            || PluginHost.shared.gezeigt?.aktivitaet.expanded != nil
             || (Pref.bool(Pref.enableCalendar) && Pref.string(Pref.idleActivity) == "calendar" && calendar.authorized)
     }
 
@@ -499,8 +518,29 @@ final class NotchModel: ObservableObject {
         update()
     }
 
+    /// Was die geöffnete Notch zeigt. Beim Öffnen festgelegt: das, was gerade kompakt zu sehen war.
+    enum OpenSource: Equatable { case media, ai, plugin(String), rest }
+    @Published private(set) var openSource = OpenSource.rest
+
+    private func sourceForOpening() -> OpenSource {
+        switch shown {
+        case .media, .track: return .media
+        case .ai, .peek: return agents.relevant.isEmpty ? .rest : .ai
+        case .plugin, .pluginPeek:
+            if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }
+            fallthrough
+        default:
+            // Nichts Passendes zu sehen: Musik nur, wenn sie läuft oder eben lief, sonst die KI-Chats, sonst ein Plugin
+            if Pref.bool(Pref.enableNowPlaying), media.track != nil, mediaLive || agents.relevant.isEmpty { return .media }
+            if !agents.relevant.isEmpty { return .ai }
+            if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }
+            return .rest
+        }
+    }
+
     func setExpanded(_ on: Bool) {
         guard on != wantsExpanded, !on || hasExpandedContent else { return }
+        if on { openSource = sourceForOpening() }
         wantsExpanded = on
         if on {
             openIdle = !mediaLive

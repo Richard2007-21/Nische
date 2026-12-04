@@ -60,6 +60,13 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
                                     trailing: .battery(level: 64, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        // Knopf eines Plugins drücken („plugin:knopf:<Plugin>:<Knopf>“) oder den Stand ins Protokoll („plugin:stand“)
+        case "plugin":
+            let host = PluginHost.shared
+            if p.count > 3, p[1] == "knopf" { host.knopf(p[2], PluginButton(id: p[3])) }
+            else {
+                Probe.log("plugin stand geladen=\(host.plugins.map { "\($0.id)\(host.istAn($0) ? "+" : "-")\($0.fehler.map { " FEHLER \($0)" } ?? "")" }) zeigt=\(host.gezeigt?.id ?? "–") aktiv=\(host.aktivitaeten.keys.sorted()) zeile=\(host.peek?.text ?? "–") form=\(model.shown)")
+            }
         // Punkte der KI-Anzeige von Hand in einen Stand setzen (hält nur bis zum nächsten Lesen der Chats, etwa 3 s)
         case "punkte":
             let namen: [String: Stand] = ["ruhe": .ruhe, "fertig": .fertig, "denkt": .denkt, "werkzeug": .werkzeug,

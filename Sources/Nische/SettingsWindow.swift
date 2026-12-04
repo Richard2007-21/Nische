@@ -7,7 +7,7 @@ import ServiceManagement
 /// Einstellungen wie bei Alcove (gemessen, siehe Vorlage.md): Seitenleiste mit Gruppen, Karten,
 /// Kacheln mit Vorschau statt Segmentschaltern. Bausteine aus BarDrop.
 enum SettingsWindowFactory {
-    static let size = NSSize(width: 620, height: 560)
+    static let size = NSSize(width: 620, height: 650)
 
     static func make() -> NSWindow {
         let window = SettingsNSWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -59,7 +59,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai, dictation
+    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai, dictation, plugins
     var id: String { rawValue }
 
     var title: String {
@@ -73,6 +73,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .nowPlaying: "Now Playing"
         case .ai: "KI-Status"
         case .dictation: "Diktat"
+        case .plugins: "Plugins"
         }
     }
 
@@ -87,6 +88,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .nowPlaying: "play.fill"
         case .ai: "text.bubble.fill"
         case .dictation: "mic.fill"
+        case .plugins: "puzzlepiece.extension.fill"
         }
     }
 
@@ -101,6 +103,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
         case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
+        case .plugins: Color(red: 0.36, green: 0.72, blue: 0.42)
         }
     }
 
@@ -160,6 +163,8 @@ struct SettingsRoot: View {
             row(.ai)
             group("Eingabe")
             row(.dictation)
+            group("Erweiterungen")
+            row(.plugins)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -208,6 +213,7 @@ struct SettingsRoot: View {
             case .nowPlaying: NowPlayingPane()
             case .ai: AIPane()
             case .dictation: DiktatPane()
+            case .plugins: PluginPane()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

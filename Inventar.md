@@ -104,3 +104,17 @@ Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Di
 - [ ] Mikrofon wählen, Mikrofon dauerhaft offen (schnellerer Start)
 - [ ] Aufnahmen als Tondatei behalten, nach dem Einfügen automatisch Enter senden
 - [ ] Anderes Symbol links statt des Mikrofons (Richard überlegt noch)
+
+### Plugins (Schnittstelle wie die Live-Aktivitäten der Dynamic Island)
+Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugins`, Beispiele in `Plugins/` (werden in die App kopiert).
+- [x] Plugin = Ordner mit `manifest.json` (Aufbau wie BarDrop-Plugins) und JavaScript, in `~/Library/Application Support/Nische/Plugins`
+- [x] Feste Bereiche: links, rechts, Zeile darunter (wie beim Titelwechsel), geöffnete Ansicht mit Kopf, Zeilen, Balken und Knöpfen
+- [x] Form und Bewegung der Notch sind für Plugins nicht erreichbar (eigene Zustände `plugin` und `pluginPeek` mit den Maßen und Federn der Musik-Anzeige)
+- [x] Bausteine: Symbol, Text, Bild, Ring, Countdown und Stoppuhr (zählen von selbst), die drei Punkte, bis zu drei nebeneinander
+- [x] Skript läuft je Plugin in eigener Warteschlange (hängt es, läuft die Notch weiter); Netz und Programme nur mit Recht im Manifest; kleiner Speicher je Plugin
+- [x] Einstellungen → Plugins: ein- und ausschalten, „Vor Musik und KI-Status zeigen“, Ordner öffnen, neu laden, Fehler des Skripts
+- [x] Aktivität von außen ohne Plugin: `Nische --aktivitaet '<JSON>'`
+- [x] Beispiele: Kurzzeitwecker (alle Bereiche, Knöpfe), Systemlast (Recht „run“)
+- [x] Geöffnete Notch zeigt, was kompakt zu sehen war: KI-Anzeige → Chats mit Limits, Musik → Player, Plugin → seine Ansicht
+- [ ] Mehrere Aktivitäten zugleich sichtbar (das iPhone zeigt eine zweite klein daneben), Wechsel zwischen ihnen in der geöffneten Ansicht
+- [ ] Einstellungen je Plugin (eigene Felder), Plugins aus einer Datei installieren, Liste zum Laden

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "de.nische.kurzzeitwecker",
+  "name": { "de": "Kurzzeitwecker", "en": "Timer" },
+  "description": { "de": "25 Minuten herunterzählen, mit Start, Pause und Zurück in der geöffneten Notch.", "en": "Counts down 25 minutes." },
+  "version": "1.0",
+  "author": "Nische",
+  "icon": { "symbol": "timer", "color": "#FF9F0A" },
+  "script": "main.js",
+  "permissions": []
+}
