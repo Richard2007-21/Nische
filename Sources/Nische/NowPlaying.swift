@@ -51,6 +51,8 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var trackChange = 0
     /// Wann zuletzt abgespielt wurde (für die Ruhedauer nach dem Pausieren)
     private(set) var lastPlaying = Date.distantPast
+    /// Favorit (Stern) des laufenden Titels, nur bei Apple Music bekannt
+    @Published private(set) var favorite: Bool?
 
     /// Nur für den Probelauf (`--probe`): ein anderes Cover einsetzen, um die Wende-Animation aufzunehmen.
     func probeArtwork(_ image: NSImage?) { artwork = image }
@@ -78,6 +80,7 @@ final class NowPlayingService: ObservableObject {
     }
 
     func start() {
+        watchApps()
         guard process == nil, let args = adapterArgs(["stream", "--no-diff", "--debounce=40"]) else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
@@ -92,7 +95,7 @@ final class NowPlayingService: ObservableObject {
             let d = h.availableData
             if d.isEmpty { h.readabilityHandler = nil; return }
             parser.feed(d) { payload, art in
-                Task { @MainActor in self?.restartDelay = 1; self?.apply(payload, prepared: art) }
+                Task { @MainActor in self?.restartDelay = 1; self?.fromSystem(payload, art) }
             }
         }
         p.terminationHandler = { [weak self] _ in
@@ -177,6 +180,167 @@ final class NowPlayingService: ObservableObject {
         }
     }
 
+    // MARK: Quelle „Apple Music“ oder „Spotify“ (statt „Jetzt läuft“ des Systems)
+
+    private var watching = false
+    private var activeSource = ""
+    private var appTimer: Timer?
+    /// Cover, das zuletzt aus der App kam, mit der Kennung des Titels
+    private var appArtwork: (id: String, art: PreparedArtwork)?
+    private var artworkRetry: String?
+    /// Was „Jetzt läuft“ des Systems zuletzt meldete (Cover als Ersatz, wenn die App selbst keins liefert)
+    private var systemBundle = ""
+    private var systemArtwork: PreparedArtwork?
+
+    private func watchApps() {
+        guard !watching else { return }
+        watching = true
+        activeSource = Pref.string(Pref.mediaSource)
+        for app in [MediaApp.music, .spotify] {
+            DistributedNotificationCenter.default().addObserver(forName: app.notification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.appChanged(app) }
+            }
+        }
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+                let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                Task { @MainActor in
+                    guard let self, let app = MediaApp.chosen, app.bundleID == id else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.refreshApp() }
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.sourceMayHaveChanged() }
+        }
+        if MediaApp.chosen != nil { startAppTimer(); refreshApp() }
+    }
+
+    private func sourceMayHaveChanged() {
+        let now = Pref.string(Pref.mediaSource)
+        guard now != activeSource else { return }
+        activeSource = now
+        clear()
+        if MediaApp.chosen != nil {
+            startAppTimer()
+            refreshApp()
+        } else {
+            appTimer?.invalidate(); appTimer = nil
+            // Adapter neu starten: Er meldet dann den aktuellen Stand samt Cover noch einmal
+            stop(); start()
+        }
+    }
+
+    private func clear() {
+        track = nil; artwork = nil; lastArtworkHash = nil; lastIdentity = nil
+        favorite = nil; appArtwork = nil; artworkRetry = nil
+    }
+
+    private func startAppTimer() {
+        appTimer?.invalidate()
+        // Die Apps melden Titel und Pause von selbst, aber kein Springen im Titel: beim Abspielen nachsehen
+        appTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in if self?.track?.playing == true { self?.refreshApp() } }
+        }
+    }
+
+    /// Meldung aus „Jetzt läuft“ des Systems. Ist eine App als Quelle gewählt, zählt sie nicht.
+    private func fromSystem(_ p: [String: Any], _ art: PreparedArtwork?) {
+        let bundle = p["parentApplicationBundleIdentifier"] as? String ?? p["bundleIdentifier"] as? String ?? ""
+        if (p["title"] as? String ?? "").isEmpty {
+            systemBundle = ""; systemArtwork = nil
+        } else {
+            if bundle != systemBundle || p["artworkKey"] == nil { systemArtwork = nil }
+            systemBundle = bundle
+            if let art { systemArtwork = art }
+        }
+        guard MediaApp.chosen == nil else { return }
+        let before = lastIdentity
+        apply(p, prepared: art)
+        if track?.bundleID == MediaApp.music.bundleID {
+            if lastIdentity != before { favorite = nil; refreshFavorite() }
+        } else {
+            favorite = nil
+        }
+    }
+
+    /// Musik oder Spotify hat einen Wechsel gemeldet
+    private func appChanged(_ app: MediaApp) {
+        if MediaApp.chosen == app {
+            refreshApp()
+        } else if MediaApp.chosen == nil, app == .music, track?.bundleID == app.bundleID {
+            // Auch der Stern kann in Musik selbst umgeschaltet worden sein
+            refreshFavorite()
+        }
+    }
+
+    private func refreshFavorite() {
+        MediaAppScripts.shared.favorite { [weak self] f in
+            guard let self, self.track?.bundleID == MediaApp.music.bundleID else { return }
+            self.favorite = f
+        }
+    }
+
+    /// Stand der gewählten App holen und wie eine Meldung des Systems übernehmen
+    private func refreshApp() {
+        guard let app = MediaApp.chosen else { return }
+        guard app.running else {
+            if track != nil { clear() }
+            return
+        }
+        MediaAppScripts.shared.read(app, knownID: appArtwork?.id) { [weak self] state in
+            guard let self, MediaApp.chosen == app else { return }
+            guard let state else {
+                if self.track != nil { self.clear() }
+                return
+            }
+            // Ohne Änderung nichts neu setzen (alle 2 s käme sonst ein neuer Stand in die Ansicht)
+            if let t = self.track, state.artwork == nil, t.title == state.title, t.artist == state.artist, t.album == state.album,
+               t.playing == state.playing, abs(t.elapsed(at: Date()) - state.position) < 1.2,
+               abs(t.duration - state.duration) < 0.5, self.favorite == state.favorite {
+                return
+            }
+            var p: [String: Any] = [
+                "title": state.title, "artist": state.artist, "album": state.album, "bundleIdentifier": app.bundleID,
+                "duration": state.duration, "elapsedTime": state.position, "playbackRate": 1.0, "playing": state.playing,
+            ]
+            var art = state.artwork
+            if let art { self.appArtwork = (state.id, art) }
+            else if let known = self.appArtwork, known.id == state.id { p["artworkKey"] = known.art.key }
+            else if self.systemBundle == app.bundleID, let s = self.systemArtwork {
+                // Die App gab kein Cover her (kommt bei gestreamten Titeln vor): das aus „Jetzt läuft“ nehmen
+                art = s
+            }
+            if let art { p["artworkKey"] = art.key }
+            self.apply(p, prepared: art)
+            self.favorite = state.favorite
+            if art == nil, p["artworkKey"] == nil, self.artworkRetry != state.id {
+                // Das Cover lädt in der App oft erst kurz nach dem Titelwechsel: einmal nachfragen
+                self.artworkRetry = state.id
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.refreshApp() }
+            }
+        }
+    }
+
+    /// Stern: Favorit in Apple Music umschalten
+    func toggleFavorite() {
+        guard track?.bundleID == MediaApp.music.bundleID else { return }
+        let on = !(favorite ?? false)
+        favorite = on
+        MediaAppScripts.shared.setFavorite(on) { [weak self] f in
+            guard let self, self.track?.bundleID == MediaApp.music.bundleID else { return }
+            if let f { self.favorite = f } else { self.favorite = !on }
+        }
+    }
+
+    /// Befehl an die gewählte App; danach den Stand neu holen
+    private func appCommand(_ app: MediaApp, _ command: String) {
+        MediaAppScripts.shared.send(app, command) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.refreshApp() }
+        }
+    }
+
     // MARK: Steuerung
 
     func send(_ cmd: Int) { run(["send", String(cmd)]) }
@@ -186,12 +350,16 @@ final class NowPlayingService: ObservableObject {
         let wasPlaying = t.playing
         t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.playing.toggle()
         track = t
+        if let app = MediaApp.chosen { appCommand(app, wasPlaying ? "pause" : "play"); return }
         if t.commands.contains(wasPlaying ? 1 : 0) || t.commands.isEmpty { send(wasPlaying ? 1 : 0) } else { send(2) }
     }
     func next() {
+        if let app = MediaApp.chosen { appCommand(app, "next track"); return }
         if let t = track, t.prefersSeconds { skip(t.skipInterval) } else { send(4) }
     }
     func previous() {
+        // Musik: „back track“ springt wie die Taste erst an den Anfang, dann zum Titel davor (Spotify macht das von selbst)
+        if let app = MediaApp.chosen { appCommand(app, app == .music ? "back track" : "previous track"); return }
         if let t = track, t.prefersSeconds { skip(-t.skipInterval) } else { send(5) }
     }
     private func skip(_ d: Double) {
@@ -200,10 +368,23 @@ final class NowPlayingService: ObservableObject {
     }
     func seek(to seconds: Double) {
         if var t = track { t.elapsed = seconds; t.timestamp = Date(); track = t }
+        if let app = MediaApp.chosen { appCommand(app, "set player position to \(seconds)"); return }
         run(["seek", String(Int(seconds * 1_000_000))])
     }
-    func toggleShuffle() { send(6) }
-    func toggleRepeat() { send(7) }
+    func toggleShuffle() {
+        switch MediaApp.chosen {
+        case .music: appCommand(.music, "set shuffle enabled to not shuffle enabled")
+        case .spotify: appCommand(.spotify, "set shuffling to not shuffling")
+        case nil: send(6)
+        }
+    }
+    func toggleRepeat() {
+        switch MediaApp.chosen {
+        case .music: appCommand(.music, "if song repeat is off then\nset song repeat to all\nelse if song repeat is all then\nset song repeat to one\nelse\nset song repeat to off\nend if")
+        case .spotify: appCommand(.spotify, "set repeating to not repeating")
+        case nil: send(7)
+        }
+    }
     func copyTitle() {
         guard let t = track else { return }
         NSPasteboard.general.clearContents()

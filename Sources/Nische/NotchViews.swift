@@ -559,12 +559,21 @@ struct ControlsRow: View {
                 ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 28) { media.togglePlayPause() }
                 ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : "goforward.15", size: 18) { media.next() }
             }
-            if let extra {
+            if track.bundleID == MediaApp.music.bundleID {
+                // Läuft Apple Music, steht links immer der Stern (Favorit), wie bei Alcove
+                ControlButton(symbol: media.favorite == true ? "star.fill" : "star", size: 17, dim: media.favorite != true) { media.toggleFavorite() }
+                    .offset(x: -130.5)
+            } else if let extra {
                 ControlButton(symbol: extra.symbol, size: 17, dim: true, action: extra.action)
                     .offset(x: -130.5)
             }
-            // Der eingebaute Lautsprecher trägt bei Alcove das MacBook mit Aussparung
-            ControlButton(symbol: device == "laptopcomputer" ? "macbook" : device, size: 18, dim: true) { AudioOutput.showMenu() }
+            // Der eingebaute Lautsprecher trägt bei Alcove das MacBook mit Aussparung.
+            // Nur Anzeige: Das Menü zur Wahl der Ausgabe (AudioOutput.showMenu) ist vorerst abgeschaltet,
+            // es erschien verschwommen hinter dem Hof der Notch (Richard, 04.12.2026).
+            Image(systemName: device == "laptopcomputer" ? "macbook" : device)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color(white: 0.47))
+                .frame(width: 47, height: 46)
                 .offset(x: 130.5)
         }
         .frame(maxWidth: .infinity)

@@ -60,6 +60,12 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
                                     trailing: .battery(level: 64, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        // Steuerung wie die Knöpfe im Player (geht an die gewählte Quelle) und Stand ins Protokoll
+        case "spiel": model.media.togglePlayPause()
+        case "weiter": model.media.next()
+        case "stand":
+            let t = model.media.track
+            Probe.log("stand titel=\(t?.title ?? "–") app=\(t?.bundleID ?? "–") playing=\(t?.playing ?? false) pos=\(Int(t?.elapsed(at: Date()) ?? -1)) dauer=\(Int(t?.duration ?? -1)) cover=\(model.media.artwork != nil) stern=\(model.media.favorite.map { "\($0)" } ?? "–")")
         case "cover":
             // Einfarbiges Testbild, jedes Mal eine andere Farbe
             coverTurn += 1

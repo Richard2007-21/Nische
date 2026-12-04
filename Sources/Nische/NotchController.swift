@@ -178,8 +178,6 @@ final class NotchController {
             let menuBar = s.frame.maxY - s.visibleFrame.maxY
             size = CGSize(width: 190, height: max(24, menuBar > 0 ? menuBar : 24))
         }
-        size.width += Pref.double(Pref.notchWidthAdjust)
-        size.height += Pref.double(Pref.notchHeightAdjust)
         if model.notchSize != size { model.notchSize = size }
 
         panel.sharingType = Pref.bool(Pref.hideFromCapture) ? .none : .readOnly

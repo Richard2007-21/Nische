@@ -1,0 +1,139 @@
+import AppKit
+
+/// Musik-Apps, die Nische direkt befragt (Einstellung „Quelle“), statt über „Jetzt läuft“ des Systems.
+/// So zeigt die Notch nur diese App, auch wenn gerade ein Browser-Video „Jetzt läuft“ übernommen hat.
+/// Alcove macht es genauso: Mitteilungen der Apps (`com.apple.Music.playerInfo`,
+/// `com.spotify.client.PlaybackStateChanged`) und Apple Events. Braucht einmalig die Freigabe
+/// „Nische möchte Musik steuern“ (Datenschutz & Sicherheit → Automation).
+enum MediaApp: String {
+    case music, spotify
+
+    var bundleID: String { self == .music ? "com.apple.Music" : "com.spotify.client" }
+    /// Mitteilung, die die App bei jedem Wechsel (Titel, Abspielen, Pause) verschickt
+    var notification: Notification.Name {
+        Notification.Name(self == .music ? "com.apple.Music.playerInfo" : "com.spotify.client.PlaybackStateChanged")
+    }
+    /// Nie von selbst starten: Ein Apple Event an eine beendete App würde sie öffnen
+    var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
+
+    /// Die in den Einstellungen gewählte App; nil bei „Jetzt läuft“
+    static var chosen: MediaApp? { MediaApp(rawValue: Pref.string(Pref.mediaSource)) }
+}
+
+struct MediaAppState: @unchecked Sendable {
+    var title: String
+    var artist: String
+    var album: String
+    var duration: Double
+    var position: Double
+    var playing: Bool
+    /// Kennung des Titels in der App (für das Cover: nur bei einem neuen Titel laden)
+    var id: String
+    /// Nur Apple Music: Favorit (Stern)
+    var favorite: Bool?
+    var artwork: PreparedArtwork?
+}
+
+/// Führt die AppleScripts aus, nacheinander und außerhalb des Hauptthreads (eine hängende App soll die Notch nicht anhalten).
+final class MediaAppScripts: @unchecked Sendable {
+    static let shared = MediaAppScripts()
+    private let queue = DispatchQueue(label: "Nische.MediaAppScripts", qos: .userInitiated)
+    private var compiled: [String: NSAppleScript] = [:]
+
+    private func run(_ app: MediaApp, _ body: String) -> NSAppleEventDescriptor? {
+        guard app.running else { return nil }
+        let source = "with timeout of 3 seconds\ntell application id \"\(app.bundleID)\"\n\(body)\nend tell\nend timeout"
+        let script: NSAppleScript
+        if let s = compiled[source] { script = s } else {
+            guard let s = NSAppleScript(source: source) else { return nil }
+            compiled[source] = s
+            script = s
+        }
+        var error: NSDictionary?
+        let result = script.executeAndReturnError(&error)
+        if let error {
+            Probe.logAnywhere("skript \(app.rawValue) fehler \(error[NSAppleScript.errorNumber] ?? "?") \(error[NSAppleScript.errorMessage] ?? "")")
+            return nil
+        }
+        return result
+    }
+
+    /// Stand der App. `knownID`: Titel, dessen Cover schon da ist (dann wird es nicht noch einmal geholt).
+    /// Ergebnis nil: App läuft nicht, spielt nichts oder die Freigabe fehlt.
+    func read(_ app: MediaApp, knownID: String?, done: @escaping @MainActor (MediaAppState?) -> Void) {
+        queue.async {
+            let state = self.state(app, knownID: knownID)
+            Task { @MainActor in done(state) }
+        }
+    }
+
+    private func state(_ app: MediaApp, knownID: String?) -> MediaAppState? {
+        let body: String
+        switch app {
+        case .music:
+            body = """
+            if player state is stopped then return {}
+            set t to current track
+            set f to false
+            try
+            set f to favorited of t
+            end try
+            set d to 0
+            try
+            set d to duration of t
+            end try
+            return {name of t, artist of t, album of t, d, player position, (player state is playing), f, (persistent ID of t), ""}
+            """
+        case .spotify:
+            body = """
+            if player state is stopped then return {}
+            set t to current track
+            return {name of t, artist of t, album of t, (duration of t) / 1000, player position, (player state is playing), false, id of t, artwork url of t}
+            """
+        }
+        guard let r = run(app, body), r.numberOfItems >= 9 else { return nil }
+        func text(_ i: Int) -> String { r.atIndex(i)?.stringValue ?? "" }
+        var s = MediaAppState(title: text(1), artist: text(2), album: text(3),
+                              duration: r.atIndex(4)?.doubleValue ?? 0, position: r.atIndex(5)?.doubleValue ?? 0,
+                              playing: r.atIndex(6)?.booleanValue ?? false, id: text(8),
+                              favorite: app == .music ? r.atIndex(7)?.booleanValue : nil)
+        guard !s.title.isEmpty else { return nil }
+        if s.id != knownID {
+            var data: Data?
+            switch app {
+            case .music: data = run(app, "return raw data of artwork 1 of current track")?.data
+            case .spotify: data = URL(string: text(9)).flatMap { try? Data(contentsOf: $0) }
+            }
+            if let data, !data.isEmpty, let image = NSImage(data: data), image.size.width > 0 {
+                var h = Hasher()
+                h.combine(app.rawValue); h.combine(s.id)
+                s.artwork = PreparedArtwork(key: h.finalize(), image: image, color: image.averageColor ?? .white)
+            }
+        }
+        return s
+    }
+
+    /// Befehl ohne Ergebnis (Abspielen, Weiter, Springen …)
+    func send(_ app: MediaApp, _ command: String, done: (@MainActor () -> Void)? = nil) {
+        queue.async {
+            _ = self.run(app, command)
+            if let done { Task { @MainActor in done() } }
+        }
+    }
+
+    /// Favorit des laufenden Titels in Apple Music lesen
+    func favorite(done: @escaping @MainActor (Bool?) -> Void) {
+        queue.async {
+            let f = self.run(.music, "if player state is stopped then return false\nreturn favorited of current track")?.booleanValue
+            Task { @MainActor in done(f) }
+        }
+    }
+
+    /// Favorit setzen; meldet den Stand zurück, den Musik danach wirklich hat
+    func setFavorite(_ on: Bool, done: @escaping @MainActor (Bool?) -> Void) {
+        queue.async {
+            let f = self.run(.music, "set favorited of current track to \(on)\nreturn favorited of current track")?.booleanValue
+            Task { @MainActor in done(f) }
+        }
+    }
+}

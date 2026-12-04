@@ -22,6 +22,7 @@ enum Pref {
     static let hideWhenSourceFront = "hideWhenSourceFront"
     static let hideTitleExtras = "hideTitleExtras"
     static let extraControl = "extraControl" // none, shuffle, repeat, copy
+    static let mediaSource = "mediaSource" // system (Jetzt läuft), music, spotify
     static let enableBattery = "enableBattery"
     static let lowBatteryThreshold = "lowBatteryThreshold"
     static let warnOnLowBattery = "warnOnLowBattery"
@@ -46,8 +47,6 @@ enum Pref {
     static let swipeToDismiss = "swipeToDismiss"
     static let calendarSound = "calendarSound"
     static let hourlyChime = "hourlyChime"
-    static let notchWidthAdjust = "notchWidthAdjust"
-    static let notchHeightAdjust = "notchHeightAdjust"
 
     // Now Playing
     static let enableNowPlaying = "enableNowPlaying"
@@ -95,6 +94,7 @@ enum Pref {
             hideWhenSourceFront: false,
             hideTitleExtras: false,
             extraControl: "none",
+            mediaSource: "system",
             enableBattery: true,
             lowBatteryThreshold: 20.0,
             warnOnLowBattery: true,
@@ -119,8 +119,6 @@ enum Pref {
             swipeToDismiss: true,
             calendarSound: false,
             hourlyChime: false,
-            notchWidthAdjust: 0.0,
-            notchHeightAdjust: 0.0,
             enableNowPlaying: true,
             swipeToSkip: true,
             artworkFlip: true,

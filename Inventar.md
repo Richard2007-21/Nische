@@ -51,11 +51,12 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Anzeige, Ruhedauer (hideIdleDuration), Wellenform-Farbe, Wellenform, Cover drehen
 - [x] Bei offener App ausblenden, Titelzusätze ausblenden, Extra-Knopf
 - [x] Neuen Titel beim Titelwechsel kurz unter der Notch zeigen (abschaltbar)
-- [ ] Extra-Knopf „Gefällt mir“ (Stern), bei Alcove `controlChoice = like`
+- [x] Stern (Favorit) links im Player, immer wenn Apple Music läuft; setzt `favorited` des Titels in Musik (bei Alcove die Wahl `controlChoice = like`)
 - [-] Titel-Abzeichen: MediaRemote liefert über den Adapter keine Explicit-/Format-Angabe
 - [ ] Verlauf als Farbe (Gradient wie Alcove)
 - [ ] Live-Wellenform aus dem Ton (braucht Audioaufnahme-Freigabe)
-- [ ] Quelle: Automatisch / Musik / Spotify / System
+- [x] Quelle: Jetzt läuft (System) / Apple Music / Spotify. Bei Musik und Spotify fragt Nische die App direkt (Mitteilungen der App und AppleScript, siehe MediaApps.swift), braucht einmal die Freigabe unter Automation. Spotify ist ungetestet (auf Richards Mac nicht installiert). „Automatisch“ fehlt noch.
+- [-] Menü zur Wahl der Tonausgabe im Player: vorerst abgeschaltet (erschien verschwommen hinter dem Hof), das Symbol ist nur Anzeige
 - [x] Restzeit oder Länge (auch per Klick auf die Zeit)
 - [ ] Rechtsklickmenü der Medien (Zurück, Weiter, Quelle, Geschwindigkeit, Link kopieren)
 ### Kalender

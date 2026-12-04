@@ -45,6 +45,7 @@ cat > $APP/Contents/Info.plist <<P
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Nische zeigt deine nächsten Termine in der Notch.</string>
+<key>NSAppleEventsUsageDescription</key><string>Nische liest den laufenden Titel aus Musik und Spotify und setzt den Favoriten-Stern.</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Nische zeigt den Akkustand verbundener Kopfhörer.</string>
 </dict></plist>
 P

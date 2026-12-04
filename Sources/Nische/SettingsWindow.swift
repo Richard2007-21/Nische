@@ -351,8 +351,6 @@ private struct GeneralPane: View {
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
     @AppStorage(Pref.displayChoice) var display = "builtin"
     @AppStorage(Pref.idleActivity) var idle = "calendar"
-    @AppStorage(Pref.notchWidthAdjust) var widthAdjust = 0.0
-    @AppStorage(Pref.notchHeightAdjust) var heightAdjust = 0.0
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -394,11 +392,6 @@ private struct GeneralPane: View {
                 ToggleRow("Wischen zum Öffnen", isOn: $swipeToToggle)
                 ToggleRow("Wischen zum Überspringen", isOn: $swipeToSkip)
                 ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
-            }
-
-            SettingsSection("Feinabstimmung") {
-                SliderRow("Breite", value: $widthAdjust, range: -20...20, step: 1) { v in v == 0 ? "Auto" : String(format: "%+.0f", v) }
-                SliderRow("Höhe", value: $heightAdjust, range: -6...6, step: 1) { v in v == 0 ? "Auto" : String(format: "%+.0f", v) }
             }
         }
     }
@@ -504,12 +497,14 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.hideTitleExtras) var extras = false
     @AppStorage(Pref.extraControl) var control = "none"
     @AppStorage(Pref.showRemainingTime) var remaining = true
+    @AppStorage(Pref.mediaSource) var source = "system"
 
     var body: some View {
         SettingsPage {
             SettingsSection {
                 MasterToggle(pane: .nowPlaying, isOn: $enabled)
                 if enabled {
+                    PickerRow("Quelle", selection: $source, options: [("system", "Jetzt läuft"), ("music", "Apple Music"), ("spotify", "Spotify")], menu: true)
                     SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
                     TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Hell")]) { v, _ in
                         HStack(spacing: 2.5) {
