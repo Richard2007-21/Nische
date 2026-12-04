@@ -27,6 +27,9 @@ P
 (cd $F && ln -sfn A Versions/Current && ln -sfn Versions/Current/MediaRemoteAdapter MediaRemoteAdapter && ln -sfn Versions/Current/Resources Resources)
 cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
 
+# App-Symbol (gezeichnet mit Resources/logo.py)
+cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
+
 cat > $APP/Contents/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -35,6 +38,7 @@ cat > $APP/Contents/Info.plist <<P
 <key>CFBundleIdentifier</key><string>de.johann.nische</string>
 <key>CFBundleExecutable</key><string>Nische</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
