@@ -206,24 +206,28 @@ final class T3Daten {
     }
 }
 
-/// Meldet Änderungen an der Datenbank, statt ständig abzufragen.
+/// Meldet Änderungen an Dateien, statt ständig abzufragen.
 final class Beobachter {
     private var stream: FSEventStreamRef?
-    private let aktion: () -> Void
+    private let aktion: ([String]) -> Void
 
     private let nur: String?
-    init(pfad: String = T3Daten.ordner.path, nur: String? = "statev2.sqlite", _ aktion: @escaping () -> Void) {
+    convenience init(pfad: String = T3Daten.ordner.path, nur: String? = "statev2.sqlite", _ aktion: @escaping () -> Void) {
+        self.init(pfade: [pfad], nur: nur) { _ in aktion() }
+    }
+    /// Mit den geänderten Pfaden (z. B. welche Protokolle von Claude Code)
+    init(pfade: [String], nur: String?, latenz: Double = 0.25, _ aktion: @escaping ([String]) -> Void) {
         self.aktion = aktion
         self.nur = nur
         var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                        retain: nil, release: nil, copyDescription: nil)
         let cb: FSEventStreamCallback = { _, info, n, pfade, _, _ in
             let selbst = Unmanaged<Beobachter>.fromOpaque(info!).takeUnretainedValue()
-            let liste = unsafeBitCast(pfade, to: NSArray.self) as! [String]
-            if liste.prefix(n).contains(where: { selbst.nur.map($0.contains) ?? true }) { selbst.aktion() }
+            let liste = (unsafeBitCast(pfade, to: NSArray.self) as! [String]).prefix(n).filter { p in selbst.nur.map(p.contains) ?? true }
+            if !liste.isEmpty { selbst.aktion(Array(liste)) }
         }
-        stream = FSEventStreamCreate(nil, cb, &ctx, [pfad] as CFArray,
-                                     FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.25,
+        stream = FSEventStreamCreate(nil, cb, &ctx, pfade as CFArray,
+                                     FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latenz,
                                      UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes))
         FSEventStreamSetDispatchQueue(stream!, .main)
         FSEventStreamStart(stream!)

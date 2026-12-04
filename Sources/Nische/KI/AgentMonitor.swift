@@ -19,6 +19,12 @@ final class AgentMonitor: ObservableObject {
     /// Fertig, Fehler oder Frage, die du noch nicht gesehen hast
     @Published fileprivate(set) var unseen: Set<String> = []
     @Published var alert: AgentAlert?
+    /// Limits des Abos und Modell des wichtigsten Chats (aus T3 Codes Protokollen)
+    @Published fileprivate(set) var limits: KILimits?
+    /// Die drei Punkte aus Threepoint: ein Lauf für die Notch, damit jede Figur weich in die nächste übergeht
+    let punkte = PunkteLauf()
+    /// ClaudeCode hält seinen Stand in statischen Variablen: Lesen (Hintergrund) und Dateimeldungen nicht gleichzeitig
+    nonisolated static let claudeLock = NSLock()
 
     private let daten = T3Daten()
     private let chatApps = ChatApps()
@@ -66,6 +72,41 @@ final class AgentMonitor: ObservableObject {
         }
     }
 
+    /// Der Chat, der dich gerade braucht: wartet vor Fehler vor Limit vor neu fertig, bei Gleichstand der jüngste (wie Threepoint)
+    var aktion: Chat? {
+        chats.filter { c in
+            c.zustand == .frage || ([.fertig, .fehler, .limit].contains(c.zustand) && unseen.contains(Self.key(c)))
+        }.max { (Self.stand($0), $0.seit) < (Self.stand($1), $1.seit) }
+    }
+
+    /// Schimmer beim Denken und Schreiben, Karussell nur bei Werkzeugen
+    static func stand(_ c: Chat) -> Stand {
+        switch c.zustand {
+        case .ruhe: .ruhe
+        case .fertig: .fertig
+        case .arbeitet: c.werkzeug ? .werkzeug : .denkt
+        case .limit: .limit
+        case .fehler: .fehler
+        case .frage: .wartet
+        }
+    }
+
+    /// Stand der Punkte in der Notch, wie Threepoints Symbol in der Menüleiste
+    var stand: Stand {
+        guard Pref.bool(Pref.aiEnabled) else { return .ruhe }
+        return aktion.map(Self.stand) ?? (working.map(Self.stand).max() ?? .ruhe)
+    }
+
+    /// Chat, um den es in der Anzeige geht
+    var lead: Chat? { relevant.first }
+    /// Seit wann der wichtigste laufende Chat arbeitet (für „Arbeitszeit“)
+    var arbeitetSeit: Date? { (lead?.zustand == .arbeitet ? lead : working.max { $0.seit < $1.seit })?.seit }
+    /// Kurzer Name des Modells, sonst der Anbieter
+    var modellKurz: String {
+        if let m = limits?.modell, !m.isEmpty { return LimitLeser.kurz(m) }
+        return String((lead?.anbieter.name ?? "KI").prefix(8))
+    }
+
     /// Wie die Notch-Flügel aussehen sollen
     var indicator: AgentIndicator? {
         guard Pref.bool(Pref.aiEnabled) else { return nil }
@@ -85,6 +126,14 @@ final class AgentMonitor: ObservableObject {
         watchers.append(Beobachter(pfad: TerminalSitzungen.ordner.path, nur: nil) { [weak self] in
             Task { @MainActor in self?.refresh() }
         })
+        // Claude Code außerhalb von T3: nur neu lesen, wenn sich ein fremdes Protokoll ändert (T3s eigene ändern sich ständig)
+        let projekte = ClaudeCode.konfigOrdner.map(\.path)
+        if !projekte.isEmpty {
+            watchers.append(Beobachter(pfade: projekte, nur: ".jsonl") { [weak self] p in
+                let wichtig = Self.claudeLock.withLock { ClaudeCode.geaendert(p) }
+                if wichtig { Task { @MainActor in self?.refresh() } }
+            })
+        }
         let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in Task { @MainActor in self?.refresh() } }
         t.tolerance = 1
         RunLoop.main.add(t, forMode: .common)
@@ -105,6 +154,7 @@ final class AgentMonitor: ObservableObject {
         guard Pref.bool(Pref.aiEnabled) else {
             if !chats.isEmpty { chats = [] }
             alert = nil
+            punkte.setze(.ruhe)
             updateAwake()
             return
         }
@@ -114,13 +164,20 @@ final class AgentMonitor: ObservableObject {
         nonisolated(unsafe) let daten = self.daten
         nonisolated(unsafe) let chatApps = self.chatApps
         let withApps = Pref.bool(Pref.aiChatApps)
+        // T3-Chats haben keine Kennung mit Doppelpunkt: Ihr Protokoll nennt Limits und Modell
+        let leadThread = lead.flatMap { $0.id.contains(":") ? nil : $0.id }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let t3 = daten.lesen()
             let apps = withApps ? chatApps.lesen() : []
-            nonisolated(unsafe) let all = t3 + (TerminalSitzungen.lesen() + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
+            // Claude Code: das Protokoll ist maßgeblich, die Hook-Datei nur für Sitzungen ohne lesbares Protokoll (wie Threepoint)
+            let (claude, bekannt) = Self.claudeLock.withLock { (ClaudeCode.lesen(), ClaudeCode.bekannt) }
+            let hooks = TerminalSitzungen.lesen().filter { !bekannt.contains($0.id) }
+            nonisolated(unsafe) let all = t3 + (claude + hooks + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
+            let lim = LimitLeser.lesen(thread: leadThread)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self?.reading = false
+                    if self?.limits != lim { self?.limits = lim }
                     self?.process(all)
                 }
             }
@@ -167,7 +224,15 @@ final class AgentMonitor: ObservableObject {
             alert = nil
         }
 
+        // Ein Ton je Meldung (wie Threepoint): wartet vor Fehler vor fertig
+        if Pref.bool(Pref.aiSound) {
+            let neu = fresh.map(\.zustand)
+            if neu.contains(.frage) { KITon.wartet.spielen() }
+            else if neu.contains(.fehler) || neu.contains(.limit) { KITon.fehler.spielen() }
+            else if neu.contains(.fertig) { KITon.fertig.spielen() }
+        }
         if let c = fresh.max(by: { rank($0) < rank($1) }) { announce(c, frontApp: front) }
+        punkte.setze(stand)
         updateAwake()
     }
 
@@ -185,10 +250,6 @@ final class AgentMonitor: ObservableObject {
         if !Pref.bool(Pref.aiNotifyWhenFront), let app, app == frontApp { return }
 
         alert = AgentAlert(id: Self.key(c), chatID: c.id, title: c.titel, provider: c.anbieter.name, state: c.zustand, app: Self.app(of: c))
-        if Pref.bool(Pref.aiSound) {
-            let name = c.zustand == .frage ? "Pop" : (c.zustand == .fertig ? "Glass" : "Basso")
-            NSSound(named: name)?.play()
-        }
         alertHide?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.alert = nil }
         alertHide = w
@@ -200,6 +261,7 @@ final class AgentMonitor: ObservableObject {
     func markSeen(_ c: Chat) {
         let k = Self.key(c)
         seen.insert(k); unseen.remove(k)
+        punkte.setze(stand)
     }
 
     func open(_ id: String) {
@@ -242,5 +304,6 @@ extension AgentMonitor {
     /// Nur für die Bildprüfung (--render)
     func setForRender(chats: [Chat], unseen: Set<String>, alert: AgentAlert?) {
         self.chats = chats; self.unseen = unseen; self.alert = alert
+        punkte.setzeSofort(stand)
     }
 }

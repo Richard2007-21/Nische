@@ -73,6 +73,13 @@ enum Pref {
     static let aiNotifyWhenFront = "aiNotifyWhenFront"
     static let aiSound = "aiSound"
     static let aiAlertDuration = "aiAlertDuration"
+    static let aiTonWartet = "aiTonWartet" // Name eines Systemtons, leer = aus (wie Threepoint)
+    static let aiTonFertig = "aiTonFertig"
+    static let aiTonFehler = "aiTonFehler"
+    static let aiLinks = "aiLinks" // Inhalt des linken Flügels, siehe KISlotArt
+    static let aiRechts = "aiRechts"
+    static let aiLinksFarbe = "aiLinksFarbe" // standard, ki, weiss (siehe KISlotFarbe)
+    static let aiRechtsFarbe = "aiRechtsFarbe"
     static let aiKeepAwake = "aiKeepAwake"
     static let aiChatApps = "aiChatApps"
     // Diktat
@@ -150,6 +157,13 @@ enum Pref {
             aiNotifyWhenFront: false,
             aiSound: false,
             aiAlertDuration: 6.0,
+            aiTonWartet: "Pop",
+            aiTonFertig: "Glass",
+            aiTonFehler: "Basso",
+            aiLinks: "symbol",
+            aiRechts: "punkte",
+            aiLinksFarbe: "standard",
+            aiRechtsFarbe: "standard",
             aiKeepAwake: false,
             aiChatApps: true,
             diktatAn: true,

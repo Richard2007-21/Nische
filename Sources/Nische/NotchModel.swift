@@ -210,7 +210,7 @@ final class NotchModel: ObservableObject {
         let target = desired
         guard target != shown, pending == nil else { return }
         let from = shown
-        if from.mediaSized, target.mediaSized, from == .dictation || target == .dictation {
+        if from.mediaSized, target.mediaSized, from == .dictation || target == .dictation, restSize(from) == restSize(target) {
             // Gleiche Form: Das Diktat erscheint sofort, ohne dass sich die Notch erst zusammenzieht
             move(to: target, Motion.growMedia)
             return
@@ -303,13 +303,18 @@ final class NotchModel: ObservableObject {
     // Alcoves Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
     var hudWing: CGFloat { 92 }
     var mediaWing: CGFloat { 37 }
+    /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
+    var aiWing: CGFloat {
+        max(mediaWing, max(KISlot.breite(.links, agents), KISlot.breite(.rechts, agents)) + 13)
+    }
 
     /// Größe einer Anzeige in Ruhe (ohne Zeiger, Dehnen, Ziehen). Für diese Breite ist ihr Inhalt gebaut.
     func restSize(_ a: Activity) -> CGSize {
         let n = notchSize
         switch a {
         case .closed: return n
-        case .media, .ai, .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        case .media, .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        case .ai: return CGSize(width: n.width + aiWing * 2, height: n.height)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .hud, .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)

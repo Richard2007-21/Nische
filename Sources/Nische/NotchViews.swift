@@ -224,7 +224,7 @@ struct CompactView: View {
         let ai = model.agentIndicator
         let kind = model.compactKind
         // Jede Seite bleibt in ihrem sichtbaren Flügel, nichts rutscht unter die Kamera-Aussparung
-        let wing = model.mediaWing
+        let wing = kind == .ai ? model.aiWing : model.mediaWing
         // Titelwechsel: Die Zeile wächst mit der Form (× 1,07); Alcoves Cover wird dabei 28 pt groß und rückt
         // tiefer, die Wellenform etwas größer. Die Werte unten gleichen das auf seine Maße aus.
         let peek = model.shown == .track
@@ -235,7 +235,8 @@ struct CompactView: View {
                         .scaleEffect(peek ? 1.305 : 1, anchor: .leading)
                         .offset(x: peek ? 1.85 : 0, y: peek ? 4.3 : 0)
                 } else {
-                    AppIcon(bundleID: model.agents.leadApp, size: 18)
+                    // KI-Anzeige: Was links und rechts steht, ist einstellbar
+                    KISlot(art: .links, farbe: .links, agents: model.agents)
                 }
             }
             // Alcove: Cover 7 pt vom linken Rand, Wellenform endet 9,3 pt vor dem rechten
@@ -243,8 +244,11 @@ struct CompactView: View {
             .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
             Group {
-                if let ai, kind == .ai || ai != .done {
-                    AgentStateGlyph(indicator: ai, dot: 3.2, showCount: false)
+                if kind == .ai {
+                    KISlot(art: .rechts, farbe: .rechts, agents: model.agents)
+                } else if let ai, ai != .done {
+                    // Musik und KI zugleich: rechts Threepoints Punkte statt der Wellenform
+                    PunkteView(lauf: model.agents.punkte, hoehe: 13)
                 } else if Pref.bool(Pref.compactWaveform) {
                     Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1)
                         .scaleEffect(peek ? 1.11 : 1, anchor: .trailing)

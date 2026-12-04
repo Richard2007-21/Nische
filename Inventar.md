@@ -73,6 +73,14 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 
 ## Eigene Ergänzung
 - [x] KI-Status (Nische)
+  - [x] Punkte-Animationen 1:1 aus Threepoint 0.2.0 (github.com/zzuuuiii/Threepoint): `KI/Punkte.swift` enthält Threepoints `Morph` unverändert (Schimmer beim Denken, Karussell bei Werkzeugen, Verschmelzen bei Fertig, Figuren für Wartet, Fehler, Limit, Anstupsen alle 5 Minuten), gezeichnet in Weiß in der Notch, in der Liste und in der Meldung
+  - [x] Claude Code außerhalb von T3 über seine Sitzungsprotokolle (`KI/ClaudeCode.swift`, aus Threepoint)
+  - [x] Töne wie Threepoint: je einer für Wartet, Fertig, Fehler oder Limit, wählbar oder aus (Hauptschalter „Töne“, Voreinstellung aus)
+  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; je Seite die Farbe (Standard, Farbe der KI, Weiß). Die Flügel werden so breit wie nötig.
+  - [x] Limits (Sitzung 5 h, Woche) und Modell aus T3 Codes Protokollen `~/.t3/userdata/logs/provider` (nur Claude über T3 Code), geöffnet als zwei Balken mit Zeit bis zum Zurücksetzen unter den Chats
+  - [ ] Limits anderer Anbieter (Codex, Gemini) und von Claude Code außerhalb von T3
+  - [ ] Limits in der geöffneten Notch auch, während Musik läuft (dann zeigt sie nur den Player)
+  - [-] Aus Threepoint nicht übernommen, weil es zur Menüleiste gehört: Symbol in der Menüleiste, Menü mit zuletzt benutzten Chats, Updater, Autostart
 
 ### Diktat (nach der App Handy, github.com/cjpais/Handy)
 Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Die Erkennung läuft ganz auf dem Mac, mit derselben Engine wie Handy (transcribe.cpp, siehe `Vendor/transcribe`) und Handys Modellen. Code in `Sources/Nische/Diktat`.

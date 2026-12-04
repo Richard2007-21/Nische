@@ -1,0 +1,373 @@
+// Aus Threepoint übernommen (github.com/zzuuuiii/Threepoint, Quellen/Symbol.swift, Version 0.2.0, Stand 2026-12-03).
+// Der Teil bis „Vorher“ ist unverändert Threepoints Bewegungslehre der drei Punkte: bei Änderungen dort bitte
+// hier nachziehen. Darunter steht die Anzeige für die Notch (SwiftUI statt Menüleisten-Knopf).
+import AppKit
+import SwiftUI
+
+// Das Symbol besteht immer nur aus den drei Punkten (2026-11-30: keine fremden Zeichen).
+// Läuft nichts, steht ein grauer Punkt da. Beim Denken gleiten die Punkte wie auf einem Laufband,
+// bei Werkzeugen drehen sie sich
+// wie ein Karussell. Danach stellen sie sich zu einer Figur auf. Feld 22 × 18 pt (so hoch wie die
+// Menüleisten-Symbole, etwas breiter, damit drei Punkte Platz haben), y nach unten, einfarbig.
+
+enum Stand: Int, Comparable {
+    case ruhe = 0, fertig, denkt, werkzeug, limit, fehler, wartet
+    static func < (a: Stand, b: Stand) -> Bool { a.rawValue < b.rawValue }
+}
+
+struct Punkt {
+    var p: CGPoint
+    var r: CGFloat
+    var a: CGFloat = 1
+    /// Über 1 hoch und schmal, unter 1 breit und flach
+    var streck: CGFloat = 1
+    /// Tiefe für die Reihenfolge beim Zeichnen: vorne liegt über hinten
+    var z: CGFloat = 0
+}
+
+struct Morph {
+    static let breite: CGFloat = 22, hoehe: CGFloat = 18
+    static let radius: CGFloat = 2.8   // 2026-12-01: wirkten zu klein (vorher 2.35)
+    static let mitte = CGPoint(x: 11, y: 9)
+    private static let linie: [CGFloat] = [4, 11, 18]
+    /// Nichts läuft: ein grauer Punkt bleibt stehen. Fertig ist derselbe Punkt in Weiß,
+    /// so wird aus „fertig“ nach dem Ansehen einfach wieder Ruhe, und beim Start teilt er sich in drei.
+    static let punktRadius: CGFloat = 7.2   // 2026-12-03: 4,5 und 5,4 wirkten neben den anderen Symbolen zu klein
+    /// Ein Punkt, die beiden anderen warten unsichtbar in ihm (so verschmelzen sie beim Fertigwerden sauber)
+    private static func einPunkt(_ a: CGFloat) -> [Punkt] {
+        mitVerborgenen([Punkt(p: mitte, r: punktRadius, a: a), Punkt(p: mitte, r: 0, a: a), Punkt(p: mitte, r: 0, a: a)])
+    }
+    private static var ruheFigur: [Punkt] { einPunkt(0.83) }
+    /// Höchstens fünf Punkte (Platz für Figuren mit mehr Punkten); sonst warten zwei unsichtbar in der Mitte
+    static let anzahl = 5
+    private static func mitVerborgenen(_ q: [Punkt]) -> [Punkt] {
+        q + Array(repeating: Punkt(p: mitte, r: 0, a: 0), count: anzahl - q.count)
+    }
+
+    private(set) var stand: Stand = .ruhe
+    private var seit = Date.distantPast
+    /// Die vorige Bewegung läuft während des Übergangs weiter und wird nur langsam ausgeblendet, damit die
+    /// Punkte nie stehen bleiben und neu anfahren (2026-11-30: sauber von einer in die andere)
+    private var vorher: Vorher?
+    /// Ein gemeinsamer Grundtakt für alle Bewegungen (2026-12-03: war viel zu schnell und jede Bewegung hatte ihr
+    /// eigenes Tempo). Schimmer: ein Weg je Takt; Karussell: eine Runde in zwei Takten; Klopfen, Zucken und Atmen
+    /// alle zwei Takte; Anstupsen dreimal je Takt.
+    static let takt: Double = 2.5   // 2026-12-03: 2,8 minimal zu langsam
+    static let uebergang: Double = 1.4
+    /// Braucht ein Chat dich (wartet, Fehler, Limit), ploppt die Figur dreimal kurz hintereinander auf, damit man es
+    /// auch aus dem Augenwinkel merkt (2026-12-01). Danach bleibt sie ruhig, bis wieder angestupst wird.
+    static let stupsStaende: Set<Stand> = [.wartet, .fehler, .limit]
+    private var stupsAb: Date?
+    private static let stupsMal = 3, stupsPlopp = 0.7, stupsTakt = takt / 3
+    private static var stupsDauer: Double { Double(stupsMal - 1) * stupsTakt + stupsPlopp }
+
+    /// Noch einmal anstupsen (z. B. als Erinnerung, solange niemand reagiert)
+    mutating func stupsen(_ jetzt: Date = Date()) { if Self.stupsStaende.contains(stand) { stupsAb = jetzt } }
+
+    mutating func setze(_ s: Stand, _ jetzt: Date = Date()) {
+        guard s != stand else { return }
+        var alt = self
+        alt.kappen(jetzt)
+        alt.stupsAb = nil
+        vorher = Vorher(alt)
+        stand = s; seit = jetzt
+        // Erst hüpfen, wenn die Figur fast steht
+        stupsAb = Self.stupsStaende.contains(s) ? jetzt.addingTimeInterval(Self.uebergang - 0.1) : nil
+    }
+
+    /// Ältere Übergänge, die schon fertig sind, vergessen (sonst wächst die Kette bei schnellem Wechsel)
+    private mutating func kappen(_ jetzt: Date) {
+        if jetzt.timeIntervalSince(seit) >= Self.uebergang { vorher = nil } else { vorher?.morph.kappen(jetzt) }
+    }
+
+    /// Bilder pro Sekunde, die gerade nötig sind; nil = steht still, kein Takt
+    func takt(_ jetzt: Date = Date()) -> Double? {
+        let t = jetzt.timeIntervalSince(seit)
+        // Übergänge und Anstupsen so flüssig, wie der Bildschirm kann; gleichmäßige Bewegungen brauchen weniger
+        if vorher != nil, t < Self.uebergang { return 120 }
+        if let ab = stupsAb, jetzt.timeIntervalSince(ab) < Self.stupsDauer + 0.1 { return 120 }
+        switch stand {
+        case .denkt, .werkzeug: return 60
+        case .wartet: return 60                     // Klopfen
+        case .fehler: return 60                     // Zucken
+        default: return t < 1.4 ? 120 : nil
+        }
+    }
+
+    // MARK: Bewegungen
+
+    private static func weich(_ t: CGFloat) -> CGFloat { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
+    private static func klemm(_ t: Double) -> CGFloat { CGFloat(min(1, max(0, t))) }
+    private static func l(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+    private static func l(_ a: Punkt, _ b: Punkt, lage: CGFloat, form: CGFloat) -> Punkt {
+        Punkt(p: CGPoint(x: l(a.p.x, b.p.x, lage), y: l(a.p.y, b.p.y, lage)),
+              r: max(0, l(a.r, b.r, form)), a: l(a.a, b.a, form), streck: max(0.3, l(a.streck, b.streck, form)), z: l(a.z, b.z, form))
+    }
+
+    /// Denken als Laufband (2026-12-01, vorher Hüpfen): die Punkte gleiten gleichmäßig nach rechts, am
+    /// Rand werden sie kleiner und blenden aus, links kommt der nächste herein
+    private static func laufband(_ t: Double) -> [Punkt] {
+        mitVerborgenen((0..<3).map { i in
+            let x = (t / 1.8 * 7 + Double(i) * 7).truncatingRemainder(dividingBy: 21) + 0.5
+            let rand = CGFloat(max(0, min(1, min(x - 0.5, 21.5 - x) / 4)))
+            return Punkt(p: CGPoint(x: CGFloat(x), y: mitte.y), r: radius * rand, a: rand)
+        })
+    }
+
+    /// Denken als Schimmer (2026-12-03, vorher Laufband): drei ruhige Punkte, ein Lichtschein wandert von links
+    /// nach rechts und wieder zurück und lässt sie nacheinander heller und etwas größer werden
+    private static func schimmer(_ t: Double) -> [Punkt] {
+        // Ruhig (2026-12-03: war zu hektisch): breiter, weicher Schein, der wie ein Pendel hin und her schwingt,
+        // und nur leichte Unterschiede in Helligkeit und Größe
+        let w = mitte.x + 11 * CGFloat(sin(t / takt * .pi - .pi / 2))
+        return mitVerborgenen(linie.map { x in
+            let g = exp(-pow((x - w) / 6.5, 2))
+            return Punkt(p: CGPoint(x: x, y: mitte.y), r: 2.55 + 0.35 * g, a: 0.45 + 0.55 * g)
+        })
+    }
+
+    /// 3D: Drehung um die senkrechte Achse, leicht von oben gesehen, deshalb liegt die Bahn etwas geneigt
+    /// (2026-12-03 bestätigt). Eine Runde in zwei Grundtakten.
+    private static func karussell(_ t: Double) -> [Punkt] {
+        let start: [Double] = [4, 0, 2]
+        return mitVerborgenen((0..<3).map { (i: Int) -> Punkt in
+            // Beginnt dort, wo die Punkte in der Reihe stehen, damit der Wechsel aus der Reihe ohne Sprung ist
+            let phi: Double = start[i] * .pi / 3 + t / (2 * takt) * 2 * .pi
+            let z = CGFloat(cos(phi))
+            let k: CGFloat = (z + 1) / 2
+            let x: CGFloat = mitte.x + 8.08 * CGFloat(sin(phi))
+            let y: CGFloat = mitte.y + 2 * z
+            return Punkt(p: CGPoint(x: x, y: y), r: radius * (0.7 + 0.42 * k), a: 0.55 + 0.45 * k)
+        })
+    }
+
+    /// Figur für einen Stand, ohne Übergang
+    private static func figur(_ s: Stand, _ t: Double) -> [Punkt] {
+        func figur(_ q: [(CGFloat, CGFloat, CGFloat, CGFloat)]) -> [Punkt] {
+            mitVerborgenen(q.map { Punkt(p: CGPoint(x: $0.0, y: $0.1), r: $0.2, a: $0.2 > 0 ? 1 : 0, streck: $0.3) })
+        }
+        switch s {
+        case .ruhe: return ruheFigur
+        case .denkt: return schimmer(t)
+        case .werkzeug: return karussell(t)
+        // Fertig: die drei laufen zu einem weißen Punkt zusammen
+        case .fertig: return einPunkt(1)
+        // Zeichen seit 2026-12-01 (aus Vorschlägen gewählt)
+        // Wartet auf dich: großer Punkt mit kleinem Kennzeichen oben rechts, wie eine Mitteilung
+        case .wartet: return figur([(10, 10, 4.2, 1), (17, 4.2, 2.1, 1), (11, 9, 0, 1)])
+        // Fehler: die drei geraten durcheinander
+        case .fehler: return figur([(4.6, 7.4, 2.35, 1), (11.2, 12.4, 2.1, 1), (17.4, 5.6, 1.9, 1)])
+        // Limit: leerlaufen, die Punkte werden nach rechts kleiner und blasser
+        case .limit:
+            return mitVerborgenen([Punkt(p: CGPoint(x: 4.5, y: 9), r: 2.7), Punkt(p: CGPoint(x: 11, y: 9), r: 2.0, a: 0.6),
+                                   Punkt(p: CGPoint(x: 17.5, y: 9), r: 1.35, a: 0.3)])
+        }
+    }
+
+    func punkte(_ jetzt: Date = Date()) -> [Punkt] {
+        let t = jetzt.timeIntervalSince(seit)
+        var ziel = Self.figur(stand, t)
+        // Fehler atmet: leicht größer und kleiner und dabei von Grau zu Weiß, aber nie unsichtbar,
+        // damit es auffällt
+        if stand == .fehler, t > 1.2 {
+            let w = CGFloat(sin((t - 1.2) * 2 * .pi / (2 * Self.takt)))
+            let s = 1 + 0.04 * w, hell = 0.72 + 0.28 * w        // Deckkraft zwischen 0,44 und 1
+            ziel = ziel.map { q in
+                var q = q
+                q.p = CGPoint(x: Self.mitte.x + (q.p.x - Self.mitte.x) * s, y: Self.mitte.y + (q.p.y - Self.mitte.y) * s)
+                q.r *= s; q.a *= hell
+                return q
+            }
+        }
+        // Wartet klopft: das Kennzeichen hüpft alle zwei Takte zweimal kurz nach oben, wie ein Anklopfen (2026-12-03, statt Atmen)
+        if stand == .wartet, t > 1.1 {
+            let u = (t - 1.1).truncatingRemainder(dividingBy: 2 * Self.takt)
+            for (start, hoehe) in [(0.0, 1.8), (0.62, 1.1)] {
+                let v = (u - start) / 0.54
+                if v > 0, v < 1 { ziel[1].p.y -= CGFloat(hoehe * sin(.pi * v)) }
+            }
+        }
+        // Fehler zuckt alle zwei Takte kurz zur Seite und schwingt aus (2026-12-03)
+        if stand == .fehler, t > 1.1 {
+            let u = (t - 1.1).truncatingRemainder(dividingBy: 2 * Self.takt)
+            if u < 1.1 {
+                let dx = 0.9 * CGFloat(sin(u * 2 * .pi * 4) * exp(-u * 3.2))
+                ziel = ziel.map { q in var q = q; q.p.x += dx; return q }
+            }
+        }
+        if let ab = stupsAb {
+            let u = jetzt.timeIntervalSince(ab)
+            // Dreimal kurz größer und zurück, mit kleiner Pause dazwischen
+            let i = (u / Self.stupsTakt).rounded(.down), v = u - i * Self.stupsTakt
+            if u >= 0, Int(i) < Self.stupsMal, v < Self.stupsPlopp {
+                let k = 1 + 0.28 * CGFloat(sin(.pi * v / Self.stupsPlopp))
+                ziel = ziel.map { q in var q = q
+                    q.p = CGPoint(x: Self.mitte.x + (q.p.x - Self.mitte.x) * k, y: Self.mitte.y + (q.p.y - Self.mitte.y) * k)
+                    q.r *= k; return q }
+            }
+        }
+        // Jeder Punkt gleitet von seiner Stelle direkt in die nächste, weich und ohne Nachfedern, nie über
+        // einen Punkt in der Mitte (2026-11-30: bewusst, nicht zu schnell, ohne Umweg)
+        guard let alt = vorher, t < Self.uebergang else { return ziel }
+        let von = alt.morph.punkte(jetzt)
+        let lage = Self.weich(Self.klemm(t / Self.uebergang)), form = Self.weich(Self.klemm(t / (Self.uebergang * 0.85)))
+        return (0..<Self.anzahl).map { Self.l(von[$0], ziel[$0], lage: lage, form: form) }
+    }
+
+    /// Fertig: die Punkte verschmelzen wie Flüssigkeit zu einem (2026-12-03). Nur während des Übergangs,
+    /// danach ist es ein einzelner Punkt und wird wieder einfach gezeichnet
+    func fluessig(_ jetzt: Date = Date()) -> Bool {
+        guard jetzt.timeIntervalSince(seit) < Self.uebergang else { return false }
+        return stand == .fertig || vorher?.morph.stand == .fertig
+    }
+
+    // MARK: Zeichnen
+
+    func zeichne(in ctx: CGContext, hoehe: CGFloat, jetzt: Date = Date()) {
+        let s = hoehe / Self.hoehe
+        ctx.saveGState(); defer { ctx.restoreGState() }
+        ctx.scaleBy(x: s, y: s)
+        ctx.setFillColor(NSColor.black.cgColor)
+        for q in punkte(jetzt).sorted(by: { $0.z < $1.z }) where q.a > 0.01 && q.r > 0.05 {
+            ctx.setAlpha(q.a)
+            let rx = q.r / sqrt(q.streck), ry = q.r * sqrt(q.streck)
+            ctx.fillEllipse(in: CGRect(x: q.p.x - rx, y: q.p.y - ry, width: 2 * rx, height: 2 * ry))
+        }
+    }
+
+    /// Vorlagenbild für die Menüleiste: macOS färbt es selbst hell oder dunkel
+    func bild(hoehe: CGFloat = 18, jetzt: Date = Date()) -> NSImage {
+        let img = NSImage(size: NSSize(width: Self.breite * hoehe / Self.hoehe, height: hoehe), flipped: true) { r in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            self.zeichne(in: ctx, hoehe: r.height, jetzt: jetzt)
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "KI-Status"
+        return img
+    }
+}
+
+/// Hülle, damit ein Morph seinen Vorgänger enthalten kann
+final class Vorher {
+    var morph: Morph
+    init(_ m: Morph) { morph = m }
+}
+
+
+// MARK: - Anzeige in der Notch
+
+/// Hält die Bewegung der Punkte über Zustandswechsel hinweg (ein Morph, wie Threepoints Symbol in der Menüleiste).
+/// Braucht ein Chat dich, stupst die Figur alle 5 Minuten noch einmal an, solange niemand reagiert.
+@MainActor
+final class PunkteLauf: ObservableObject {
+    @Published private(set) var stand: Stand = .ruhe
+    /// Zählt bei jedem Anstupsen hoch, damit die Ansicht ihren Takt wieder aufnimmt
+    @Published private(set) var stups = 0
+    private(set) var morph = Morph()
+    private var erinnerung: Timer?
+
+    func setze(_ s: Stand) {
+        guard s != morph.stand else { return }
+        morph.setze(s)
+        stand = s
+        erinnerung?.invalidate(); erinnerung = nil
+        if Morph.stupsStaende.contains(s) {
+            let t = Timer(timeInterval: 300, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.stupsen() } }
+            t.tolerance = 10
+            RunLoop.main.add(t, forMode: .common)
+            erinnerung = t
+        }
+    }
+
+    /// Ohne Übergang: Die Figur steht schon (für Listen, wie die Zeilen in Threepoints Menü)
+    func setzeSofort(_ s: Stand) {
+        guard s != morph.stand else { return }
+        morph.setze(s, Date().addingTimeInterval(-2))
+        stand = s
+    }
+
+    func stupsen() { morph.stupsen(); stups += 1 }
+}
+
+/// Die drei Punkte, weiß auf der schwarzen Notch. Feld 22 × 18 wie bei Threepoint, auf `hoehe` skaliert.
+struct PunkteView: View {
+    @ObservedObject var lauf: PunkteLauf
+    var hoehe: CGFloat = 15
+    @Environment(\.notchActive) private var active
+    @State private var ruht = false
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !active || ruht)) { ctx in
+            Canvas { g, size in Self.zeichne(lauf.morph, ctx.date, in: g, size: size) }
+        }
+        .frame(width: Morph.breite * hoehe / Morph.hoehe, height: hoehe)
+        .task(id: "\(lauf.stand.rawValue)|\(lauf.stups)") {
+            ruht = false
+            // Übergang und Anstupsen abwarten. Steht die Figur danach still, braucht sie keinen Takt mehr.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if lauf.morph.takt() == nil { ruht = true; break }
+            }
+        }
+    }
+
+    static func zeichne(_ m: Morph, _ jetzt: Date, in g: GraphicsContext, size: CGSize) {
+        let s = size.height / Morph.hoehe
+        let punkte = m.punkte(jetzt)
+        if m.fluessig(jetzt), let bild = verschmolzen(punkte, s: s, size: size) {
+            g.draw(Image(decorative: bild, scale: 3), in: CGRect(origin: .zero, size: size))
+            return
+        }
+        for q in punkte.sorted(by: { $0.z < $1.z }) where q.a > 0.01 && q.r > 0.05 {
+            let rx = q.r / sqrt(q.streck) * s, ry = q.r * sqrt(q.streck) * s
+            g.fill(Path(ellipseIn: CGRect(x: q.p.x * s - rx, y: q.p.y * s - ry, width: 2 * rx, height: 2 * ry)),
+                   with: .color(.white.opacity(q.a)))
+        }
+    }
+
+    /// Fertig: Die Punkte verschmelzen wie Flüssigkeit zu einem. Rechnung wie in Threepoints PunkteAnsicht:
+    /// Jeder Punkt wirkt nur in seiner Nähe (Reichweite 1,6 × Radius), deshalb verbinden sie sich erst kurz vor dem Berühren.
+    private static func verschmolzen(_ punkte: [Punkt], s: CGFloat, size: CGSize) -> CGImage? {
+        let k: CGFloat = 3
+        let w = Int(size.width * k), h = Int(size.height * k)
+        guard w > 0, h > 0 else { return nil }
+        let d = punkte.filter { $0.r > 0.05 && $0.a > 0.01 }
+            .map { (x: $0.p.x * s, y: $0.p.y * s, r2: pow($0.r * s, 2) * 2.56, a: $0.a) }
+        let schwelle: CGFloat = pow(1 - 1 / 2.56, 2)
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        for j in 0..<h {
+            let y = (CGFloat(j) + 0.5) / k
+            for i in 0..<w {
+                let x = (CGFloat(i) + 0.5) / k
+                var f: CGFloat = 0, fa: CGFloat = 0
+                for q in d {
+                    let dd = (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y)
+                    if dd < q.r2 { let v = (1 - dd / q.r2) * (1 - dd / q.r2); f += v; fa += v * q.a }
+                }
+                guard f > 0 else { continue }
+                let deckung = min(1, max(0, (f - schwelle + 0.05) / 0.1)) * min(1, fa / f)
+                let n = (j * w + i) * 4
+                let v = UInt8(deckung * 255)
+                px[n] = v; px[n + 1] = v; px[n + 2] = v; px[n + 3] = v
+            }
+        }
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        return ctx.makeImage()
+    }
+}
+
+/// Figur für einen festen Stand (Zeilen der Chat-Liste, Meldung): steht gleich, bewegt sich aber wie oben
+struct PunkteStandView: View {
+    let stand: Stand
+    var hoehe: CGFloat = 13
+    @StateObject private var lauf = PunkteLauf()
+
+    var body: some View {
+        PunkteView(lauf: lauf, hoehe: hoehe)
+            .onAppear { lauf.setzeSofort(stand) }
+            .onChange(of: stand) { _, s in lauf.setze(s) }
+    }
+}

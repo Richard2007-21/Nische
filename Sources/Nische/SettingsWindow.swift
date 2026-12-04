@@ -547,7 +547,18 @@ private struct AIPane: View {
     @AppStorage(Pref.aiAlertDuration) var alertDuration = 6.0
     @AppStorage(Pref.aiKeepAwake) var keepAwake = false
     @AppStorage(Pref.aiChatApps) var chatApps = true
+    @AppStorage(Pref.aiLinks) var links = "symbol"
+    @AppStorage(Pref.aiRechts) var rechts = "punkte"
+    @AppStorage(Pref.aiLinksFarbe) var linksFarbe = "standard"
+    @AppStorage(Pref.aiRechtsFarbe) var rechtsFarbe = "standard"
+    @AppStorage(Pref.aiTonWartet) var tonWartet = "Pop"
+    @AppStorage(Pref.aiTonFertig) var tonFertig = "Glass"
+    @AppStorage(Pref.aiTonFehler) var tonFehler = "Basso"
     @State private var terminal = TerminalSitzungen.eingerichtet
+
+    private static let slots: [(String, String)] = KISlotArt.allCases.map { ($0.rawValue, $0.titel) }
+    private static let farben: [(String, String)] = KISlotFarbe.allCases.map { ($0.rawValue, $0.titel) }
+    private static let toene: [(String, String)] = [("", "Aus")] + KITon.auswahl.map { ($0, $0) }
 
     static var hooksFromThreepoint: Bool {
         (try? String(contentsOf: TerminalSitzungen.einstellungen, encoding: .utf8))?.contains("threepoint\" --hook") ?? false
@@ -559,11 +570,30 @@ private struct AIPane: View {
                 MasterToggle(pane: .ai, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $alertDuration, range: 3...15, step: 1) { "\(Int($0)) s" }
-                    ToggleRow("Ton", isOn: $sound)
                     ToggleRow("Mac wach halten", isOn: $keepAwake)
                 }
             }
             if enabled {
+                SettingsSection("Linke Seite") {
+                    PickerRow("Anzeige", selection: $links, options: Self.slots, menu: true)
+                    PickerRow("Farbe", selection: $linksFarbe, options: Self.farben, menu: true)
+                }
+                SettingsSection("Rechte Seite",
+                                note: "„Standard“ ist weiß, Limits ab 75 % gelb und ab 90 % rot. „Farbe der KI“ färbt passend zum Anbieter, bei Claude orange. Bei geöffneter Notch stehen Sitzungs- und Wochenlimit unter den Chats. Die Limits kommen aus T3 Code (Claude).") {
+                    PickerRow("Anzeige", selection: $rechts, options: Self.slots, menu: true)
+                    PickerRow("Farbe", selection: $rechtsFarbe, options: Self.farben, menu: true)
+                }
+                SettingsSection("Töne") {
+                    ToggleRow("Töne", isOn: $sound)
+                    if sound {
+                        PickerRow("Wartet auf dich", selection: $tonWartet, options: Self.toene, menu: true)
+                            .onChange(of: tonWartet) { _, n in NSSound(named: n)?.play() }
+                        PickerRow("Fertig", selection: $tonFertig, options: Self.toene, menu: true)
+                            .onChange(of: tonFertig) { _, n in NSSound(named: n)?.play() }
+                        PickerRow("Fehler oder Limit", selection: $tonFehler, options: Self.toene, menu: true)
+                            .onChange(of: tonFehler) { _, n in NSSound(named: n)?.play() }
+                    }
+                }
                 SettingsSection("Melden") {
                     ToggleRow("Wartet", isOn: $waiting)
                     ToggleRow("Fertig", isOn: $done)

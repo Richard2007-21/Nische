@@ -60,6 +60,11 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
                                     trailing: .battery(level: 64, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        // Punkte der KI-Anzeige von Hand in einen Stand setzen (hält nur bis zum nächsten Lesen der Chats, etwa 3 s)
+        case "punkte":
+            let namen: [String: Stand] = ["ruhe": .ruhe, "fertig": .fertig, "denkt": .denkt, "werkzeug": .werkzeug,
+                                          "limit": .limit, "fehler": .fehler, "wartet": .wartet]
+            if p.count > 1, let st = namen[p[1]] { model.agents.punkte.setze(st) }
         // Einstellungen auf einer Seite öffnen („einstellungen:dictation“) oder schließen („einstellungen:zu“)
         case "einstellungen":
             if p.count > 1, let pane = SettingsPane(rawValue: p[1]) {

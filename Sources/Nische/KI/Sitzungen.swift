@@ -126,6 +126,13 @@ enum TerminalSitzungen {
         }
     }
 
+    /// Hook-Datei einer Sitzung, roh
+    static func roh(_ sitzung: String) -> [String: Any]? {
+        guard sitzung.range(of: #"^[A-Za-z0-9-]+$"#, options: .regularExpression) != nil,
+              let d = try? Data(contentsOf: ordner.appendingPathComponent("\(sitzung).json")) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+    }
+
     /// Terminal-App der Sitzung nach vorn holen
     static func oeffnen(_ id: String) {
         let datei = ordner.appendingPathComponent("\(id.dropFirst(praefix.count)).json")
