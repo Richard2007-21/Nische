@@ -298,7 +298,7 @@ struct PunkteView: View {
     @State private var ruht = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !active || ruht)) { ctx in
+        Bildtakt(intervall: 1.0 / 60, pausiert: !active || ruht) { ctx in
             Canvas { g, size in Self.zeichne(lauf.morph, ctx.date, in: g, size: size) }
         }
         .frame(width: Morph.breite * hoehe / Morph.hoehe, height: hoehe)

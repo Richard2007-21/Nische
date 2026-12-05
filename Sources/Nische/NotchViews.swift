@@ -296,7 +296,7 @@ struct TrackPeekView: View {
         let overflow = lineWidth > box + 0.5
         Group {
             if overflow {
-                TimelineView(.animation(minimumInterval: 1 / 60, paused: !shown)) { ctx in
+                Bildtakt(intervall: 1 / 60, pausiert: !shown) { ctx in
                     let t = ctx.date.timeIntervalSince(since)
                     let x = min(max(0, t - Self.wait) * Self.speed, Double(lineWidth - box))
                     line
@@ -627,7 +627,7 @@ struct ProgressRow: View {
     @State private var hovering = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.5, paused: !active)) { ctx in
+        Bildtakt(intervall: 0.5, pausiert: !active) { ctx in
             let elapsed = dragValue ?? track.elapsed(at: ctx.date)
             HStack(spacing: 8.5) {
                 Text(format(elapsed))
@@ -713,7 +713,7 @@ struct Marquee: View {
     var body: some View {
         let overflow = textWidth > boxWidth + 1 && boxWidth > 0
         GeometryReader { g in
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow || !active)) { ctx in
+            Bildtakt(intervall: 1 / 60, pausiert: !overflow || !active) { ctx in
                 let gap: CGFloat = 36
                 let cycle = Double(textWidth + gap) / 30 + 2.5 // 30 pt/s, 2,5 s Pause
                 let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
@@ -850,7 +850,7 @@ struct Waveform: View {
     private let ranges: [(lo: Double, hi: Double)] = [(0.13, 0.73), (0.4, 0.87), (0.33, 0.73), (0.67, 1), (0.27, 0.87), (0.13, 0.33)]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing || !active)) { ctx in
+        Bildtakt(intervall: 1 / 60, pausiert: !playing || !active) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: gap) {
                 ForEach(0..<6, id: \.self) { i in

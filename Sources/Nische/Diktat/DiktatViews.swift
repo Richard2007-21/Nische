@@ -35,7 +35,7 @@ struct DiktatStriche: View {
 
     var body: some View {
         if erkennt {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { ctx in
+            Bildtakt(intervall: 1 / 30, pausiert: !active) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 striche { i in 3 + 5 * CGFloat((sin(t * 7 - Double(i) * 0.75) + 1) / 2) }
                     .opacity(0.7)

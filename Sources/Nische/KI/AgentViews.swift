@@ -111,7 +111,7 @@ struct AnbieterSymbol: View {
 
     var body: some View {
         if atmet {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { ctx in
+            Bildtakt(intervall: 1.0 / 30, pausiert: !active) { ctx in
                 let w = (sin(ctx.date.timeIntervalSinceReferenceDate * 2 * .pi / 2.4) + 1) / 2
                 zeichenAnsicht
                     .scaleEffect(0.85 + 0.15 * w)
