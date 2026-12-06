@@ -82,7 +82,7 @@ struct NotchRootView: View {
                 .animation(model.expanded ? Motion.fadeInOpen : Motion.fadeOutOpen, value: model.expanded)
                 .modifier(FollowShape(width: width, full: 345, anchor: .top))
                 .allowsHitTesting(model.expanded)
-                .environment(\.notchActive, model.expanded)
+                .environment(\.notchActive, model.expanded && !verborgen)
             layer(.hud) {
                 if let hud = model.hudContent {
                     HUDCompactView(state: hud, notch: notch, stretch: model.stretch)
@@ -122,6 +122,9 @@ struct NotchRootView: View {
         }
     }
 
+    /// Ausgeblendet (Vollbild, Mission Control): Bewegungen ruhen, statt unsichtbar weiterzulaufen
+    private var verborgen: Bool { model.hidden || model.inMissionControl }
+
     private func layer<V: View>(_ activity: Activity, @ViewBuilder _ view: () -> V) -> some View {
         let track = model.shown.isPeek
         let on = model.shown == activity || (activity == .media && model.shown == .track)
@@ -135,7 +138,7 @@ struct NotchRootView: View {
             // Schwillt die Form unter dem Zeiger an, bleibt der Inhalt in ihrer Mitte
             .offset(y: track ? 0 : (model.bodySize.height - model.notchSize.height) / 2)
             .allowsHitTesting(on)
-            .environment(\.notchActive, on)
+            .environment(\.notchActive, on && !verborgen)
     }
 }
 

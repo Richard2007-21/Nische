@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Takt für alles, was sich in der Notch dauernd bewegt (Punkte, Atmen, Wellenform, Lauftext …).
@@ -5,7 +6,8 @@ import SwiftUI
 /// Wie `TimelineView(.animation)`, aber mit Wächter: Am 05.12.2026 standen die Punkte der KI-Anzeige nach dem
 /// Aufwachen des Macs still (Aufnahme von Richard, 01:32, der Mac war um 01:22 aufgewacht). Nach einem Neustart von
 /// Nische liefen sie wieder. Der Wächter merkt sich, wann zuletzt ein Bild entstand. Kommt eine halbe Sekunde lang
-/// keins, obwohl die Bewegung laufen soll, baut er den Takt neu auf. Hängt auch der neue, übernimmt ein Zeitgeber.
+/// keins, obwohl die Bewegung laufen soll und der Bildschirm an ist, baut er den Takt neu auf. Hängt auch der neue,
+/// übernimmt ein Zeitgeber, bis der Bildschirm das nächste Mal aufwacht (dann wird es wieder mit dem Takt versucht).
 struct Bildtakt<Inhalt: View>: View {
     let intervall: Double
     let pausiert: Bool
@@ -17,18 +19,16 @@ struct Bildtakt<Inhalt: View>: View {
         self.inhalt = inhalt
     }
 
+    @ObservedObject private var wache = BildtaktWache.shared
+    @StateObject private var ersatzUhr = ErsatzUhr()
     @State private var uhr = Zeichenuhr()
     @State private var neu = 0
     @State private var ersatz = false
-    @State private var jetzt = Date()
 
     var body: some View {
         Group {
             if ersatz {
-                inhalt(BildtaktKontext(date: jetzt))
-                    .onReceive(Timer.publish(every: intervall, tolerance: intervall / 10, on: .main, in: .common).autoconnect()) { d in
-                        if !pausiert { jetzt = d }
-                    }
+                inhalt(BildtaktKontext(date: ersatzUhr.jetzt))
             } else {
                 TimelineView(.animation(minimumInterval: intervall, paused: pausiert)) { ctx in
                     let _ = uhr.bild()
@@ -37,7 +37,15 @@ struct Bildtakt<Inhalt: View>: View {
                 .id(neu)
             }
         }
-        .task(id: pausiert) {
+        .onAppear { ersatzUhr.lauf(ersatz && !pausiert, intervall) }
+        .onDisappear { ersatzUhr.lauf(false, intervall) }
+        .onChange(of: ersatz) { _, e in ersatzUhr.lauf(e && !pausiert, intervall) }
+        .onChange(of: pausiert) { _, p in ersatzUhr.lauf(ersatz && !p, intervall) }
+        // Bildschirm wieder an: zuerst wieder mit dem eigentlichen Takt versuchen
+        .onChange(of: wache.weckungen) { _, _ in
+            if ersatz { ersatz = false } else { neu += 1 }
+        }
+        .task(id: "\(pausiert)|\(ersatz)|\(wache.weckungen)") {
             guard !pausiert, !ersatz else { return }
             let grenze = max(0.5, intervall * 3)
             uhr.letzte = Date()
@@ -45,10 +53,12 @@ struct Bildtakt<Inhalt: View>: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(grenze * 1_000_000_000))
                 if Task.isCancelled { break }
+                // Schläft der Bildschirm, entstehen zu Recht keine Bilder
+                if wache.schlaeft { uhr.letzte = Date(); haenger = 0; continue }
                 if Date().timeIntervalSince(uhr.letzte) > grenze {
                     haenger += 1
                     Probe.log("Bildtakt stand still (\(haenger)), \(haenger >= 2 ? "Zeitgeber übernimmt" : "neu aufgebaut")")
-                    if haenger >= 2 { jetzt = Date(); ersatz = true; break }
+                    if haenger >= 2 { ersatz = true; break }
                     neu += 1
                     uhr.letzte = Date()
                 } else {
@@ -66,4 +76,51 @@ struct BildtaktKontext { let date: Date }
 final class Zeichenuhr {
     var letzte = Date()
     func bild() { letzte = Date() }
+}
+
+/// Ersatz, wenn der Takt hängt: ein Zeitgeber, der nur läuft, solange er gebraucht wird
+@MainActor
+final class ErsatzUhr: ObservableObject {
+    @Published private(set) var jetzt = Date()
+    private var timer: Timer?
+
+    func lauf(_ an: Bool, _ intervall: Double) {
+        guard an != (timer != nil) else { return }
+        timer?.invalidate(); timer = nil
+        guard an else { return }
+        jetzt = Date()
+        let t = Timer(timeInterval: intervall, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.jetzt = Date() }
+        }
+        t.tolerance = intervall / 10
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    deinit { timer?.invalidate() }
+}
+
+/// Merkt sich, ob der Bildschirm schläft, und zählt das Aufwachen mit
+@MainActor
+final class BildtaktWache: ObservableObject {
+    static let shared = BildtaktWache()
+    @Published private(set) var weckungen = 0
+    private(set) var schlaeft = false
+
+    private init() {
+        let nc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification] {
+            nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.schlaeft = true }
+            }
+        }
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.schlaeft = false
+                    self?.weckungen += 1
+                }
+            }
+        }
+    }
 }

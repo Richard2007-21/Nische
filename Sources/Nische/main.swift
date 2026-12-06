@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.stop()
         // Läuft gerade ein Diktat, den Ton nicht stumm zurücklassen
         Diktat.shared.abbrechen()
+        DiktatEngine.shared.beenden()
     }
 
     /// Erneut öffnen (z. B. per Doppelklick im Finder) zeigt die Einstellungen, weil es kein Symbol in der Menüleiste gibt.

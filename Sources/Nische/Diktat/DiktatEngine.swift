@@ -47,6 +47,13 @@ final class DiktatEngine: @unchecked Sendable {
         geladen = nil
     }
 
+    /// Beim Beenden: Modell freigeben, solange die App noch läuft. Sonst bricht die Engine beim Aufräumen hart ab
+    /// (ggml prüft, dass kein Speicher auf der Grafikkarte mehr belegt ist; Absturzberichte vom 04. und 05.12.2026).
+    func beenden() {
+        entladen?.cancel()
+        queue.sync { schliessen() }
+    }
+
     private func spaeterEntladen() {
         entladen?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.schliessen() }

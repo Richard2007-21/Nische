@@ -939,7 +939,7 @@ struct KlackSlider: View {
         if KlackSwitch.useSystem, #available(macOS 26.0, *) {
             // Ab macOS 26 der Regler des Systems: Beim Ziehen wird sein Knopf zu Liquid Glass.
             // Rastpunkte und Einrasten bleiben wie bisher (dieselben Punkte, nur dort halten)
-            SystemSlider(value: value, range: range, ticks: tickFractions.count, snaps: step > 0, set: set)
+            SystemSlider(value: value, range: range, ticks: tickFractions.count, snaps: false, set: set)
                 .opacity(isEnabled ? 1 : 0.45)
         } else {
             klack
@@ -990,13 +990,12 @@ struct KlackSlider: View {
     }
 
     private func set(_ raw: Double) {
-        // Mit Schritten: genau auf den sichtbaren Punkten einrasten, nie dazwischen
+        // Mit Schritten: auf den nächsten Schritt einrasten. Die Punkte stehen seit „wie bei Alcove nur an den Enden“
+        // nur noch an den Enden, deshalb wird nicht mehr auf die Punkte gerastet (sonst gingen nur Anfang und Ende, 06.12.2026)
         let v: Double
         if step > 0 {
-            let span = range.upperBound - range.lowerBound
-            let stops = tickFractions.map { range.lowerBound + Double($0) * span }
-            let nearest = stops.min(by: { abs($0 - raw) < abs($1 - raw) }) ?? raw
-            v = (nearest / step).rounded() * step       // ohne Rundungsfehler speichern
+            let schritte = ((raw - range.lowerBound) / step).rounded()
+            v = ((range.lowerBound + schritte * step) / step).rounded() * step   // ohne Rundungsfehler speichern
         } else {
             v = raw
         }
