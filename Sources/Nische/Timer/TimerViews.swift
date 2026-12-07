@@ -189,12 +189,12 @@ struct LinealBild: View, Animatable {
             let oben: CGFloat = 19, hoehe: CGFloat = 24
             let schritt: Double = zoom > 0.5 ? 15 : 60
             let gerastert = (wert / schritt).rounded() * schritt
-            // Warmer Schein hinter dem Zeiger, beim schnellen Ziehen größer
+            // Leichter warmer Schein hinter dem Zeiger (beim iPhone nur schwach, Richard 07.12.2026)
             if glanz > 0.01 {
-                let r = 16 + 8 * min(1, abs(spur) / 2)
+                let r = 13 + 5 * min(1, abs(spur) / 2)
                 let mitteY = oben + hoehe / 2
                 ctx.fill(Path(ellipseIn: CGRect(x: mitte - r * 1.6, y: mitteY - r, width: r * 3.2, height: r * 2)),
-                         with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.35).opacity(0.38 * glanz), .clear]),
+                         with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.35).opacity(0.14 * glanz), .clear]),
                                                center: CGPoint(x: mitte, y: mitteY), startRadius: 0, endRadius: r * 1.6))
             }
             if von <= bis {
