@@ -129,3 +129,4 @@ Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugin
 - [x] Skript-Aufrufe in BarDrops Form: `await nische.fetch`, `await nische.run` (Name, Pfad oder Programm aus `tools`), `nische.sleep`, `nische.settings`, `nische.notify`, `nische.setClipboard`, `nische.readFile`
 - [x] Prüfen und Packen: `werkzeug/plugin_pruefen.py MeinPlugin/ --pack`
 - [ ] Katalog zum Laden von Plugins (bei BarDrop `Plugins/index.json`)
+- [x] Spielstand-Ansicht (`expanded.scoreboard`) wie die Live-Aktivität für Sport auf dem iPhone, große Zahlen in den Flügeln (`size: "large"`), Bilder auch von `https`-Adressen (mit Recht `network`, `PluginBilder`)

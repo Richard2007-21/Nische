@@ -200,7 +200,7 @@ final class PluginHost: ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.beiHinweis(e.manifest.symbol, text) } }
         }
         l.beiAktivitaet = { [weak self] roh in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.setze(id, PluginActivity(roh, ordner: ordner)) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.setze(id, PluginActivity(roh, ordner: ordner, netz: e.manifest.rechte.contains("network"))) } }
         }
         l.beiPeek = { [weak self] symbol, farbe, text, dauer in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.zeigePeek(id, symbol: symbol, farbe: farbe, text: text, dauer: dauer) } }
@@ -227,6 +227,12 @@ final class PluginHost: ObservableObject {
         guard let i = plugins.firstIndex(where: { $0.id == id }), plugins[i].fehler != fehler else { return }
         plugins[i].fehler = fehler
         if let fehler { Probe.log("plugin \(id) fehler: \(fehler)") }
+    }
+
+    /// Nur für `--render`
+    func fuerRender(_ id: String, _ a: PluginActivity?) { setze(id, a) }
+    func peekFuerRender(_ id: String, symbol: String, farbe: String, text: String) {
+        zeigePeek(id, symbol: symbol, farbe: farbe, text: text, dauer: 30)
     }
 
     private func setze(_ id: String, _ a: PluginActivity?) {

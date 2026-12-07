@@ -151,8 +151,8 @@ Ein Objekt mit genau einem dieser Schlüssel, dazu wahlweise `color` (`"#RRGGBB"
 | Schlüssel | Bedeutung |
 | --- | --- |
 | `symbol` | Name eines SF-Symbols, z. B. `"timer"` |
-| `text` | kurzer Text oder Zahl |
-| `image` | Bilddatei aus dem Ordner des Plugins |
+| `text` | kurzer Text oder Zahl; mit `size: "large"` größer (z. B. ein Spielstand) |
+| `image` | Bilddatei aus dem Ordner des Plugins, oder eine `https`-Adresse (nur mit Recht `network`, wird einmal geladen und behalten) |
 | `ring` | Ring, Wert 0 bis 1 |
 | `countdown` | Zeitpunkt in Millisekunden (`Date.now() + …`): zählt in der Notch von selbst herunter |
 | `stopwatch` | Zeitpunkt in Millisekunden: zählt von dort hoch |
@@ -174,6 +174,19 @@ expanded: {
     { id: "pause", symbol: "pause.fill", title: "Pause" },      // ruft nische.onButton("pause")
     { id: "web", title: "Öffnen", url: "https://…" }            // öffnet nur die Adresse
   ]
+}
+```
+
+Statt Kopf und Zeilen geht auch eine Spielstand-Ansicht wie die Live-Aktivität für Sport auf dem iPhone. Die Knöpfe bleiben darunter, `symbol`, `title` und `items` werden dann nicht gezeigt:
+
+```js
+expanded: {
+  scoreboard: {
+    home:   { image: "https://…/bayern.png", name: "Bayern", score: "2" },
+    away:   { image: "logos/bvb.png", name: "Dortmund", score: "1", marks: 1 },   // marks: bis zu 3 kleine rote Marken (rote Karten)
+    center: { image: "https://…/liga.png", text: "67'", dot: "#30D158" }          // statt image auch symbol; dot: farbiger Punkt vor dem Text
+  },
+  buttons: [ … ]
 }
 ```
 

@@ -74,6 +74,31 @@ enum RenderCheck {
         Diktat.shared.fuerRender(.ki); shot("12-ki-sprechen")
         Diktat.shared.fuerRender(nil)
 
+        // Plugin mit Spielstand (Fußball): zu, offen, Tor
+        media.apply([:])
+        let logo = { (id: Int) in "https://a.espncdn.com/i/teamlogos/soccer/500/\(id).png" }
+        let liga = "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png"
+        let fussball: [String: Any] = [
+            "leading": [["image": logo(132)], ["text": "2", "size": "large"]],
+            "trailing": [["text": "1", "size": "large"], ["image": logo(124)]],
+            "expanded": [
+                "scoreboard": ["home": ["image": logo(132), "name": "Bayern", "score": "2"],
+                               "away": ["image": logo(124), "name": "Dortmund", "score": "1", "marks": 1],
+                               "center": ["image": liga, "text": "67'", "dot": "#30D158"]],
+                "buttons": [["id": "web", "symbol": "safari", "title": "Auf der Webseite", "url": "https://www.kicker.de"],
+                            ["id": "aus", "symbol": "eye.slash", "title": "Ausblenden"]],
+            ],
+        ]
+        PluginHost.shared.fuerRender("render.fussball", PluginActivity(fussball, ordner: nil, netz: true))
+        for u in [logo(132), logo(124), liga] { _ = PluginBilder.shared.bild(URL(string: u)!) }
+        RunLoop.main.run(until: Date().addingTimeInterval(4))
+        model.forceShown(.plugin); shot("13-plugin-spielstand")
+        model.forceShown(.expanded); shot("14-plugin-spielstand-offen")
+        model.forceShown(.plugin)
+        PluginHost.shared.peekFuerRender("render.fussball", symbol: "soccerball.inverse", farbe: "#30D158", text: "Tor · Harry Kane")
+        model.forceShown(.pluginPeek); shot("15-plugin-tor")
+        PluginHost.shared.fuerRender("render.fussball", nil)
+
         // Plugins einlesen, damit die Liste unter „Plugins“ und die Plugin-Fenster Inhalt haben
         PluginHost.shared.neuLaden()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))

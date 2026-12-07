@@ -310,6 +310,7 @@ final class NotchModel: ObservableObject {
     /// Nur für die Bildprüfung: Zustand ohne Animation setzen
     func forceShown(_ a: Activity) {
         wantsExpanded = a == .expanded
+        if a == .expanded { openSource = sourceForOpening() }
         if let al = agents.alert { alertContent = al }
         shown = a
         rounded = a

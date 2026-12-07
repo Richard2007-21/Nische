@@ -9,7 +9,9 @@ import SwiftUI
 indirect enum PluginElement: Equatable {
     case symbol(String, Color?)
     case text(String, Color?)
-    /// Bild aus dem Ordner des Plugins
+    /// Größere Zahl oder kurzer Text (`size: "large"`), z. B. ein Spielstand
+    case bigText(String, Color?)
+    /// Bild aus dem Ordner des Plugins, oder eine https-Adresse (nur mit Recht „network“)
     case image(URL)
     /// Ring, 0…1
     case ring(Double, Color?)
@@ -23,11 +25,11 @@ indirect enum PluginElement: Equatable {
     case row([PluginElement])
 
     /// Aus dem, was das Skript übergibt: Text, Zahl, Objekt mit einem der Schlüssel oder eine Liste davon
-    init?(_ any: Any?, ordner: URL?) {
+    init?(_ any: Any?, ordner: URL?, netz: Bool = false) {
         if let s = any as? String { self = .text(s, nil); return }
         if let n = any as? NSNumber { self = .text(n.stringValue, nil); return }
         if let liste = any as? [Any] {
-            let teile = liste.prefix(3).compactMap { PluginElement($0, ordner: ordner) }
+            let teile = liste.prefix(3).compactMap { PluginElement($0, ordner: ordner, netz: netz) }
             guard !teile.isEmpty else { return nil }
             self = teile.count == 1 ? teile[0] : .row(teile)
             return
@@ -35,10 +37,10 @@ indirect enum PluginElement: Equatable {
         guard let d = any as? [String: Any] else { return nil }
         let farbe = (d["color"] as? String).flatMap(Color.init(hex:))
         func zeit(_ k: String) -> Date? { (d[k] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) } }
+        let gross = d["size"] as? String == "large"
         if let s = d["symbol"] as? String { self = .symbol(s, farbe) }
-        else if let s = d["text"] as? String { self = .text(s, farbe) }
-        else if let n = d["text"] as? NSNumber { self = .text(n.stringValue, farbe) }
-        else if let s = d["image"] as? String, let ordner, !s.contains("..") { self = .image(ordner.appendingPathComponent(s)) }
+        else if let t = (d["text"] as? String) ?? (d["text"] as? NSNumber)?.stringValue { self = gross ? .bigText(t, farbe) : .text(t, farbe) }
+        else if d["image"] != nil { guard let u = Self.bild(d["image"], ordner: ordner, netz: netz) else { return nil }; self = .image(u) }
         else if let n = d["ring"] as? NSNumber { self = .ring(min(1, max(0, n.doubleValue)), farbe) }
         else if let t = zeit("countdown") { self = .countdown(t, farbe) }
         else if let t = zeit("stopwatch") { self = .stopwatch(t, farbe) }
@@ -50,13 +52,23 @@ indirect enum PluginElement: Equatable {
     }
 
     static let schrift = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
+    static let grosseSchrift = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
+
+    /// Bild: Datei im Plugin-Ordner oder https-Adresse (nur mit Recht „network“)
+    static func bild(_ roh: Any?, ordner: URL?, netz: Bool) -> URL? {
+        guard let s = roh as? String, !s.isEmpty else { return nil }
+        if s.hasPrefix("https://") { return netz ? URL(string: s) : nil }
+        guard let ordner, !s.contains("..") else { return nil }
+        return ordner.appendingPathComponent(s)
+    }
 
     /// Breite des Bausteins: daraus ergibt sich die Breite der Flügel
     var breite: CGFloat {
-        func text(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Self.schrift]).width) }
+        func text(_ s: String, _ f: NSFont = Self.schrift) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: f]).width) }
         switch self {
         case .symbol: return 16
         case .text(let s, _): return min(96, text(s))
+        case .bigText(let s, _): return min(96, text(s, Self.grosseSchrift))
         case .image: return 18
         case .ring: return 14
         case .countdown(let d, _): return text(abs(d.timeIntervalSinceNow) >= 3600 ? "0:00:00" : "00:00")
@@ -83,8 +95,46 @@ struct PluginButton: Equatable, Identifiable {
     var url: URL?
 }
 
-/// Geöffnete Notch: Kopf mit Symbol, Titel und Unterzeile, bis zu drei Zeilen, bis zu vier Knöpfe
+/// Spielstand-Ansicht der geöffneten Notch (Richard 07.12.2026, nach der Live-Aktivität für Fußball auf dem iPhone):
+/// links und rechts Wappen mit Namen, dazwischen die Zahlen, in der Mitte ein Bild (Liga) und darunter ein Text mit
+/// farbigem Punkt (Spielminute). Kleine rote Marken über einer Zahl, z. B. rote Karten.
+struct PluginScoreboard: Equatable {
+    struct Seite: Equatable {
+        var bild: URL?
+        var name: String
+        var wert: String
+        var marken: Int
+    }
+    var links: Seite
+    var rechts: Seite
+    var mitteBild: URL?
+    var mitteSymbol: String?
+    var mitteText: String?
+    var punkt: Color?
+
+    init?(_ any: Any?, ordner: URL?, netz: Bool) {
+        guard let d = any as? [String: Any] else { return nil }
+        func seite(_ k: String) -> Seite? {
+            guard let o = d[k] as? [String: Any] else { return nil }
+            return Seite(bild: PluginElement.bild(o["image"], ordner: ordner, netz: netz),
+                         name: String((o["name"] as? String ?? "").prefix(24)),
+                         wert: String(((o["score"] as? String) ?? (o["score"] as? NSNumber)?.stringValue ?? "").prefix(4)),
+                         marken: min(3, max(0, (o["marks"] as? NSNumber)?.intValue ?? 0)))
+        }
+        guard let l = seite("home"), let r = seite("away") else { return nil }
+        links = l; rechts = r
+        let m = d["center"] as? [String: Any] ?? [:]
+        mitteBild = PluginElement.bild(m["image"], ordner: ordner, netz: netz)
+        mitteSymbol = m["symbol"] as? String
+        mitteText = (m["text"] as? String).map { String($0.prefix(16)) }
+        punkt = (m["dot"] as? String).flatMap(Color.init(hex:))
+    }
+}
+
+/// Geöffnete Notch: Kopf mit Symbol, Titel und Unterzeile, bis zu drei Zeilen, bis zu vier Knöpfe.
+/// Mit `scoreboard` statt Kopf und Zeilen die Spielstand-Ansicht.
 struct PluginExpanded: Equatable {
+    var scoreboard: PluginScoreboard?
     var symbol: String?
     var color: Color?
     var title: String
@@ -92,8 +142,9 @@ struct PluginExpanded: Equatable {
     var items: [PluginItem] = []
     var buttons: [PluginButton] = []
 
-    init?(_ any: Any?) {
+    init?(_ any: Any?, ordner: URL? = nil, netz: Bool = false) {
         guard let d = any as? [String: Any] else { return nil }
+        scoreboard = PluginScoreboard(d["scoreboard"], ordner: ordner, netz: netz)
         symbol = d["symbol"] as? String
         color = (d["color"] as? String).flatMap(Color.init(hex:))
         title = d["title"] as? String ?? ""
@@ -120,11 +171,11 @@ struct PluginActivity: Equatable {
     var trailing: PluginElement?
     var expanded: PluginExpanded?
 
-    init?(_ any: Any?, ordner: URL?) {
+    init?(_ any: Any?, ordner: URL?, netz: Bool = false) {
         guard let d = any as? [String: Any] else { return nil }
-        leading = PluginElement(d["leading"], ordner: ordner)
-        trailing = PluginElement(d["trailing"], ordner: ordner)
-        expanded = PluginExpanded(d["expanded"])
+        leading = PluginElement(d["leading"], ordner: ordner, netz: netz)
+        trailing = PluginElement(d["trailing"], ordner: ordner, netz: netz)
+        expanded = PluginExpanded(d["expanded"], ordner: ordner, netz: netz)
         if leading == nil, trailing == nil, expanded == nil { return nil }
     }
 }

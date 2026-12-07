@@ -1,6 +1,46 @@
 import AppKit
 import SwiftUI
 
+// MARK: - Bilder
+
+/// Bilder der Plugins: Dateien direkt, https-Adressen einmal geladen und behalten (die Notch zeichnet ihre Ansichten
+/// oft neu, AsyncImage würde dabei jedes Mal neu laden und flackern)
+@MainActor
+final class PluginBilder: ObservableObject {
+    static let shared = PluginBilder()
+    @Published private var geladen: [URL: NSImage] = [:]
+    private var laedt: Set<URL> = []
+
+    func bild(_ url: URL) -> NSImage? {
+        if url.isFileURL { return NSImage(contentsOf: url) }
+        if let b = geladen[url] { return b }
+        guard !laedt.contains(url), laedt.count < 400 else { return nil }
+        laedt.insert(url)
+        Task { [weak self] in
+            guard let (d, r) = try? await URLSession.shared.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200,
+                  d.count < 2_000_000, let b = NSImage(data: d) else { return }
+            self?.geladen[url] = b
+        }
+        return nil
+    }
+}
+
+struct PluginBild: View {
+    @ObservedObject private var bilder = PluginBilder.shared
+    let url: URL
+    let groesse: CGFloat
+    var ecke: CGFloat = 4
+
+    var body: some View {
+        if let b = bilder.bild(url) {
+            Image(nsImage: b).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                .frame(width: groesse, height: groesse).clipShape(RoundedRectangle(cornerRadius: ecke, style: .continuous))
+        } else {
+            Color.clear.frame(width: groesse, height: groesse)
+        }
+    }
+}
+
 // MARK: - Bausteine in den Flügeln
 
 struct PluginElementView: View {
@@ -14,11 +54,11 @@ struct PluginElementView: View {
             Image(systemName: name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(farbe ?? .white)
         case .text(let text, let farbe):
             Text(text).font(Self.schrift).foregroundStyle(farbe ?? .white).lineLimit(1).frame(maxWidth: 96)
+        case .bigText(let text, let farbe):
+            Text(text).font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundStyle(farbe ?? .white)
+                .lineLimit(1).frame(maxWidth: 96)
         case .image(let url):
-            if let bild = NSImage(contentsOf: url) {
-                Image(nsImage: bild).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                    .frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }
+            PluginBild(url: url, groesse: 18)
         case .ring(let wert, let farbe):
             ZStack {
                 Circle().stroke(Color(white: 0.22), lineWidth: 2.4)
@@ -94,6 +134,30 @@ struct PluginExpandedView: View {
     let notch: CGSize
 
     var body: some View {
+        if let sb = inhalt.scoreboard {
+            VStack(spacing: 0) {
+                PluginScoreboardView(sb: sb)
+                Spacer(minLength: 0)
+                knoepfe
+            }
+            .padding(.top, notch.height + 8)
+            .padding(.horizontal, 20)
+        } else {
+            liste
+        }
+    }
+
+    @ViewBuilder private var knoepfe: some View {
+        if !inhalt.buttons.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(inhalt.buttons) { b in PluginKnopf(knopf: b) { PluginHost.shared.knopf(plugin, b) } }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private var liste: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 11) {
                 if let s = inhalt.symbol {
@@ -118,14 +182,7 @@ struct PluginExpandedView: View {
             .padding(.top, 6)
 
             Spacer(minLength: 0)
-
-            if !inhalt.buttons.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(inhalt.buttons) { b in PluginKnopf(knopf: b) { PluginHost.shared.knopf(plugin, b) } }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 12)
-            }
+            knoepfe
         }
         .padding(.top, notch.height + 4)
         .padding(.horizontal, 22)
@@ -150,6 +207,69 @@ struct PluginExpandedView: View {
                 .frame(height: 4)
             }
         }
+    }
+}
+
+/// Spielstand wie die Live-Aktivität auf dem iPhone: Wappen und Name außen, Zahlen und Ligabild in der Mitte,
+/// darunter Punkt und Minute
+private struct PluginScoreboardView: View {
+    let sb: PluginScoreboard
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            seite(sb.links)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    zahl(sb.links)
+                    Group {
+                        if let u = sb.mitteBild { PluginBild(url: u, groesse: 30, ecke: 6) }
+                        else if let s = sb.mitteSymbol { Image(systemName: s).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white) }
+                        else { Text("–").font(.system(size: 22, weight: .semibold)).foregroundStyle(Palette.secondary) }
+                    }
+                    .frame(width: 40)
+                    zahl(sb.rechts)
+                }
+                .frame(height: 46)
+                if let t = sb.mitteText, !t.isEmpty {
+                    HStack(spacing: 5) {
+                        if let p = sb.punkt { Circle().fill(p).frame(width: 6, height: 6) }
+                        Text(t).font(.system(size: 13, weight: .medium).monospacedDigit()).foregroundStyle(.white).lineLimit(1)
+                    }
+                    .frame(height: 22)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            seite(sb.rechts)
+        }
+    }
+
+    private func seite(_ s: PluginScoreboard.Seite) -> some View {
+        VStack(spacing: 0) {
+            Group {
+                if let u = s.bild { PluginBild(url: u, groesse: 40, ecke: 6) } else { Color.clear.frame(width: 40, height: 40) }
+            }
+            .frame(height: 46)
+            Text(s.name).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(height: 22)
+        }
+        .frame(width: 92)
+    }
+
+    private func zahl(_ s: PluginScoreboard.Seite) -> some View {
+        Text(s.wert).font(.system(size: 30, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) {
+                // Rote Marken (z. B. rote Karten) klein über der Zahl
+                if s.marken > 0 {
+                    HStack(spacing: 2) {
+                        ForEach(0..<s.marken, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Color(red: 1, green: 0.27, blue: 0.23)).frame(width: 4, height: 6)
+                        }
+                    }
+                    .offset(y: -6)
+                }
+            }
     }
 }
 
