@@ -520,8 +520,49 @@ final class NotchModel: ObservableObject {
     }
 
     /// Was die geöffnete Notch zeigt. Beim Öffnen festgelegt: das, was gerade kompakt zu sehen war.
-    enum OpenSource: Equatable { case media, ai, plugin(String), rest }
+    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, rest }
     @Published private(set) var openSource = OpenSource.rest
+    /// Richtung des letzten Seitenwechsels (1 = weiter, −1 = zurück), für die Schiebe-Animation
+    @Published private(set) var seitenRichtung = 1
+
+    /// Alle Funktionen, zwischen denen man in der geöffneten Notch wechseln kann (Wischen mit zwei Fingern, Tab)
+    var seiten: [OpenSource] {
+        var s: [OpenSource] = []
+        if Pref.bool(Pref.enableNowPlaying), media.track != nil { s.append(.media) }
+        if !agents.relevant.isEmpty { s.append(.ai) }
+        let plugins = PluginHost.shared.aktivitaeten.filter { $0.value.expanded != nil }.keys.sorted()
+        s += plugins.map { OpenSource.plugin($0) }
+        if Pref.bool(Pref.enableCalendar), calendar.authorized { s.append(.kalender) }
+        return s
+    }
+
+    /// Was die geöffnete Notch gerade zeigt. Fällt das Gewählte weg (Chats erledigt, Musik beendet), kommt das Nächste.
+    var aktuelleSeite: OpenSource {
+        let da = seiten
+        if da.contains(openSource) { return openSource }
+        if da.contains(.media) { return .media }
+        if da.contains(.ai) { return .ai }
+        if da.contains(.kalender), Pref.string(Pref.idleActivity) == "calendar" { return .kalender }
+        return .rest
+    }
+
+    /// Zur nächsten (1) oder vorigen (−1) Funktion. false, wenn es nichts zu wechseln gibt.
+    @discardableResult
+    func blaettern(_ richtung: Int) -> Bool {
+        guard expanded else { return false }
+        let da = seiten
+        guard da.count > 1 else { return false }
+        let i = da.firstIndex(of: aktuelleSeite) ?? (richtung > 0 ? -1 : 0)
+        let ziel = da[(i + richtung + da.count) % da.count]
+        seitenRichtung = richtung
+        Probe.log("Seite: \(ziel)")
+        // Erst die Richtung zeichnen lassen, dann wechseln: so schiebt die alte Seite in die richtige Richtung hinaus
+        DispatchQueue.main.async { [weak self] in
+            withAnimation(.spring(duration: 0.38, bounce: 0.12)) { self?.openSource = ziel }
+        }
+        Haptics.tap()
+        return true
+    }
 
     private func sourceForOpening() -> OpenSource {
         switch shown {

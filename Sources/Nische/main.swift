@@ -39,6 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !CommandLine.arguments.contains("--probe") { DiktatTaste.shared.start() }
         DiktatVerlaufFenster.shared.start()
+        // Tab, ⌘, und ⌘Q, solange der Zeiger über der Notch ist
+        NotchTasten.shared.model = model
+        NotchTasten.shared.zeigerDarueber = { [weak self] in self?.controller?.zeigerDarueber ?? false }
+        if !CommandLine.arguments.contains("--probe") { NotchTasten.shared.start() }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
         battery.start()
         output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }

@@ -50,7 +50,8 @@ enum Pref {
 
     // Now Playing
     static let enableNowPlaying = "enableNowPlaying"
-    static let swipeToSkip = "swipeToSkip"
+    /// Mit zwei Fingern zur Seite wischen: zwischen den Funktionen der geöffneten Notch wechseln
+    static let swipeToPage = "swipeToPage"
     static let artworkFlip = "artworkFlip"
     static let nowPlayingColor = "nowPlayingColor" // artwork, mono
     static let compactWaveform = "compactWaveform"
@@ -142,7 +143,7 @@ enum Pref {
             calendarSound: false,
             hourlyChime: false,
             enableNowPlaying: true,
-            swipeToSkip: true,
+            swipeToPage: true,
             artworkFlip: true,
             nowPlayingColor: "artwork",
             compactWaveform: true,

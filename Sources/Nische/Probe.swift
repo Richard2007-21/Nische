@@ -33,7 +33,8 @@ enum Probe {
         guard let h = FileHandle(forWritingAtPath: logPath) ?? { FileManager.default.createFile(atPath: logPath, contents: nil); return FileHandle(forWritingAtPath: logPath) }() else { return }
         h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
     }
-    nonisolated private static let logging = CommandLine.arguments.contains("--probe")
+    /// Auch im normalen Betrieb protokollieren: mit NISCHE_LOG=1 starten (zum Prüfen von Tasten, die der Probelauf nicht abgreift)
+    nonisolated private static let logging = CommandLine.arguments.contains("--probe") || ProcessInfo.processInfo.environment["NISCHE_LOG"] != nil
     nonisolated private static let logPath = "/tmp/nische-probe.log"
 
     static func send(_ text: String) {

@@ -482,45 +482,54 @@ struct ExpandedView: View {
     @ObservedObject var plugins = PluginHost.shared
 
     var body: some View {
-        let chats = agents.relevant
-        let plugin: (String, PluginExpanded)? = {
-            if case .plugin(let id) = model.openSource, let e = plugins.aktivitaeten[id]?.expanded { return (id, e) }
-            return nil
-        }()
-        // Geöffnet wird, was kompakt zu sehen war (KI-Anzeige → Chats mit Limits, Musik → Player). Fällt das weg
-        // (Chats erledigt, Musik beendet), kommt das jeweils andere.
-        let mediaDa = Pref.bool(Pref.enableNowPlaying) && media.track != nil
-        let showMedia = mediaDa && (model.openSource != .ai || chats.isEmpty)
-        Group {
-            if let plugin {
-                PluginExpandedView(plugin: plugin.0, inhalt: plugin.1, notch: model.notchSize)
-            } else if showMedia, let track = media.track {
-                ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle)
-            } else if !chats.isEmpty {
-                AgentListView(chats: chats, agents: agents)
-                    .padding(.top, model.notchSize.height + 4)
-                    .padding(.horizontal, 18)
-                    // Neben der Kamera ist Platz: dort der Schalter „Wach halten“ (Richard 07.12.2026)
-                    .overlay(alignment: .topTrailing) {
-                        // Mittig im rechten Ohr: zwischen Kamera-Aussparung und Rand der geöffneten Notch
-                        let ohr = max(0, (345 - model.notchSize.width) / 2)
-                        WachSchalter(agents: agents)
-                            .frame(width: ohr, height: model.notchSize.height)
-                            .offset(x: 4)
-                    }
-            } else if Pref.bool(Pref.enableCalendar), Pref.string(Pref.idleActivity) == "calendar" {
-                CalendarIdleView(calendar: model.calendar, notch: model.notchSize)
-            } else {
-                VStack(spacing: 5) {
-                    Text("Nichts läuft")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .padding(.top, model.notchSize.height)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+        // Geöffnet wird, was kompakt zu sehen war (KI-Anzeige → Chats mit Limits, Musik → Player). Mit zwei Fingern
+        // zur Seite wischen oder Tab wechselt zur nächsten Funktion (Richard 07.12.2026).
+        let seite = model.aktuelleSeite
+        let von: Edge = model.seitenRichtung > 0 ? .trailing : .leading
+        ZStack(alignment: .top) {
+            inhalt(seite)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .id(seite)
+                .transition(.push(from: von))
         }
+        .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    @ViewBuilder
+    private func inhalt(_ seite: NotchModel.OpenSource) -> some View {
+        switch seite {
+        case .plugin(let id):
+            if let e = plugins.aktivitaeten[id]?.expanded {
+                PluginExpandedView(plugin: id, inhalt: e, notch: model.notchSize)
+            }
+        case .media:
+            if let track = media.track {
+                ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle)
+            }
+        case .ai:
+            AgentListView(chats: agents.relevant, agents: agents)
+                .padding(.top, model.notchSize.height + 4)
+                .padding(.horizontal, 18)
+                // Neben der Kamera ist Platz: dort der Schalter „Wach halten“ (Richard 07.12.2026)
+                .overlay(alignment: .topTrailing) {
+                    // Mittig im rechten Ohr: zwischen Kamera-Aussparung und Rand der geöffneten Notch
+                    let ohr = max(0, (345 - model.notchSize.width) / 2)
+                    WachSchalter(agents: agents)
+                        .frame(width: ohr, height: model.notchSize.height)
+                        .offset(x: 4)
+                }
+        case .kalender:
+            CalendarIdleView(calendar: model.calendar, notch: model.notchSize)
+        case .rest:
+            VStack(spacing: 5) {
+                Text("Nichts läuft")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.top, model.notchSize.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 }
 

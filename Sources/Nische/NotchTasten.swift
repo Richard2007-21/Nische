@@ -1,0 +1,73 @@
+import AppKit
+import ApplicationServices
+
+/// Tasten, solange der Zeiger über der Notch ist (Richard 07.12.2026): Tab wechselt zur nächsten Funktion
+/// (⇧Tab zurück, ist die Notch zu, öffnet Tab sie), ⌘, öffnet die Einstellungen, ⌘Q beendet Nische.
+/// Die Notch wird nie zum aktiven Fenster, deshalb hört ein Abgriff auf die Tastatur mit (braucht die
+/// Bedienungshilfen wie Diktat und Lautstärke). Nur diese drei Tasten werden geschluckt, und nur über der Notch.
+@MainActor
+final class NotchTasten {
+    static let shared = NotchTasten()
+    /// Ist der Zeiger gerade über der Notch?
+    var zeigerDarueber: () -> Bool = { false }
+    var model: NotchModel?
+    private var tap: CFMachPort?
+    private var warten: Timer?
+
+    func start() {
+        if AXIsProcessTrusted() { einhaengen(); return }
+        warten = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
+            MainActor.assumeIsolated {
+                guard AXIsProcessTrusted() else { return }
+                t.invalidate()
+                NotchTasten.shared.einhaengen()
+            }
+        }
+    }
+
+    private func einhaengen() {
+        guard tap == nil else { return }
+        let maske: CGEventMask = 1 << CGEventType.keyDown.rawValue
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                        eventsOfInterest: maske, callback: notchTastenRueckruf, userInfo: nil) else { return }
+        tap = t
+        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0), .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true)
+    }
+
+    fileprivate func wiederAn() { if let tap { CGEvent.tapEnable(tap: tap, enable: true) } }
+
+    /// true = Taste gehört der Notch und wird geschluckt
+    fileprivate func taste(_ e: CGEvent) -> Bool {
+        let code = e.getIntegerValueField(.keyboardEventKeycode)
+        let f = e.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        guard code == 48 || ((code == 43 || code == 12) && f == .maskCommand) else { return false }
+        guard let model, zeigerDarueber() else { return false }
+        let wiederholt = e.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        Probe.log("Notch-Taste \(code) \(f.contains(.maskCommand) ? "⌘" : "")\(f.contains(.maskShift) ? "⇧" : "")")
+        switch code {
+        case 48 where f.isEmpty || f == .maskShift:
+            guard !wiederholt else { return true }
+            if model.expanded { model.blaettern(f == .maskShift ? -1 : 1) } else { model.setExpanded(true) }
+            return true
+        case 43:
+            if !wiederholt { AppDelegate.shared?.openSettings() }
+            return true
+        case 12:
+            if !wiederholt { NSApp.terminate(nil) }
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+private func notchTastenRueckruf(_ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent,
+                                 _ info: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        MainActor.assumeIsolated { NotchTasten.shared.wiederAn() }
+        return Unmanaged.passUnretained(event)
+    }
+    let schlucken = MainActor.assumeIsolated { NotchTasten.shared.taste(event) }
+    return schlucken ? nil : Unmanaged.passUnretained(event)
+}

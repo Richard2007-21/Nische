@@ -192,6 +192,11 @@ final class NotchController {
         FixedSpace.shared.hold(panel)
     }
 
+    /// Zeiger über der Notch (etwas großzügiger als die Fläche selbst), für Tab, ⌘, und ⌘Q
+    var zeigerDarueber: Bool {
+        !model.hidden && !model.inMissionControl && activeRect.insetBy(dx: -12, dy: -12).contains(NSEvent.mouseLocation)
+    }
+
     /// Aktuelle Fläche der Notch in Bildschirmkoordinaten.
     private var activeRect: NSRect {
         guard let s = screen else { return .zero }
@@ -289,11 +294,11 @@ final class NotchController {
                 withAnimation(Motion.open) { model.pull = 0 }
                 model.setExpanded(dy > 0)
             }
-        } else if Pref.bool(Pref.swipeToSkip), model.media.track != nil, abs(scrollAccum.width) > 40 {
+        } else if !vertical, Pref.bool(Pref.swipeToPage), model.expanded, abs(scrollAccum.width) > 40 {
+            // Zur Seite wischen wechselt nur die Funktion, nicht mehr den Song (Richard 07.12.2026)
             scrollLocked = true
-            let dx = natural ? scrollAccum.width : -scrollAccum.width
-            dx > 0 ? model.media.previous() : model.media.next()
-            Haptics.tap()
+            let dx = natural ? scrollAccum.width : -scrollAccum.width   // > 0 = Finger nach rechts
+            model.blaettern(dx > 0 ? -1 : 1)
         }
     }
 

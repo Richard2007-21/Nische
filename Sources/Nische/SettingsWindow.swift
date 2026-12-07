@@ -354,7 +354,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.haptics) var haptics = true
     @AppStorage(Pref.outlineMode) var outline = "auto"
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
-    @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
+    @AppStorage(Pref.swipeToPage) var swipeToPage = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.hideInMissionControl) var hideMC = true
@@ -402,7 +402,7 @@ private struct GeneralPane: View {
 
             SettingsSection("Gesten") {
                 ToggleRow("Wischen zum Öffnen", isOn: $swipeToToggle)
-                ToggleRow("Wischen zum Überspringen", isOn: $swipeToSkip)
+                ToggleRow("Zur Seite wischen wechselt die Funktion", isOn: $swipeToPage)
                 ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
             }
         }
