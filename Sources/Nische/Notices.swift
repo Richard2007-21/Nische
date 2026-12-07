@@ -73,15 +73,15 @@ final class BatteryWatcher {
     private func changed() {
         guard Pref.bool(Pref.enableBattery), let b = Self.read() else { return }
         if let was = lastCharging, was != b.plugged, b.plugged {
-            // iPhone: unter 20 % lädt der Akku rot, sonst grün
-            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: b.level <= 20 ? AlcoveColor.lowBattery : AlcoveColor.iosGruen,
+            // iPhone: Stromsparmodus gelb, sonst unter 20 % rot, darüber grün
+            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: Self.farbe(level: b.level, sonst: AlcoveColor.iosGruen),
                              trailing: .battery(level: b.level, charging: true)))
         }
         lastCharging = b.plugged
         let threshold = Int(Pref.double(Pref.lowBatteryThreshold))
         if !b.plugged, b.level <= threshold, (lastLevel ?? 100) > threshold || !warned, Pref.bool(Pref.warnOnLowBattery) {
             warned = true
-            onNotice?(Notice(symbol: "battery.25percent", label: "Akku schwach", tint: AlcoveColor.lowBattery,
+            onNotice?(Notice(symbol: "battery.25percent", label: "Akku schwach", tint: Self.farbe(level: b.level, sonst: AlcoveColor.lowBattery),
                              trailing: .battery(level: b.level, charging: false)))
             if Pref.bool(Pref.playSoundOnLowBattery) { NSSound(named: "Funk")?.play() }
         }
@@ -94,7 +94,15 @@ final class BatteryWatcher {
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         let level = Self.read()?.level ?? 0
         onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? "Stromsparmodus" : "Stromsparmodus aus",
-                         tint: on ? AlcoveColor.iosGelb : .white, trailing: .battery(level: level, charging: Self.read()?.charging ?? false)))
+                         tint: Self.farbe(level: level, sonst: .white), trailing: .battery(level: level, charging: Self.read()?.charging ?? false)))
+    }
+
+    /// Farbe des Akkus wie beim iPhone (Richard 07.12.2026): Stromsparmodus an → immer gelb. Rot nur bei wenig Akku
+    /// (20 % oder weniger) ohne Stromsparmodus. Sonst die Farbe der Meldung (grün beim Laden, weiß).
+    static func farbe(level: Int, sonst: Color) -> Color {
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { return AlcoveColor.iosGelb }
+        if level <= 20 { return AlcoveColor.lowBattery }
+        return sonst
     }
 }
 
