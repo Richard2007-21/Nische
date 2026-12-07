@@ -46,7 +46,7 @@ enum SettingsDarstellung {
     }
 
     static func anwenden() {
-        for w in NSApp.windows where w is SettingsNSWindow { w.appearance = aussehen }
+        for w in NSApp.windows where w is SettingsNSWindow || w is PluginNSWindow { w.appearance = aussehen }
     }
 }
 

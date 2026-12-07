@@ -80,6 +80,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
   - [x] KI-Symbol ohne Kachel: Aus dem Symbol der App des Anbieters wird der Hintergrund herausgerechnet, übrig bleibt das Zeichen (Claude-Stern, ChatGPT-Knoten). Ohne die App der Anfangsbuchstabe in der Farbe des Anbieters.
   - [x] Das KI-Symbol „atmet“, solange die KI arbeitet: einmal in 2,4 s größer und heller, dann kleiner und dunkler (Größe 85 bis 100 %, Deckkraft 70 bis 100 %, 13,5 pt), an einer Aufnahme einer anderen Notch-App gemessen, die Richard als Vorbild geschickt hat
   - [x] Vorschau: Solange Einstellungen → KI-Status offen ist, zeigt die Notch die KI-Anzeige, auch wenn nichts läuft (dann mit Beispielwerten) oder Musik läuft
+  - [x] Geöffnet oben links neben der Kamera: Töne an/aus (Lautsprecher im Kreis, gleicher Stil wie „Wach“ rechts)
   - [x] Limits (Sitzung 5 h, Woche) und Modell aus T3 Codes Protokollen `~/.t3/userdata/logs/provider` (nur Claude über T3 Code), geöffnet als zwei Balken mit Zeit bis zum Zurücksetzen unter den Chats
   - [ ] Limits anderer Anbieter (Codex, Gemini) und von Claude Code außerhalb von T3
   - [ ] Limits in der geöffneten Notch auch, während Musik läuft (dann zeigt sie nur den Player)
@@ -112,7 +113,8 @@ Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugin
 - [x] Form und Bewegung der Notch sind für Plugins nicht erreichbar (eigene Zustände `plugin` und `pluginPeek` mit den Maßen und Federn der Musik-Anzeige)
 - [x] Bausteine: Symbol, Text, Bild, Ring, Countdown und Stoppuhr (zählen von selbst), die drei Punkte, bis zu drei nebeneinander
 - [x] Skript läuft je Plugin in eigener Warteschlange (hängt es, läuft die Notch weiter); Netz und Programme nur mit Recht im Manifest; kleiner Speicher je Plugin
-- [x] Einstellungen → Plugins: ein- und ausschalten, „Vor Musik und KI-Status zeigen“, Ordner öffnen, neu laden, Fehler des Skripts
+- [x] Einstellungen → Plugins: alle Plugins als Liste (Schalter, Kurzbeschreibung oder Fehler), Ordner öffnen, neu laden
+- [x] Eigenes Einstellungsfenster je Plugin (Klick auf die Zeile oder den Regler-Knopf): Ein/Aus, „Vor Musik und KI-Status zeigen“, Einstellungen aus dem Manifest, Rechte, Im Finder zeigen, Entfernen
 - [x] Aktivität von außen ohne Plugin: `Nische --aktivitaet '<JSON>'`
 - [x] Beispiele: Kurzzeitwecker (alle Bereiche, Knöpfe), Systemlast (Recht „run“)
 - [x] Geöffnete Notch zeigt, was kompakt zu sehen war: KI-Anzeige → Chats mit Limits, Musik → Player, Plugin → seine Ansicht

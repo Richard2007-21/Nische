@@ -202,89 +202,255 @@ struct PluginPane: View {
     }
 }
 
+/// Eine Zeile der Liste: Symbol, Name, Kurzbeschreibung, Schalter. Klick oder „Einstellungen“ öffnet das
+/// eigene Fenster des Plugins (Richard 07.12.2026: alle Plugins aufgereiht, jedes mit eigenem Einstellungsfenster).
 private struct PluginZeile: View {
     let eintrag: PluginHost.Eintrag
     @ObservedObject var host: PluginHost
+    @State private var hover = false
 
     var body: some View {
         let m = eintrag.manifest
         let an = Binding(get: { host.istAn(eintrag) }, set: { host.setze(eintrag, an: $0) })
-        let vorrang = Binding(get: { host.vorrang(m.id) },
-                              set: { UserDefaults.standard.set($0, forKey: PluginHost.vorrangSchluessel(m.id)); host.objectWillChange.send() })
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 10) {
-                Image(systemName: m.symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(m.farbe))
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(m.name).font(.system(size: 13.5))
-                        if eintrag.eingebaut { marke("Beispiel") }
-                        ForEach(m.rechte.sorted(), id: \.self) { r in
-                            marke(r == "network" ? "Internet" : r == "run" ? "Programme" : r == "clipboard" ? "Zwischenablage" : r)
-                        }
-                    }
-                    Text([m.beschreibung, "Version \(m.version)", m.autor].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                    if let f = eintrag.fehler { Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red).lineLimit(3) }
-                }
-                Spacer(minLength: 8)
-                KlackSwitch(isOn: an)
-            }
-            if host.istAn(eintrag) {
-                VStack(spacing: 6) {
-                    zeile("Vor Musik und KI-Status zeigen") { KlackSwitch(isOn: vorrang) }
-                    ForEach(m.einstellungen) { s in einstellung(s) }
-                }
-                .padding(.leading, 36)
-            }
-            if !eintrag.eingebaut {
+        HStack(spacing: 10) {
+            PluginSymbol(manifest: m, groesse: 28)
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Spacer()
-                    Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([eintrag.ordner]) }.buttonStyle(KlackButtonStyle())
-                    Button("Entfernen") { host.entfernen(eintrag) }.buttonStyle(KlackButtonStyle(destructive: true))
+                    Text(m.name).font(.system(size: 13.5))
+                    if eintrag.eingebaut { PluginMarke(text: "Beispiel") }
+                }
+                if let f = eintrag.fehler {
+                    Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red).lineLimit(2)
+                } else {
+                    Text(m.beschreibung.isEmpty ? "Version \(m.version)" : m.beschreibung)
+                        .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
+            Spacer(minLength: 8)
+            Button {
+                PluginFenster.zeige(eintrag.id)
+            } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(KlackButtonStyle())
+            .help("Einstellungen von \(m.name)")
+            KlackSwitch(isOn: an).accessibilityLabel(m.name)
         }
         .padding(.horizontal, SettingsTheme.rowPadding)
         .padding(.vertical, 8)
+        .background(Color.primary.opacity(hover ? 0.04 : 0))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { PluginFenster.zeige(eintrag.id) }
+    }
+}
+
+/// Kachel mit dem Symbol aus dem Manifest
+private struct PluginSymbol: View {
+    let manifest: PluginManifest
+    var groesse: CGFloat = 26
+
+    var body: some View {
+        Image(systemName: manifest.symbol)
+            .font(.system(size: groesse * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: groesse, height: groesse)
+            .background(RoundedRectangle(cornerRadius: groesse * 0.27, style: .continuous).fill(manifest.farbe))
+    }
+}
+
+private struct PluginMarke: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Capsule().fill(Color.primary.opacity(0.08)))
+    }
+}
+
+// MARK: - Eigenes Fenster je Plugin
+
+/// Ein Fenster pro Plugin, im Stil der Einstellungen. Öffnet man es erneut, kommt das vorhandene nach vorn.
+@MainActor
+enum PluginFenster {
+    private static var offen: [String: NSWindow] = [:]
+    static let groesse = NSSize(width: 440, height: 520)
+
+    static func zeige(_ id: String) {
+        if let w = offen[id] {
+            w.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let w = PluginNSWindow(contentRect: NSRect(origin: .zero, size: groesse),
+                               styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                               backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.titlebarSeparatorStyle = .none
+        w.title = PluginHost.shared.name(id)
+        w.toolbar = NSToolbar(identifier: "NischePlugin")
+        if #available(macOS 26.0, *) { w.toolbarStyle = .unifiedCompact } else { w.toolbarStyle = .unified }
+        w.standardWindowButton(.zoomButton)?.isEnabled = false
+        w.isReleasedWhenClosed = false
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.appearance = SettingsDarstellung.aussehen
+        w.contentView = NSHostingView(rootView: PluginEinstellungen(id: id))
+        w.setContentSize(groesse)
+        // Leicht versetzt neben dem Einstellungsfenster, damit mehrere Fenster nicht genau übereinander liegen
+        if let haupt = NSApp.windows.first(where: { $0 is SettingsNSWindow && $0.isVisible }) {
+            let versatz = CGFloat(offen.count) * 24
+            w.setFrameTopLeftPoint(NSPoint(x: haupt.frame.maxX + 12 + versatz, y: haupt.frame.maxY - versatz))
+        } else {
+            w.center()
+        }
+        offen[id] = w
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+            MainActor.assumeIsolated { _ = offen.removeValue(forKey: id) }
+        }
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func zeile<C: View>(_ titel: String, @ViewBuilder _ regler: () -> C) -> some View {
-        HStack(spacing: 8) {
-            Text(titel).font(.system(size: 12)).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            regler()
+    /// Plugin entfernt: sein Fenster schließen
+    static func schliesse(_ id: String) { offen[id]?.close() }
+}
+
+final class PluginNSWindow: NSWindow {
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty { close() }
+        else { super.keyDown(with: event) }
+    }
+}
+
+/// Inhalt des Plugin-Fensters: Kopf, Ein/Aus und Vorrang, eigene Einstellungen aus dem Manifest, Info, Knöpfe
+struct PluginEinstellungen: View {
+    let id: String
+    @ObservedObject var host = PluginHost.shared
+
+    var body: some View {
+        Group {
+            if let e = host.plugins.first(where: { $0.id == id }) {
+                inhalt(e)
+            } else {
+                Text("Dieses Plugin ist nicht mehr installiert.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SettingsTheme.contentBackdrop)
+        .background(SettingsBackdrop().ignoresSafeArea())
+        .ignoresSafeArea()
+    }
+
+    private func inhalt(_ e: PluginHost.Eintrag) -> some View {
+        let m = e.manifest
+        let an = Binding(get: { host.istAn(e) }, set: { host.setze(e, an: $0) })
+        let vorrang = Binding(get: { host.vorrang(m.id) },
+                              set: { UserDefaults.standard.set($0, forKey: PluginHost.vorrangSchluessel(m.id)); host.objectWillChange.send() })
+        return VStack(alignment: .leading, spacing: 0) {
+            // Kopf auf Höhe der Ampel, wie die Überschrift der Einstellungen
+            HStack(spacing: 12) {
+                PluginSymbol(manifest: m, groesse: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                    Text(["Version \(m.version)", m.autor].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 46)
+            .padding(.bottom, 14)
+
+            SettingsPage {
+                if !m.beschreibung.isEmpty || e.fehler != nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !m.beschreibung.isEmpty {
+                            Text(m.beschreibung).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let f = e.fehler {
+                            Text(f).font(.system(size: 12)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+
+                SettingsSection("Anzeige") {
+                    ToggleRow("Eingeschaltet", isOn: an)
+                    ToggleRow("Vor Musik und KI-Status zeigen",
+                              info: "Läuft gleichzeitig Musik oder arbeitet eine KI, steht dieses Plugin trotzdem in der Notch.",
+                              isOn: vorrang)
+                }
+
+                if !m.einstellungen.isEmpty {
+                    SettingsSection("Einstellungen",
+                                    note: host.istAn(e) ? "Eine Änderung startet das Plugin neu." : "Gilt, sobald das Plugin eingeschaltet ist.") {
+                        ForEach(m.einstellungen) { s in PluginEinstellungZeile(eintrag: e, einstellung: s, host: host) }
+                    }
+                }
+
+                if !m.rechte.isEmpty || !m.tools.isEmpty {
+                    SettingsSection("Rechte") {
+                        ForEach(m.rechte.sorted(), id: \.self) { r in
+                            SettingsRow(PluginRechte.text(r).prefix(1).uppercased() + PluginRechte.text(r).dropFirst()) {
+                                Image(systemName: r == "network" ? "network" : r == "run" ? "terminal" : "doc.on.clipboard")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        ForEach(m.tools, id: \.id) { t in
+                            SettingsRow(t.name, subtitle: "lädt nach: \(URL(string: t.url)?.host ?? t.url)") { EmptyView() }
+                        }
+                    }
+                }
+            } footer: {
+                HStack(spacing: 6) {
+                    Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([e.ordner]) }
+                        .buttonStyle(KlackButtonStyle())
+                    Spacer()
+                    if !e.eingebaut {
+                        Button("Entfernen") {
+                            PluginFenster.schliesse(e.id)
+                            host.entfernen(e)
+                        }
+                        .buttonStyle(KlackButtonStyle(destructive: true))
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
         }
     }
+}
 
-    /// Einstellung aus dem Manifest: Schalter, Auswahl (Menü) oder Textfeld
-    @ViewBuilder private func einstellung(_ s: PluginEinstellung) -> some View {
+/// Einstellung aus dem Manifest: Schalter, Auswahl (Menü) oder Textfeld
+private struct PluginEinstellungZeile: View {
+    let eintrag: PluginHost.Eintrag
+    let einstellung: PluginEinstellung
+    @ObservedObject var host: PluginHost
+
+    var body: some View {
+        let s = einstellung
         let wert = Binding(get: { host.wert(eintrag, s) }, set: { host.setze(eintrag, s, $0) })
-        zeile(s.titel) {
+        SettingsRow(s.titel, info: s.info) {
             switch s.art {
             case .toggle:
                 KlackSwitch(isOn: Binding(get: { wert.wrappedValue == "true" }, set: { wert.wrappedValue = $0 ? "true" : "false" }))
+                    .accessibilityLabel(s.titel)
             case .choice:
                 Picker("", selection: wert) {
                     ForEach(s.optionen, id: \.wert) { o in Text(o.titel).tag(o.wert) }
                 }
                 .labelsHidden().fixedSize()
             case .text:
-                PluginTextfeld(wert: wert).frame(width: 160)
+                PluginTextfeld(wert: wert).frame(width: 170)
             }
         }
-        .help(s.info ?? "")
-    }
-
-    private func marke(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Capsule().fill(Color.primary.opacity(0.08)))
     }
 }
 

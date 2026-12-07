@@ -55,6 +55,8 @@ enum RenderCheck {
         let b = Chat(id: "t2", titel: "Referat Insektenschwund", anbieter: .codex, zustand: .fertig, seit: now.addingTimeInterval(-60))
         let c = Chat(id: "t3", titel: "Server einrichten", anbieter: .claude, zustand: .frage, seit: now.addingTimeInterval(-30))
         agents.setForRender(chats: [a], unseen: [], alert: nil); model.forceShown(.ai); shot("7-ki-arbeitet")
+        // Geöffnet: Chats, oben links „Töne“, oben rechts „Wach halten“
+        model.forceShown(.expanded); shot("7b-ki-offen")
         media.apply([
             "title": "Midnight City", "artist": "M83", "album": "Hurry Up",
             "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
@@ -67,6 +69,9 @@ enum RenderCheck {
         model.forceShown(.peek); shot("9-ki-meldung")
         model.forceShown(.expanded); shot("10-offen-duo")
 
+        // Plugins einlesen, damit die Liste unter „Plugins“ und die Plugin-Fenster Inhalt haben
+        PluginHost.shared.neuLaden()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         for pane in SettingsPane.allCases {
             SettingsNavigation.shared.pane = pane
             let host = NSHostingView(rootView: SettingsRoot().background(Color(white: 0.16)))
@@ -80,6 +85,22 @@ enum RenderCheck {
                 host.cacheDisplay(in: host.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?
                     .write(to: URL(fileURLWithPath: outDir).appendingPathComponent("s-\(pane.rawValue).png"))
+            }
+        }
+
+        // Eigenes Fenster je Plugin (Einstellungen → Plugins → Plugin anklicken)
+        for e in PluginHost.shared.plugins {
+            let host = NSHostingView(rootView: PluginEinstellungen(id: e.id).background(Color(white: 0.16)))
+            host.appearance = NSAppearance(named: .darkAqua)
+            host.frame = NSRect(origin: .zero, size: PluginFenster.groesse)
+            let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            win.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: outDir).appendingPathComponent("p-\(e.id).png"))
             }
         }
     }
