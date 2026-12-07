@@ -27,11 +27,26 @@ enum SettingsWindowFactory {
         window.isReleasedWhenClosed = false
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = SettingsDarstellung.aussehen
         window.contentView = NSHostingView(rootView: SettingsRoot())
         window.setContentSize(size)
         window.center()
         return window
+    }
+}
+
+/// Hell, dunkel oder wie das System (Einstellung „Darstellung“ unter Allgemein)
+enum SettingsDarstellung {
+    static var aussehen: NSAppearance? {
+        switch UserDefaults.standard.string(forKey: Pref.darstellung) ?? "system" {
+        case "hell": NSAppearance(named: .aqua)
+        case "dunkel": NSAppearance(named: .darkAqua)
+        default: nil   // folgt dem System
+        }
+    }
+
+    static func anwenden() {
+        for w in NSApp.windows where w is SettingsNSWindow { w.appearance = aussehen }
     }
 }
 
@@ -303,7 +318,7 @@ struct TilePicker<Value: Hashable, Preview: View>: View {
                     VStack(spacing: 6) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(dark ? Color.black : Color.white.opacity(on ? 0.16 : 0.08))
+                                .fill(dark ? Color.black : Color.primary.opacity(on ? 0.16 : 0.08))
                             preview(value, on)
                         }
                         .frame(height: 40)
@@ -364,11 +379,20 @@ private struct GeneralPane: View {
     @AppStorage(Pref.forceSimulatedNotch) var simulated = false
     @AppStorage(Pref.displayChoice) var display = "builtin"
     @AppStorage(Pref.idleActivity) var idle = "calendar"
+    @AppStorage(Pref.darstellung) var darstellung = "system"
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
     var body: some View {
         SettingsPage {
+            SettingsSection("Darstellung") {
+                TilePicker(selection: $darstellung,
+                           options: [("system", "Automatisch"), ("hell", "Hell"), ("dunkel", "Dunkel")], dark: false) { v, _ in
+                    DarstellungVorschau(art: v)
+                }
+            }
+            .onChange(of: darstellung) { _, _ in SettingsDarstellung.anwenden() }
+
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow("Beim Anmelden öffnen", isOn: $launchAtLogin)
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
@@ -408,6 +432,48 @@ private struct GeneralPane: View {
                 ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
             }
         }
+    }
+}
+
+/// Kleines Fenster als Vorschau: hell, dunkel oder halb/halb für „Automatisch“ (wie in den Systemeinstellungen)
+private struct DarstellungVorschau: View {
+    let art: String
+
+    var body: some View {
+        ZStack {
+            switch art {
+            case "hell": fenster(dunkel: false)
+            case "dunkel": fenster(dunkel: true)
+            default:
+                fenster(dunkel: false)
+                fenster(dunkel: true).mask(HStack(spacing: 0) { Color.clear; Color.black })
+            }
+        }
+        .frame(width: 58, height: 32)
+    }
+
+    private func fenster(dunkel: Bool) -> some View {
+        let flaeche = dunkel ? Color(white: 0.17) : Color(white: 0.97)
+        let leiste = dunkel ? Color(white: 0.24) : Color(white: 0.88)
+        let strich = dunkel ? Color(white: 0.42) : Color(white: 0.72)
+        return RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(flaeche)
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    leiste.frame(width: 17)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 2) {
+                            ForEach(0..<3, id: \.self) { _ in Circle().fill(strich).frame(width: 3.5, height: 3.5) }
+                        }
+                        Capsule().fill(Color(nsColor: .controlAccentColor)).frame(width: 22, height: 4)
+                        Capsule().fill(strich).frame(width: 30, height: 3)
+                        Capsule().fill(strich).frame(width: 18, height: 3)
+                    }
+                    .padding(5)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
     }
 }
 
