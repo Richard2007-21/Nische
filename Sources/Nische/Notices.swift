@@ -7,12 +7,16 @@ import CoreAudio
 struct Notice: Equatable {
     /// Breite eines Flügels: so breit, dass der Name ganz passt (mindestens wie die HUDs)
     var wing: CGFloat {
+        // Nur Symbol und Haken (z. B. kopiert): direkt neben der Notch, nicht breiter
+        if label.isEmpty, case .haken = trailing { return 34 }
         let w = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
         return min(150, max(92.5, ceil(w) + 9 + 18 + 7 + 10))
     }
     enum Trailing: Equatable {
         case battery(level: Int, charging: Bool)
         case text(String)
+        /// Grüner Haken (z. B. „in die Zwischenablage kopiert“)
+        case haken
         case none
     }
     var symbol: String
@@ -21,6 +25,8 @@ struct Notice: Equatable {
     var trailing: Trailing = .none
     var id = UUID()
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
+    /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
+    var ohneSymbol: Bool { isBattery }
 }
 
 // MARK: - Akku
@@ -67,7 +73,8 @@ final class BatteryWatcher {
     private func changed() {
         guard Pref.bool(Pref.enableBattery), let b = Self.read() else { return }
         if let was = lastCharging, was != b.plugged, b.plugged {
-            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
+            // iPhone: unter 20 % lädt der Akku rot, sonst grün
+            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: b.level <= 20 ? AlcoveColor.lowBattery : AlcoveColor.iosGruen,
                              trailing: .battery(level: b.level, charging: true)))
         }
         lastCharging = b.plugged
@@ -86,8 +93,8 @@ final class BatteryWatcher {
         guard Pref.bool(Pref.enableBattery), Pref.bool(Pref.notifyOnLowPowerMode) else { return }
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         let level = Self.read()?.level ?? 0
-        onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? "Stromsparen" : "Stromsparen aus",
-                         tint: on ? AlcoveColor.amber : .white, trailing: .battery(level: level, charging: false)))
+        onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? "Stromsparmodus" : "Stromsparmodus aus",
+                         tint: on ? AlcoveColor.iosGelb : .white, trailing: .battery(level: level, charging: Self.read()?.charging ?? false)))
     }
 }
 
@@ -132,31 +139,38 @@ struct NoticeView: View {
         let wing = notice.wing
         HStack(spacing: 0) {
             HStack(spacing: 7) {
-                Image(systemName: notice.symbol)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(notice.tint)
-                    .frame(width: 18)
-                if !(notice.isBattery && Pref.bool(Pref.hideBatteryLabel)) {
+                if !notice.ohneSymbol {
+                    Image(systemName: notice.symbol)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(notice.tint)
+                        .frame(width: 18)
+                }
+                if !notice.label.isEmpty, !(notice.isBattery && Pref.bool(Pref.hideBatteryLabel)) {
                     Text(notice.label)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 }
             }
-            .padding(.leading, 9)
+            .padding(.leading, notice.ohneSymbol ? 12 : 9)
             .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
             Group {
                 switch notice.trailing {
                 case .battery(let level, let charging):
+                    // Wie auf dem iPhone: Zahl und Akku beide in der Farbe des Zustands
                     HStack(spacing: 5) {
                         if !Pref.bool(Pref.hideBatteryPercentage) {
                             Text("\(level) %")
                                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(charging ? notice.tint : .white)
+                                .foregroundStyle(notice.tint)
                         }
-                        BatteryGlyph(level: level, tint: charging || level <= 20 ? notice.tint : .white)
+                        BatteryGlyph(level: level, tint: notice.tint, charging: charging)
                     }
+                case .haken:
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AlcoveColor.iosGruen)
                 case .text(let t):
                     Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.secondary)
                 case .none:
@@ -174,18 +188,27 @@ struct NoticeView: View {
 struct BatteryGlyph: View {
     let level: Int
     let tint: Color
+    /// Lädt: Blitz im Akku wie bei iOS
+    var charging = false
 
     var body: some View {
         HStack(spacing: 1) {
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(Color.white.opacity(0.45), lineWidth: 1)
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(tint.opacity(0.32))
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(tint)
-                    .frame(width: max(2, 19 * CGFloat(level) / 100))
-                    .padding(2)
+                    .frame(width: max(2, 21 * CGFloat(min(100, max(0, level))) / 100))
+                    .padding(1)
+                if charging {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 8, weight: .black))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.5), radius: 0.5)
+                        .frame(maxWidth: .infinity)
+                }
             }
             .frame(width: 23, height: 11)
-            RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.45)).frame(width: 1.5, height: 4)
+            RoundedRectangle(cornerRadius: 1).fill(tint.opacity(0.32)).frame(width: 1.5, height: 4)
         }
     }
 }
@@ -194,6 +217,9 @@ struct BatteryGlyph: View {
 /// Farben aus Alcoves Asset-Katalog (per REA ausgelesen, siehe Farben-Alcove.txt)
 enum AlcoveColor {
     static let charging = Color(.sRGB, red: 0.553, green: 0.922, blue: 0.573)
+    /// iOS-Systemfarben (dunkel) für die Akku-Meldungen wie in der Dynamic Island
+    static let iosGruen = Color(.sRGB, red: 0.188, green: 0.820, blue: 0.345)
+    static let iosGelb = Color(.sRGB, red: 1, green: 0.839, blue: 0.039)
     static let lowBattery = Color(.sRGB, red: 0.98, green: 0.388, blue: 0.459)
     static let amber = Color(.sRGB, red: 0.984, green: 0.765, blue: 0.216)
     static let rose = Color(.sRGB, red: 0.957, green: 0.247, blue: 0.369)

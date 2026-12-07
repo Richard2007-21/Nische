@@ -85,6 +85,32 @@ enum LimitLeser {
         return w
     }
 
+    /// Modell eines T3-Chats aus seinem eigenen Protokoll (nil, wenn es dort nicht steht)
+    static func modell(thread: String) -> String? {
+        guard thread.range(of: #"^[A-Za-z0-9-]+$"#, options: .regularExpression) != nil else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        let u = ordner.appendingPathComponent("events.\(thread).log")
+        guard FileManager.default.fileExists(atPath: u.path) else { return nil }
+        return auswerten(u)?.modell.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Name mit Version fürs Modell: „claude-fable-5-2“ → „Fable 5.2“, „gpt-5.2-codex“ → „GPT-5.2 Codex“
+    static func lang(_ modell: String) -> String {
+        let teile = modell.split(separator: "-").map(String.init)
+        guard let erstes = teile.first else { return modell }
+        if erstes == "claude", teile.count > 1 {
+            let rest = Array(teile.dropFirst())
+            guard let i = rest.firstIndex(where: { Int($0) == nil }) else { return modell }
+            // Version: die kurzen Zahlen direkt nach dem Namen (ein Datum wie 20250514 gehört nicht dazu)
+            let version = rest[(i + 1)...].prefix { Int($0) != nil && $0.count <= 2 }
+            return ([rest[i].capitalized] + (version.isEmpty ? [] : [version.joined(separator: ".")])).joined(separator: " ")
+        }
+        if erstes.lowercased().hasPrefix("gpt"), teile.count > 1 {
+            return (["GPT-" + teile[1]] + teile.dropFirst(2).map(\.capitalized)).joined(separator: " ")
+        }
+        return modell
+    }
+
     /// Kurzer Name fürs Modell: „claude-fable-5-2“ → „Fable“, „gpt-5.2-codex“ → „GPT-5.2“
     static func kurz(_ modell: String) -> String {
         let teile = modell.split(separator: "-").map(String.init)

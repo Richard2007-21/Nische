@@ -194,10 +194,18 @@ final class AgentMonitor: ObservableObject {
             let hooks = TerminalSitzungen.lesen().filter { !bekannt.contains($0.id) }
             nonisolated(unsafe) let all = t3 + (claude + hooks + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
             let lim = LimitLeser.lesen(thread: leadThread)
+            // Modell je laufendem oder wartendem T3-Chat, für die geöffnete Notch
+            var modelle: [String: String] = [:]
+            for c in t3 where c.zustand == .arbeitet || c.zustand == .frage || c.ungelesen {
+                if modelle.count >= 4 { break }
+                if let m = LimitLeser.modell(thread: c.id) { modelle[c.id] = m }
+            }
+            nonisolated(unsafe) let gefundeneModelle = modelle
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self?.reading = false
                     if self?.limits != lim { self?.limits = lim }
+                    if self?.modelle != gefundeneModelle { self?.modelle = gefundeneModelle }
                     self?.process(all)
                 }
             }
@@ -205,6 +213,8 @@ final class AgentMonitor: ObservableObject {
     }
 
     private var reading = false
+    /// Modell je Chat (Kennung → z. B. „claude-fable-5-2“), soweit bekannt
+    @Published private(set) var modelle: [String: String] = [:]
 
     private func process(_ all: [Chat]) {
         let keys = Set(all.map(Self.key))
@@ -300,8 +310,10 @@ final class AgentMonitor: ObservableObject {
         else if let u = ws.urlForApplication(withBundleIdentifier: Self.t3) { ws.openApplication(at: u, configuration: .init()) }
     }
 
-    private func updateAwake() {
+    func updateAwake() {
         let want = Pref.bool(Pref.aiKeepAwake) && !working.isEmpty
+        // Auch zugeklappt wach bleiben (eigene Einstellung, braucht einmal das Einrichten)
+        Zugeklappt.setze(want && Pref.bool(Pref.aiWachZugeklappt) && !Zugeklappt.akkuZuKnapp)
         if want, awake == nil {
             var id = IOPMAssertionID(0)
             if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,

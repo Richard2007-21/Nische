@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         AppDelegate.shared = self
         Pref.registerDefaults()
+        // Hatte Nische den Schlaf beim Zuklappen abgeschaltet (z. B. vor einem Absturz), jetzt wieder einschalten
+        Zugeklappt.zuruecksetzen(warten: false)
         controller = NotchController(model: model)
         media.start()
         agents.start()
@@ -31,6 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Diktat: Meldungen (kein Modell, kein Mikrofon) erscheinen als kurze Mitteilung in der Notch
         Diktat.shared.beiHinweis = { [weak self] symbol, text in
             self?.model.showNotice(Notice(symbol: symbol, label: text), duration: 3)
+        }
+        Diktat.shared.beiKopiert = { [weak self] in
+            self?.model.showNotice(Notice(symbol: "doc.on.clipboard", label: "", trailing: .haken), duration: 1.6)
         }
         if !CommandLine.arguments.contains("--probe") { DiktatTaste.shared.start() }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
@@ -56,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Läuft gerade ein Diktat, den Ton nicht stumm zurücklassen
         Diktat.shared.abbrechen()
         DiktatEngine.shared.beenden()
+        Zugeklappt.zuruecksetzen(warten: true)
     }
 
     /// Erneut öffnen (z. B. per Doppelklick im Finder) zeigt die Einstellungen, weil es kein Symbol in der Menüleiste gibt.

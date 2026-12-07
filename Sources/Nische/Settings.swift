@@ -81,6 +81,7 @@ enum Pref {
     static let aiLinksFarbe = "aiLinksFarbe" // standard, ki, weiss (siehe KISlotFarbe)
     static let aiRechtsFarbe = "aiRechtsFarbe"
     static let aiKeepAwake = "aiKeepAwake"
+    static let aiWachZugeklappt = "aiWachZugeklappt"
     static let aiChatApps = "aiChatApps"
     // Diktat
     static let diktatAn = "diktatAn"
@@ -165,6 +166,7 @@ enum Pref {
             aiLinksFarbe: "standard",
             aiRechtsFarbe: "standard",
             aiKeepAwake: false,
+            aiWachZugeklappt: true,
             aiChatApps: true,
             diktatAn: true,
             diktatTaste: "fn",

@@ -240,6 +240,8 @@ struct Arbeitszeit: View {
 /// Geöffnete Notch: Sitzungs- und Wochenlimit als Balken, mit der Zeit bis zum Zurücksetzen
 struct LimitLeiste: View {
     let limits: KILimits
+    /// Farbe der KI statt weiß/gelb/rot (nil = nach Auslastung)
+    var ton: Color? = nil
 
     var body: some View {
         HStack(spacing: 14) {
@@ -256,14 +258,14 @@ struct LimitLeiste: View {
                 Text(name).foregroundStyle(Palette.secondary)
                 Spacer(minLength: 2)
                 if let neu { Text(Self.bis(neu)).foregroundStyle(Color(white: 0.4)) }
-                Text(wert.map { "\(Int(($0 * 100).rounded())) %" } ?? "–").foregroundStyle(LimitZahl.farbe(wert))
+                Text(wert.map { "\(Int(($0 * 100).rounded())) %" } ?? "–").foregroundStyle(ton ?? LimitZahl.farbe(wert))
             }
             .font(.system(size: 11, weight: .medium).monospacedDigit())
             .lineLimit(1)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color(white: 0.147))
-                    Capsule().fill(LimitZahl.farbe(wert)).frame(width: g.size.width * min(1, max(0, wert ?? 0)))
+                    Capsule().fill(ton ?? LimitZahl.farbe(wert)).frame(width: g.size.width * min(1, max(0, wert ?? 0)))
                 }
             }
             .frame(height: 4)
@@ -311,27 +313,65 @@ struct AgentPeekView: View {
 }
 
 /// Laufende, wartende und ungesehen fertige Chats (geöffnete Notch ohne Musik).
+/// Ist eine Seite der KI-Anzeige auf „Farbe der KI“ gestellt, ist auch diese Ansicht in der Farbe der KI
+/// (Punkte, Balken, Schalter), damit es einheitlich aussieht (Richard 07.12.2026).
 struct AgentListView: View {
     let chats: [Chat]
     @ObservedObject var agents: AgentMonitor
+    static var inKIFarbe: Bool { KISlotFarbe.links == .ki || KISlotFarbe.rechts == .ki }
 
     var body: some View {
         // Sind Limits bekannt, stehen sie unten; dann passen zwei Chats darüber
         let limits = agents.limits.flatMap { $0.sitzung != nil || $0.woche != nil ? $0 : nil }
+        let ton: Color? = Self.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .white) : nil
         VStack(alignment: .leading, spacing: 4) {
             ForEach(chats.prefix(limits == nil ? 3 : 2), id: \.id) { c in
-                AgentRow(chat: c, unseen: agents.unseen.contains(AgentMonitor.key(c))) { agents.open(c.id) }
+                AgentRow(chat: c, unseen: agents.unseen.contains(AgentMonitor.key(c)),
+                         modell: agents.modelle[c.id].map(LimitLeser.lang),
+                         ton: Self.inKIFarbe ? c.anbieter.farbe : nil) { agents.open(c.id) }
             }
             Spacer(minLength: 0)
-            if let limits { LimitLeiste(limits: limits).padding(.bottom, 12) }
+            if let limits { LimitLeiste(limits: limits, ton: ton).padding(.bottom, 12) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// „Wach halten“ als kleiner Schalter oben rechts neben der Kamera (geöffnete Notch, KI-Ansicht)
+struct WachSchalter: View {
+    @ObservedObject var agents: AgentMonitor
+    @AppStorage(Pref.aiKeepAwake) private var an = false
+
+    var body: some View {
+        let ton: Color? = AgentListView.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .white) : nil
+        // Ohne Wort, damit es sicher neben die Kamera passt (Richard 07.12.2026: „Wach“ lag unter der Aussparung)
+        HStack(spacing: 6) {
+            Image(systemName: "cup.and.saucer.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(an ? (ton ?? .white) : Palette.secondary)
+            // Eigener Schalter: In der Notch (Fenster ohne Fokus) reagiert er so gleich beim ersten Klick
+            ZStack(alignment: an ? .trailing : .leading) {
+                Capsule().fill(an ? (ton ?? Color(nsColor: .controlAccentColor)) : Color(white: 0.22))
+                Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
+            }
+            .frame(width: 30, height: 17)
+            .contentShape(Capsule())
+            .onTapGesture {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { an.toggle() }
+                Haptics.tap()
+                agents.updateAwake()
+            }
+        }
+        .help("Mac wach halten, solange eine KI arbeitet")
     }
 }
 
 private struct AgentRow: View {
     let chat: Chat
     let unseen: Bool
+    var modell: String?
+    /// Farbe der KI für die Punkte, nil = weiß
+    var ton: Color?
     let action: () -> Void
     @State private var hover = false
 
@@ -342,14 +382,22 @@ private struct AgentRow: View {
                 Text(chat.titel)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(unseen || chat.zustand != .fertig ? .white : Palette.secondary)
-                Text(chat.zustand == .arbeitet ? chat.tut : chat.zustand.short)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.secondary)
+                // Darunter das Modell, das der Chat benutzt (Richard 07.12.2026), dann was er gerade tut
+                HStack(spacing: 0) {
+                    if let modell {
+                        Text(modell).foregroundStyle(ton ?? Color.white.opacity(0.75))
+                        Text(" · ").foregroundStyle(Palette.secondary)
+                    }
+                    Text(chat.zustand == .arbeitet ? chat.tut : chat.zustand.short)
+                        .foregroundStyle(Palette.secondary)
+                }
+                .font(.system(size: 13))
             }
             .lineLimit(1)
             Spacer(minLength: 8)
             // Je Chat die drei Punkte in seinem Stand, wie die Zeilen in Threepoints Menü
             PunkteStandView(stand: unseen || chat.zustand == .arbeitet || chat.zustand == .frage ? AgentMonitor.stand(chat) : .ruhe, hoehe: 13)
+                .colorMultiply(ton ?? .white)
                 .opacity(chat.zustand == .arbeitet || chat.zustand == .frage || unseen ? 1 : 0.5)
         }
         .padding(.horizontal, 8)

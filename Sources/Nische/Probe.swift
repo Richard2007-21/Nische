@@ -57,7 +57,7 @@ enum Probe {
             model.showHUD(HUDState(kind: p[0] == "vol" ? .volume : .brightness, level: level, muted: false),
                           atLimit: p.count > 2 && p[2] == "limit")
         case "laden":
-            model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging,
+            model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.iosGruen,
                                     trailing: .battery(level: 64, charging: true)), duration: 3)
         case "titel": model.trackChanged()
         // Knopf eines Plugins drücken („plugin:knopf:<Plugin>:<Knopf>“) oder den Stand ins Protokoll („plugin:stand“)

@@ -190,7 +190,8 @@ final class NotchModel: ObservableObject {
         if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin) { return .plugin }
         if trackPeek, showsCompactMedia, !isDismissed(.media) { return .track }
         if showsCompactMedia, !isDismissed(.media) { return .media }
-        if agentIndicator != nil, !isDismissed(.ai) { return .ai }
+        // Nur solange eine KI arbeitet (Richard 07.12.2026). Fertig, Fehler und Fragen meldet einmal die kurze Meldung (.peek).
+        if !agents.working.isEmpty, Pref.bool(Pref.aiEnabled), !isDismissed(.ai) { return .ai }
         if plugins.gezeigt != nil, !isDismissed(.plugin) { return .plugin }
         return .closed
     }

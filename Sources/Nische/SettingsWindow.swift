@@ -544,6 +544,21 @@ private struct NowPlayingPane: View {
     }
 }
 
+/// Erklärung der Figuren der drei Punkte (Einstellungen → KI-Status)
+struct PunkteErklaerung {
+    let stand: Stand
+    let titel: String
+    let text: String
+    static let alle: [PunkteErklaerung] = [
+        .init(stand: .denkt, titel: "Denkt", text: "Ein Lichtschein wandert über die Punkte: Die KI denkt nach oder schreibt."),
+        .init(stand: .werkzeug, titel: "Arbeitet mit Werkzeugen", text: "Die Punkte drehen sich: Die KI führt Befehle aus, liest oder ändert Dateien."),
+        .init(stand: .wartet, titel: "Wartet auf dich", text: "Großer Punkt mit kleinem Zeichen, das anklopft: eine Frage oder Freigabe."),
+        .init(stand: .fertig, titel: "Fertig", text: "Die Punkte fließen zu einem weißen Punkt zusammen."),
+        .init(stand: .fehler, titel: "Fehler", text: "Die Punkte geraten durcheinander und zucken."),
+        .init(stand: .limit, titel: "Limit erreicht", text: "Die Punkte werden nach rechts kleiner und blasser."),
+    ]
+}
+
 private struct AIPane: View {
     @AppStorage(Pref.aiEnabled) var enabled = true
     @AppStorage(Pref.aiNotifyDone) var done = true
@@ -552,6 +567,9 @@ private struct AIPane: View {
     @AppStorage(Pref.aiSound) var sound = false
     @AppStorage(Pref.aiAlertDuration) var alertDuration = 6.0
     @AppStorage(Pref.aiKeepAwake) var keepAwake = false
+    @AppStorage(Pref.aiWachZugeklappt) var wachZugeklappt = true
+    @State private var zugeklapptBereit = Zugeklappt.eingerichtet
+    @State private var zugeklapptFehler: String?
     @AppStorage(Pref.aiChatApps) var chatApps = true
     @AppStorage(Pref.aiLinks) var links = "symbol"
     @AppStorage(Pref.aiRechts) var rechts = "punkte"
@@ -576,10 +594,34 @@ private struct AIPane: View {
                 MasterToggle(pane: .ai, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $alertDuration, range: 3...15, step: 1) { "\(Int($0)) s" }
-                    ToggleRow("Mac wach halten", isOn: $keepAwake)
+                    ToggleRow("Mac wach halten", info: "Solange eine KI arbeitet, geht der Mac nicht in den Ruhezustand. Auch in der geöffneten Notch umschaltbar.", isOn: $keepAwake)
+                    if keepAwake {
+                        ToggleRow("Auch zugeklappt",
+                                  info: "Das MacBook arbeitet weiter, wenn du es zuklappst, solange eine KI arbeitet. Danach schläft es wieder normal. Unter 10 % Akku ohne Netzteil schläft es trotzdem. Achtung: zugeklappt in der Tasche kann es warm werden.",
+                                  isOn: $wachZugeklappt)
+                        if wachZugeklappt {
+                            SettingsRow(zugeklapptBereit ? "Eingerichtet" : "Einmal einrichten",
+                                        subtitle: zugeklapptFehler ?? (zugeklapptBereit ? "Nische darf den Schlaf beim Zuklappen ab- und wieder einschalten."
+                                                                       : "Braucht einmal dein Passwort, weil nur der Administrator den Schlaf beim Zuklappen abschalten kann.")) {
+                                Button(zugeklapptBereit ? "Entfernen" : "Einrichten …") {
+                                    zugeklapptFehler = zugeklapptBereit ? Zugeklappt.entfernen() : Zugeklappt.einrichten()
+                                    zugeklapptBereit = Zugeklappt.eingerichtet
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if enabled {
+                SettingsSection("Was die Punkte bedeuten") {
+                    ForEach(PunkteErklaerung.alle, id: \.titel) { e in
+                        SettingsRow(e.titel, subtitle: e.text) {
+                            PunkteStandView(stand: e.stand, hoehe: 15)
+                                .padding(.horizontal, 8).padding(.vertical, 5)
+                                .background(Capsule().fill(Color.black))
+                        }
+                    }
+                }
                 SettingsSection("Linke Seite", note: "Solange diese Seite offen ist, zeigt die Notch oben die Anzeige als Vorschau.") {
                     PickerRow("Anzeige", selection: $links, options: Self.slots, menu: true)
                     PickerRow("Farbe", selection: $linksFarbe, options: Self.farben, menu: true)

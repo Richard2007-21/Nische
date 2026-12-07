@@ -17,6 +17,8 @@ final class Diktat: ObservableObject {
     var aktiv: Bool { zustand != .ruhe }
     /// Kurze Meldung in der Notch (kein Modell, kein Mikrofon …)
     var beiHinweis: (String, String) -> Void = { _, _ in }
+    /// Text liegt in der Zwischenablage statt eingefügt (Anzeige: Symbol und Haken)
+    var beiKopiert: () -> Void = {}
     /// Nur im Probelauf: Text nicht einfügen, nur ins Protokoll
     var nurProtokoll = false
 
@@ -180,9 +182,12 @@ final class Diktat: ObservableObject {
     func ausgeben(_ erkannt: String) {
         let text = erkannt + (Pref.bool(Pref.diktatLeerzeichen) ? " " : "")
         let pb = NSPasteboard.general
-        if Pref.string(Pref.diktatAusgabe) == "kopieren" {
+        // Nur kopieren, wenn so eingestellt oder wenn es kein Textfeld gibt (im Finder würde ⌘V sonst eine
+        // Textdatei anlegen, Richard 07.12.2026). Die Notch zeigt dann kurz „kopiert“.
+        if Pref.string(Pref.diktatAusgabe) == "kopieren" || !Self.textfeldVorne() {
             pb.clearContents()
             pb.setString(text, forType: .string)
+            beiKopiert()
             return
         }
         // Über die Zwischenablage einfügen (⌘V) und den alten Inhalt danach zurücklegen, wie Handy
@@ -212,6 +217,29 @@ final class Diktat: ObservableObject {
             }
             if !items.isEmpty { pb.writeObjects(items) }
         }
+    }
+
+    /// Gibt es vorne ein Feld, in das Text eingefügt werden kann? Im Finder (und auf dem Schreibtisch) nur, wenn
+    /// gerade ein Textfeld bearbeitet wird, etwa beim Umbenennen oder in der Suche. In anderen Apps nur dann „nein“,
+    /// wenn die Bedienungshilfen sicher etwas anderes als Text melden (Liste, Tabelle, Knopf …); im Zweifel wird
+    /// eingefügt wie bisher, denn manche Apps (Electron, Spiele) melden gar nichts.
+    static func textfeldVorne() -> Bool {
+        let finder = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
+        let system = AXUIElementCreateSystemWide()
+        var wert: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &wert) == .success,
+              let w = wert, CFGetTypeID(w) == AXUIElementGetTypeID() else { return !finder }
+        let element = w as! AXUIElement
+        var rolle: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &rolle)
+        let r = rolle as? String ?? ""
+        let textRollen: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+        if textRollen.contains(r) { return true }
+        var bereich: CFTypeRef?
+        let hatAuswahl = AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &bereich) == .success
+        if finder { return hatAuswahl }
+        let keinText: Set<String> = ["AXList", "AXOutline", "AXTable", "AXBrowser", "AXImage", "AXButton", "AXCell", "AXRow"]
+        return !(keinText.contains(r) && !hatAuswahl)
     }
 }
 

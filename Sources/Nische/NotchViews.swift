@@ -500,6 +500,14 @@ struct ExpandedView: View {
                 AgentListView(chats: chats, agents: agents)
                     .padding(.top, model.notchSize.height + 4)
                     .padding(.horizontal, 18)
+                    // Neben der Kamera ist Platz: dort der Schalter „Wach halten“ (Richard 07.12.2026)
+                    .overlay(alignment: .topTrailing) {
+                        // Mittig im rechten Ohr: zwischen Kamera-Aussparung und Rand der geöffneten Notch
+                        let ohr = max(0, (345 - model.notchSize.width) / 2)
+                        WachSchalter(agents: agents)
+                            .frame(width: ohr, height: model.notchSize.height)
+                            .offset(x: 4)
+                    }
             } else if Pref.bool(Pref.enableCalendar), Pref.string(Pref.idleActivity) == "calendar" {
                 CalendarIdleView(calendar: model.calendar, notch: model.notchSize)
             } else {
