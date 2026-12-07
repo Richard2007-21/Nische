@@ -18,7 +18,6 @@ struct NotchRootView: View {
     static var offline = false
     @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
-    @ObservedObject var diktat = Diktat.shared
 
     var body: some View {
         // Ohren und Ecken sind eigene animierte Werte (Rounding), getrennt von Breite und Höhe der Form:
@@ -55,15 +54,6 @@ struct NotchRootView: View {
                     .allowsHitTesting(false)
             }
         }
-        .overlay {
-            // „Mit der KI sprechen“: Rand leuchtet farbig, so unterscheidet es sich vom normalen Diktat
-            if model.shown == .dictation, diktat.ziel == .ki {
-                KILeuchten(form: sil)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.25), value: model.shown == .dictation && diktat.ziel == .ki)
         .background {
             if Self.offline {
                 // Bildprüfung ohne Fenster: einfacher Schatten statt des Hofs

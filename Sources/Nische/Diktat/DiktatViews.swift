@@ -18,10 +18,11 @@ struct DiktatCompactView: View {
                 .foregroundStyle(ki ? AnyShapeStyle(LinearGradient(colors: KIFarben.verlauf, startPoint: .topLeading, endPoint: .bottomTrailing))
                                     : AnyShapeStyle(Color.white))
                 .opacity(erkennt ? 0.55 : 1)
+                .shadow(color: ki ? KIFarben.verlauf[1].opacity(0.4 + 0.6 * Double(diktat.pegel.last ?? 0)) : .clear, radius: 4)
                 .padding(.leading, 9)
                 .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
-            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt)
+            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt, ki: ki)
                 .padding(.trailing, 9.3)
                 .frame(width: wing, alignment: .trailing)
         }
@@ -30,34 +31,24 @@ struct DiktatCompactView: View {
     }
 }
 
-/// Farbiger, langsam umlaufender Schein am Rand der Notch, solange „Mit der KI sprechen“ aufnimmt
-/// (Richard 07.12.2026: soll sich vom normalen Diktat unterscheiden).
+/// Farben für „Mit der KI sprechen“: Die Pegel-Striche leuchten darin, nicht der Rand der Notch
+/// (Richard 07.12.2026: „dieses Sprechteil soll leuchten“, so unterscheidet es sich vom normalen Diktat).
 enum KIFarben {
     static let verlauf: [Color] = [Color(red: 0.35, green: 0.55, blue: 1), Color(red: 0.72, green: 0.42, blue: 1),
                                    Color(red: 1, green: 0.38, blue: 0.62), Color(red: 1, green: 0.62, blue: 0.3),
                                    Color(red: 0.35, green: 0.55, blue: 1)]
 }
 
-struct KILeuchten<Form: Shape>: View {
-    let form: Form
-
-    var body: some View {
-        Bildtakt(intervall: 1 / 30, pausiert: false) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            let verlauf = AngularGradient(colors: KIFarben.verlauf, center: .center, angle: .degrees(t.truncatingRemainder(dividingBy: 4) * 90))
-            ZStack {
-                form.stroke(verlauf, lineWidth: 7).blur(radius: 7).opacity(0.85)
-                form.stroke(verlauf, lineWidth: 1.6)
-            }
-        }
-    }
-}
-
 /// Neun Striche: bei der Aufnahme die letzten Lautstärken, beim Umsetzen eine ruhige Welle.
+/// Bei „Mit der KI sprechen“ farbig mit wanderndem Verlauf und weichem Schein.
 struct DiktatStriche: View {
     @Environment(\.notchActive) private var active
     let pegel: [Float]
     let erkennt: Bool
+    var ki = false
+
+    /// Lautstärke gerade eben (0…1), für die Stärke des Leuchtens; beim Umsetzen ruhig mittel
+    private var laut: Float { erkennt ? 0.45 : min(1, (pegel.suffix(3).max() ?? 0) * 1.3) }
 
     var body: some View {
         if erkennt {
@@ -72,13 +63,32 @@ struct DiktatStriche: View {
         }
     }
 
-    private func striche(_ hoehe: @escaping (Int) -> CGFloat) -> some View {
-        HStack(spacing: 1.3) {
+    @ViewBuilder private func striche(_ hoehe: @escaping (Int) -> CGFloat) -> some View {
+        let form = HStack(spacing: 1.3) {
             ForEach(0..<Diktat.striche, id: \.self) { i in
                 Capsule().fill(.white).frame(width: 1.67, height: hoehe(i))
             }
         }
         .frame(height: 13)
+        if ki {
+            form.hidden().overlay {
+                Bildtakt(intervall: 1 / 30, pausiert: !active) { ctx in
+                    // Zwei Durchgänge des Verlaufs, um einen verschoben: läuft ohne Sprung im Kreis
+                    let t = CGFloat(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.5) / 2.5)
+                    let verlauf = LinearGradient(colors: KIFarben.verlauf + KIFarben.verlauf.dropFirst(),
+                                                 startPoint: UnitPoint(x: -t, y: 0.5), endPoint: UnitPoint(x: 2 - t, y: 0.5))
+                    // Wie das Leuchten von Siri: je lauter, desto heller und weiter der Schein
+                    let l = CGFloat(laut)
+                    ZStack {
+                        verlauf.mask(form).blur(radius: 3 + 5 * l).opacity(0.45 + 0.55 * l).scaleEffect(1 + 0.25 * l)
+                        verlauf.mask(form).blur(radius: 1.5)
+                        verlauf.mask(form).brightness(0.08 + 0.12 * l)
+                    }
+                }
+            }
+        } else {
+            form
+        }
     }
 }
 
