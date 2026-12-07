@@ -52,6 +52,7 @@ enum Probe {
         case "hover": model.setHovering(true)
         case "unhover": model.setHovering(false)
         case "open": model.setExpanded(true)
+        case "timer": NischeTimer.shared.starten(p.count > 1 ? Double(p[1]) ?? 15 : 15)
         case "blaettern": model.blaettern(p.count > 1 ? Int(p[1]) ?? 1 : 1)
         case "close": model.setHovering(false); model.setExpanded(false)
         case "vol", "bri":

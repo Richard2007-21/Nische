@@ -214,6 +214,10 @@ final class NotchController {
     private func mouseMoved(fromUser: Bool = true) {
         guard !Probe.active else { return }
         guard !model.hidden, !model.inMissionControl else { panel.ignoresMouseEvents = true; return }
+        // Ziehen auf dem Timer-Lineal: Fenster und Notch bleiben, bis losgelassen wird
+        // Sicherheitsnetz: ohne gedrückte Taste wird nicht mehr gezogen
+        if model.festhalten, NSEvent.pressedMouseButtons & 1 == 0 { model.festhalten = false }
+        if model.festhalten { collapseTimer?.cancel(); collapseTimer = nil; return }
         let p = NSEvent.mouseLocation
         let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }

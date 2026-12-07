@@ -26,6 +26,19 @@ enum Haptics {
             }
         }
     }
+    /// Rasten beim Ziehen (Timer-Lineal): kürzerer Abstand als `tap`, damit schnelles Ziehen nicht verschluckt wird
+    private static var lastTick = Date.distantPast
+    static func tick() {
+        guard Pref.bool(Pref.haptics) else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastTick) > 0.03 else { return }
+        lastTick = now
+        hapticQueue.async {
+            if !TrackpadActuator.shared.actuate(.weak) {
+                DispatchQueue.main.async { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            }
+        }
+    }
     private static let hapticQueue = DispatchQueue(label: "Nische.Haptik", qos: .userInteractive)
 
     /// Beim Ablegen bewusst kein Impuls: Das Loslassen auf dem Trackpad klickt schon

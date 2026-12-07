@@ -105,6 +105,9 @@ struct NotchRootView: View {
             layer(.plugin) {
                 PluginCompactView(notch: notch, wing: model.pluginWing)
             }
+            layer(.timer) {
+                TimerCompactView(notch: notch, wing: model.timerWing)
+            }
             // Zeile eines Plugins unter seiner Anzeige, in der Form des Titelwechsels
             PluginPeekView(width: model.restSize(.pluginPeek).width)
                 .frame(width: model.restSize(.pluginPeek).width, height: model.restSize(.pluginPeek).height, alignment: .top)
@@ -519,6 +522,8 @@ struct ExpandedView: View {
                         .frame(width: ohr, height: model.notchSize.height)
                         .offset(x: 4)
                 }
+        case .timer:
+            TimerSeite(model: model, notch: model.notchSize)
         case .kalender:
             CalendarIdleView(calendar: model.calendar, notch: model.notchSize)
         case .rest:

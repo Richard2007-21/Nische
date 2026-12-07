@@ -355,6 +355,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.outlineMode) var outline = "auto"
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.swipeToPage) var swipeToPage = true
+    @AppStorage(Pref.timerAn) var timerAn = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.hideInMissionControl) var hideMC = true
@@ -403,6 +404,7 @@ private struct GeneralPane: View {
             SettingsSection("Gesten") {
                 ToggleRow("Wischen zum Öffnen", isOn: $swipeToToggle)
                 ToggleRow("Zur Seite wischen wechselt die Funktion", isOn: $swipeToPage)
+                ToggleRow("Timer in der Notch", isOn: $timerAn)
                 ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
             }
         }

@@ -43,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotchTasten.shared.model = model
         NotchTasten.shared.zeigerDarueber = { [weak self] in self?.controller?.zeigerDarueber ?? false }
         if !CommandLine.arguments.contains("--probe") { NotchTasten.shared.start() }
+        NischeTimer.shared.beiFertig = { [weak self] in
+            self?.model.showNotice(Notice(symbol: "timer", label: "Timer abgelaufen", tint: timerOrange), duration: 6)
+        }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
         battery.start()
         output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }

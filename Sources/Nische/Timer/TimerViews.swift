@@ -1,0 +1,345 @@
+import AppKit
+import SwiftUI
+
+/// Orange wie der Timer auf dem iPhone
+let timerOrange = Color(red: 1, green: 0.58, blue: 0.16)
+
+// MARK: - Stellen (geöffnete Notch, kein Timer läuft)
+
+/// Lineal wie beim Timer im Kontrollzentrum des iPhones (Aufnahme von Richard, 07.12.2026): Ziehen stellt die Minuten,
+/// jede Minute gibt einen leichten Impuls auf dem Trackpad. Bleibt man beim Ziehen kurz stehen oder drückt fester
+/// (Force Touch), zoomt das Lineal hinein: dann jede Minute beschriftet und 15-Sekunden-Schritte. Loslassen zoomt heraus.
+struct TimerStellenView: View {
+    @ObservedObject var timer = NischeTimer.shared
+    let model: NotchModel
+    let notch: CGSize
+
+    @State private var wert: Double = NischeTimer.shared.letzteDauer
+    @State private var zoom: Double = 0
+    @State private var ziehen = false
+    @State private var start: Double?
+    @State private var anker: CGFloat = 0
+    @State private var zuletzt: CGFloat = 0
+    @State private var halten: DispatchWorkItem?
+    @State private var druck: Any?
+    @State private var schritt = 0
+    /// Leuchtspur hinter dem Zeiger: so viele Striche (mit Richtung), je schneller gezogen wird, desto länger
+    @State private var spur: Double = 0
+    @State private var letzteZeit = Date()
+    @State private var letzterWert: Double = 0
+    /// Setzt SwiftUI auch dann zurück, wenn das Ziehen abgebrochen wird (z. B. die Notch schließt dabei)
+    @GestureState private var gedrueckt = false
+
+    static let hoechstens: Double = 23 * 3600 + 59 * 60 + 45
+
+    private var raster: Double { zoom > 0.5 ? 15 : 60 }
+    private var gerastert: Double { (wert / raster).rounded() * raster }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: notch.height + 6)
+            GeometryReader { g in
+                LinealBild(wert: wert, zoom: zoom, glanz: ziehen ? 1 : 0, spur: spur)
+                    .contentShape(Rectangle())
+                    .gesture(ziehGeste(breite: g.size.width))
+            }
+            .frame(height: 56)
+            HStack(alignment: .center) {
+                Button { timer.starten(gerastert); Haptics.tap() } label: {
+                    Text("Timer starten")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(timerOrange)
+                        .padding(.horizontal, 13).frame(height: 30)
+                        .background(Capsule().fill(timerOrange.opacity(0.22)))
+                }
+                .buttonStyle(.plain)
+                .opacity(gerastert >= 15 ? 1 : 0.4)
+                .disabled(gerastert < 15)
+                Spacer(minLength: 0)
+                Text(NischeTimer.text(gerastert))
+                    .font(.system(size: 34, weight: .light).monospacedDigit())
+                    .foregroundStyle(timerOrange)
+                    .contentTransition(.numericText(value: gerastert))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+        }
+        .onAppear { wert = timer.letzteDauer }
+        // Abgebrochenes Ziehen sauber beenden, sonst bliebe die Notch festgehalten
+        .onChange(of: gedrueckt) { _, an in if !an, start != nil { beenden(schwung: 0) } }
+        .onDisappear { if start != nil { beenden(schwung: 0) } }
+    }
+
+    /// Punkte je Sekunde: normal etwa 32 Minuten über die Breite, gezoomt etwa 10
+    static func pxProSek(_ breite: CGFloat, _ zoom: Double) -> Double {
+        let normal = Double(breite) / 32, nah = Double(breite) / 10
+        return (normal + (nah - normal) * zoom) / 60
+    }
+
+    private func ziehGeste(breite: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($gedrueckt) { _, s, _ in s = true }
+            .onChanged { g in
+                let dx = g.translation.width
+                if start == nil {
+                    start = wert; anker = dx; zuletzt = dx
+                    schritt = Int((wert / raster).rounded())
+                    letzteZeit = Date(); letzterWert = wert; spur = 0
+                    withAnimation(.easeOut(duration: 0.15)) { ziehen = true }
+                    model.festhalten = true
+                    druckBeobachten(true)
+                    haltenPlanen()
+                }
+                // Steht der Finger kurz still, zoomt das Lineal hinein
+                if abs(dx - zuletzt) > 2.5 { zuletzt = dx; haltenPlanen() }
+                let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
+                wert = min(Self.hoechstens, max(0, (start ?? wert) - Double(dx - anker) / px))
+                let s = Int((wert / raster).rounded())
+                if s != schritt { schritt = s; Haptics.tick() }
+                // Tempo in Strichen je Sekunde → Länge der Leuchtspur (wie beim iPhone: schnell = mehrere Striche)
+                let jetzt = Date(), dt = jetzt.timeIntervalSince(letzteZeit)
+                if dt > 0.012 {
+                    let tempo = (wert - letzterWert) / raster / dt
+                    let neu = max(-2.6, min(2.6, tempo / 9))
+                    spur = spur * 0.55 + neu * 0.45
+                    letzteZeit = jetzt; letzterWert = wert
+                }
+            }
+            .onEnded { g in
+                // Etwas Schwung wie auf dem iPhone, dann auf den nächsten Schritt einrasten
+                let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
+                beenden(schwung: Double(g.predictedEndTranslation.width - g.translation.width) * 0.35 / px)
+            }
+    }
+
+    /// Ziehen vorbei: einrasten, herauszoomen, Notch wieder freigeben
+    private func beenden(schwung: Double) {
+        halten?.cancel(); halten = nil
+        druckBeobachten(false)
+        model.festhalten = false
+        let ziel = min(Self.hoechstens, max(0, ((wert - schwung) / raster).rounded() * raster))
+        start = nil
+        withAnimation(.spring(duration: 0.5, bounce: 0)) { wert = ziel }
+        withAnimation(.spring(duration: 0.4, bounce: 0.1)) { zoom = 0; ziehen = false; spur = 0 }
+    }
+
+    private func haltenPlanen() {
+        halten?.cancel()
+        guard zoom < 0.5 else { return }
+        let w = DispatchWorkItem { hineinzoomen() }
+        halten = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
+        let still = spur
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            if start != nil, spur == still { withAnimation(.easeOut(duration: 0.25)) { spur = 0 } }
+        }
+    }
+
+    private func hineinzoomen() {
+        guard start != nil, zoom < 0.5 else { return }
+        // Ab hier misst das Ziehen im feinen Maßstab, vom jetzigen Wert aus
+        start = wert; anker = zuletzt
+        schritt = Int((wert / 15).rounded())
+        Haptics.tap()
+        withAnimation(.spring(duration: 0.38, bounce: 0.12)) { zoom = 1 }
+    }
+
+    /// Force Touch: fester drücken zoomt ebenfalls hinein
+    private func druckBeobachten(_ an: Bool) {
+        if let druck { NSEvent.removeMonitor(druck); self.druck = nil }
+        guard an else { return }
+        druck = NSEvent.addLocalMonitorForEvents(matching: .pressure) { e in
+            if e.stage >= 2 { hineinzoomen() }
+            return e
+        }
+    }
+}
+
+/// Das Lineal selbst. Animierbar über Wert und Zoom, damit Einrasten und Zoomen weich laufen.
+struct LinealBild: View, Animatable {
+    var wert: Double
+    var zoom: Double
+    /// Leuchten am Zeiger (0 aus, 1 beim Ziehen)
+    var glanz: Double
+    /// Leuchtspur in Strichen, Vorzeichen = Richtung, in die gezogen wird
+    var spur: Double
+
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(AnimatablePair(wert, zoom), AnimatablePair(glanz, spur)) }
+        set { wert = newValue.first.first; zoom = newValue.first.second; glanz = newValue.second.first; spur = newValue.second.second }
+    }
+
+    /// Wie stark ein Strich leuchtet (0…1): voll unter dem Zeiger, dahinter die Spur, die ausläuft
+    private func leuchten(_ s: Double, _ gerastert: Double, _ schritt: Double) -> Double {
+        guard glanz > 0.01 else { return 0 }
+        let o = (gerastert - s) / schritt * (spur >= 0 ? 1 : -1)   // > 0: Striche, über die der Zeiger schon lief
+        if abs(o) < 0.5 { return glanz }
+        let lang = abs(spur)
+        guard o > 0, o <= lang + 0.5 else { return 0 }
+        return glanz * max(0, 1 - o / (lang + 1)) * 0.9
+    }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let mitte = size.width / 2
+            let px = TimerStellenView.pxProSek(size.width, zoom)
+            let halb = Double(mitte) / px + 60
+            let von = max(0, Int(((wert - halb) / 15).rounded(.down)))
+            let bis = Int(((wert + halb) / 15).rounded(.up))
+            let oben: CGFloat = 19, hoehe: CGFloat = 24
+            let schritt: Double = zoom > 0.5 ? 15 : 60
+            let gerastert = (wert / schritt).rounded() * schritt
+            // Warmer Schein hinter dem Zeiger, beim schnellen Ziehen größer
+            if glanz > 0.01 {
+                let r = 16 + 8 * min(1, abs(spur) / 2)
+                let mitteY = oben + hoehe / 2
+                ctx.fill(Path(ellipseIn: CGRect(x: mitte - r * 1.6, y: mitteY - r, width: r * 3.2, height: r * 2)),
+                         with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.35).opacity(0.38 * glanz), .clear]),
+                                               center: CGPoint(x: mitte, y: mitteY), startRadius: 0, endRadius: r * 1.6))
+            }
+            if von <= bis {
+                for k in von...bis {
+                    let s = Double(k * 15)
+                    let minute = k % 4 == 0
+                    let sichtbar = minute ? 1 : zoom
+                    guard sichtbar > 0.02 else { continue }
+                    let x = mitte + CGFloat((s - wert) * px)
+                    let breite: CGFloat = minute ? 2.5 - 0.2 * zoom : 1.2
+                    var farbe = s <= gerastert + 0.5 ? timerOrange : timerOrange.opacity(0.32)
+                    // Am Zeiger hell gelblich-weiß, die Spur dahinter von Gelb zurück zu Orange
+                    let l = (minute || zoom > 0.5) ? leuchten(s, gerastert, schritt) : 0
+                    if l > 0.01 { farbe = Color(red: 1, green: 0.58 + 0.39 * l, blue: 0.16 + 0.52 * l) }
+                    ctx.opacity = sichtbar
+                    ctx.fill(Path(roundedRect: CGRect(x: x - breite / 2, y: oben, width: breite, height: hoehe), cornerRadius: breite / 2),
+                             with: .color(farbe))
+                    // Beschriftung: jede 5. Minute, gezoomt jede
+                    if minute {
+                        let m = k / 4
+                        let fuenf = m % 5 == 0
+                        // Die Zwischenzahlen kommen erst spät dazu, sonst schieben sie sich beim Zoomen ineinander
+                        let a = fuenf ? 1 : pow(max(0, (zoom - 0.45) / 0.55), 1.5)
+                        if a > 0.02 {
+                            ctx.opacity = a
+                            let t = Text("\(m)").font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundColor(s <= gerastert + 0.5 ? timerOrange : timerOrange.opacity(0.45))
+                            ctx.draw(t, at: CGPoint(x: x, y: 7))
+                        }
+                    }
+                }
+            }
+            ctx.opacity = 1
+            // Zeiger unter der Mitte
+            var p = Path()
+            p.move(to: CGPoint(x: mitte, y: oben + hoehe + 4))
+            p.addLine(to: CGPoint(x: mitte + 4.5, y: oben + hoehe + 11))
+            p.addLine(to: CGPoint(x: mitte - 4.5, y: oben + hoehe + 11))
+            p.closeSubpath()
+            ctx.fill(p, with: .color(timerOrange))
+        }
+        // Zu den Rändern hin auslaufen
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+                                     .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                             startPoint: .leading, endPoint: .trailing))
+        .padding(.horizontal, 10)
+    }
+}
+
+// MARK: - Läuft (geöffnete Notch)
+
+struct TimerLaufView: View {
+    @ObservedObject var timer = NischeTimer.shared
+    let notch: CGSize
+    @Environment(\.notchActive) private var aktiv
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 0) {
+            HStack(spacing: 10) {
+                Knopf(symbol: timer.pausiert ? "play.fill" : "pause.fill", grund: timerOrange.opacity(0.25), farbe: timerOrange) {
+                    timer.pausiert ? timer.fortsetzen() : timer.pause(); Haptics.tap()
+                }
+                Knopf(symbol: "xmark", grund: Color.white.opacity(0.16), farbe: .white) {
+                    timer.abbrechen(); Haptics.tap()
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: -3) {
+                Text("Timer")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(timerOrange)
+                Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
+                    Text(NischeTimer.text(timer.rest(ctx.date)))
+                        .font(.system(size: 40, weight: .light).monospacedDigit())
+                        .foregroundStyle(timerOrange.opacity(timer.pausiert ? 0.6 : 1))
+                }
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, notch.height + 30)
+    }
+
+    private struct Knopf: View {
+        let symbol: String
+        let grund: Color
+        let farbe: Color
+        let aktion: () -> Void
+        @State private var hover = false
+        var body: some View {
+            Button(action: aktion) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(farbe)
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(grund).brightness(hover ? 0.08 : 0))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Geöffnete Notch, Seite „Timer“: stellen oder laufenden Timer zeigen
+struct TimerSeite: View {
+    @ObservedObject var timer = NischeTimer.shared
+    let model: NotchModel
+    let notch: CGSize
+
+    var body: some View {
+        Group {
+            if timer.aktiv { TimerLaufView(notch: notch) } else { TimerStellenView(model: model, notch: notch) }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: timer.aktiv)
+    }
+}
+
+// MARK: - Kompakt
+
+/// Läuft ein Timer: links das Symbol, rechts die Restzeit in Orange (wie die Dynamic Island)
+struct TimerCompactView: View {
+    @ObservedObject var timer = NischeTimer.shared
+    let notch: CGSize
+    let wing: CGFloat
+    @Environment(\.notchActive) private var aktiv
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Image(systemName: timer.pausiert ? "pause.circle.fill" : "timer")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(timerOrange)
+                .padding(.leading, 9)
+                .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
+                Text(NischeTimer.text(timer.rest(ctx.date)))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(timerOrange)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.trailing, 9.3)
+            .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+    }
+}

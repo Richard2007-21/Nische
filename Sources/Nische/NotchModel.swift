@@ -8,9 +8,10 @@ enum Activity: Equatable {
     /// `dictation`: Diktat läuft (links Mikrofon, rechts Pegel), so groß wie die Musik-Anzeige
     /// `plugin`: Aktivität eines Plugins (links und rechts je ein Baustein), `pluginPeek`: dazu eine Zeile darunter,
     /// in derselben Form wie der Titelwechsel. Plugins liefern nur Inhalt, Form und Bewegung stehen hier fest.
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek
+    /// `timer`: eigener Timer läuft (links Symbol, rechts Restzeit)
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
     var isPeek: Bool { self == .track || self == .pluginPeek }
     /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
@@ -125,6 +126,7 @@ final class NotchModel: ObservableObject {
         // Nur der Zustand zählt: Der Pegel ändert sich viele Male je Sekunde und geht die Form nichts an
         Diktat.shared.$zustand.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         PluginHost.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        NischeTimer.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         media.$trackChange.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.trackChanged() }
         }.store(in: &bag)
@@ -152,6 +154,7 @@ final class NotchModel: ObservableObject {
         case .plugin: return PluginHost.shared.gezeigt?.id ?? ""
         case .peek: return agents.alert?.id ?? ""
         case .notice: return notice?.id.uuidString ?? ""
+        case .timer: return "\(NischeTimer.shared.dauer)"
         default: return ""
         }
     }
@@ -183,6 +186,8 @@ final class NotchModel: ObservableObject {
         let plugins = PluginHost.shared
         if plugins.peek != nil, plugins.gezeigt != nil { return .pluginPeek }
         if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin) { return .plugin }
+        // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
+        if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer) { return .timer }
         if trackPeek, showsCompactMedia, !isDismissed(.media) { return .track }
         if showsCompactMedia, !isDismissed(.media) { return .media }
         // Nur solange eine KI arbeitet (Richard 07.12.2026). Fertig, Fehler und Fragen meldet einmal die kurze Meldung (.peek).
@@ -317,6 +322,8 @@ final class NotchModel: ObservableObject {
         let a = PluginHost.shared.gezeigt?.aktivitaet
         return max(mediaWing, min(110, max(a?.leading?.breite ?? 0, a?.trailing?.breite ?? 0) + 13))
     }
+    /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
+    var timerWing: CGFloat { NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
     /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
     var aiWing: CGFloat {
         max(mediaWing, max(KISlot.breite(.links, agents), KISlot.breite(.rechts, agents)) + 13)
@@ -329,6 +336,7 @@ final class NotchModel: ObservableObject {
         case .closed: return n
         case .media, .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
         case .ai: return CGSize(width: n.width + aiWing * 2, height: n.height)
+        case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
@@ -492,6 +500,7 @@ final class NotchModel: ObservableObject {
         (Pref.bool(Pref.enableNowPlaying) && media.track != nil) || !agents.relevant.isEmpty
             || PluginHost.shared.gezeigt?.aktivitaet.expanded != nil
             || (Pref.bool(Pref.enableCalendar) && Pref.string(Pref.idleActivity) == "calendar" && calendar.authorized)
+            || Pref.bool(Pref.timerAn)
     }
 
     func showNotice(_ n: Notice, duration: Double) {
@@ -504,7 +513,9 @@ final class NotchModel: ObservableObject {
     }
 
     /// Was die geöffnete Notch zeigt. Beim Öffnen festgelegt: das, was gerade kompakt zu sehen war.
-    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, rest }
+    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, rest }
+    /// Während auf dem Timer-Lineal gezogen wird: Notch nicht schließen, auch wenn der Zeiger sie verlässt
+    var festhalten = false
     @Published private(set) var openSource = OpenSource.rest
     /// Richtung des letzten Seitenwechsels (1 = weiter, −1 = zurück), für die Schiebe-Animation
     @Published private(set) var seitenRichtung = 1
@@ -517,6 +528,7 @@ final class NotchModel: ObservableObject {
         let plugins = PluginHost.shared.aktivitaeten.filter { $0.value.expanded != nil }.keys.sorted()
         s += plugins.map { OpenSource.plugin($0) }
         if Pref.bool(Pref.enableCalendar), calendar.authorized { s.append(.kalender) }
+        if Pref.bool(Pref.timerAn) { s.append(.timer) }
         return s
     }
 
@@ -527,6 +539,7 @@ final class NotchModel: ObservableObject {
         if da.contains(.media) { return .media }
         if da.contains(.ai) { return .ai }
         if da.contains(.kalender), Pref.string(Pref.idleActivity) == "calendar" { return .kalender }
+        if da.contains(.timer) { return .timer }
         return .rest
     }
 
@@ -551,6 +564,7 @@ final class NotchModel: ObservableObject {
     private func sourceForOpening() -> OpenSource {
         switch shown {
         case .media, .track: return .media
+        case .timer: return .timer
         case .ai, .peek: return agents.relevant.isEmpty ? .rest : .ai
         case .plugin, .pluginPeek:
             if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }
