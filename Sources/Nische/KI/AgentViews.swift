@@ -337,32 +337,78 @@ struct AgentListView: View {
     }
 }
 
-/// „Wach halten“ als kleiner Schalter oben rechts neben der Kamera (geöffnete Notch, KI-Ansicht)
+/// „Wach halten“ oben rechts neben der Kamera (geöffnete Notch, KI-Ansicht): ein grauer Kreis mit Tasse.
+/// Antippen macht ihn blau (bei „Farbe der KI“ in deren Farbe), und kurz steigt Dampf aus der Tasse auf, als würde der
+/// Kaffee heiß (Richard 07.12.2026, statt eines Schiebeschalters).
 struct WachSchalter: View {
     @ObservedObject var agents: AgentMonitor
     @AppStorage(Pref.aiKeepAwake) private var an = false
+    @State private var dampf = 0
+    /// Drei Schwaden über der Tasse wie beim Kaffee-Symbol (Richard 07.12.2026): die mittlere höher und größer
+    private static let schwaden: [(x: CGFloat, y: CGFloat, hoehe: CGFloat)] = [
+        (-3.4, -6.2, 5.2), (-0.6, -7.4, 6.8), (2.2, -6.2, 5.2),
+    ]
 
     var body: some View {
-        let ton: Color? = AgentListView.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .white) : nil
-        // Ohne Wort, damit es sicher neben die Kamera passt (Richard 07.12.2026: „Wach“ lag unter der Aussparung)
-        HStack(spacing: 6) {
+        let farbe = AgentListView.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .blue) : Color(red: 0.04, green: 0.52, blue: 1)
+        ZStack {
+            // Ohne Ring (Richard 07.12.2026): nur die Fläche, grau oder in der Farbe
+            Circle()
+                .fill(an ? farbe.opacity(0.28) : Color(white: 0.17))
             Image(systemName: "cup.and.saucer.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(an ? (ton ?? .white) : Palette.secondary)
-            // Eigener Schalter: In der Notch (Fenster ohne Fokus) reagiert er so gleich beim ersten Klick
-            ZStack(alignment: an ? .trailing : .leading) {
-                Capsule().fill(an ? (ton ?? Color(nsColor: .controlAccentColor)) : Color(white: 0.22))
-                Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(an ? farbe : Color(white: 0.55))
+                .offset(y: 2.5)
+            // Dampf: steigt beim Einschalten aus der Tasse auf, bleibt kurz und verfliegt nach oben
+            ForEach(Array(Self.schwaden.enumerated()), id: \.offset) { i, w in
+                Dampfwelle()
+                    .fill(an ? farbe : .white)
+                    .frame(width: 2.4, height: w.hoehe)
+                    .phaseAnimator([0, 1, 2, 3], trigger: dampf) { welle, phase in
+                        welle
+                            .opacity(phase == 1 || phase == 2 ? 1 : 0)
+                            .scaleEffect(y: phase == 0 ? 0.4 : 1, anchor: .bottom)
+                            .offset(x: w.x, y: w.y + (phase == 0 ? 2.5 : phase == 3 ? -4 : 0))
+                    } animation: { phase in
+                        switch phase {
+                        case 1: .easeOut(duration: 0.35).delay(Double(i == 1 ? 0 : 1) * 0.1)
+                        case 2: .linear(duration: 0.9)
+                        case 3: .easeIn(duration: 0.6)
+                        default: .linear(duration: 0)
+                        }
+                    }
             }
-            .frame(width: 30, height: 17)
-            .contentShape(Capsule())
-            .onTapGesture {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { an.toggle() }
-                Haptics.tap()
-                agents.updateAwake()
-            }
+            .allowsHitTesting(false)
         }
-        .help("Mac wach halten, solange eine KI arbeitet")
+        .frame(width: 24, height: 24)
+        .contentShape(Circle())
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.25)) { an.toggle() }
+            if an { dampf += 1 }
+            Haptics.tap()
+            agents.updateAwake()
+        }
+        .help(an ? "Mac bleibt wach, solange eine KI arbeitet" : "Mac wach halten, solange eine KI arbeitet")
+    }
+}
+
+/// Eine Dampfschwade wie beim Kaffee-Symbol: geschwungen, in der Mitte dicker, an beiden Enden spitz
+private struct Dampfwelle: Shape {
+    func path(in r: CGRect) -> Path {
+        let n = 24
+        let dicke = min(1.5, r.width * 0.55)
+        let ausschlag = (r.width - dicke) / 2
+        func punkt(_ t: CGFloat, _ seite: CGFloat) -> CGPoint {
+            let x = r.midX + ausschlag * sin(t * .pi * 2.4 + 0.3)
+            let d = dicke / 2 * sin(t * .pi) * seite
+            return CGPoint(x: x + d, y: r.maxY - t * r.height)
+        }
+        var p = Path()
+        p.move(to: punkt(0, 1))
+        for k in 1...n { p.addLine(to: punkt(CGFloat(k) / CGFloat(n), 1)) }
+        for k in stride(from: n, through: 0, by: -1) { p.addLine(to: punkt(CGFloat(k) / CGFloat(n), -1)) }
+        p.closeSubpath()
+        return p
     }
 }
 

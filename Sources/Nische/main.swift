@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.model.showNotice(Notice(symbol: "doc.on.clipboard", label: "", trailing: .haken), duration: 1.6)
         }
         if !CommandLine.arguments.contains("--probe") { DiktatTaste.shared.start() }
+        DiktatVerlaufFenster.shared.start()
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
         battery.start()
         output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }

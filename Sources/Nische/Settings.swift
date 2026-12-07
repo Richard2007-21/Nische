@@ -95,6 +95,8 @@ enum Pref {
     static let diktatStumm = "diktatStumm" // Ton des Macs während der Aufnahme stumm
     static let diktatAlleModelle = "diktatAlleModelle"
     static let diktatVerlaufGrenze = "diktatVerlaufGrenze"
+    /// Kürzel für das Verlaufsfenster: „k:<Taste>:<Sondertasten>“ wie DiktatKuerzel, leer = aus
+    static let diktatVerlaufTaste = "diktatVerlaufTaste"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -176,6 +178,7 @@ enum Pref {
             diktatLeerzeichen: false,
             diktatZwischenablage: true,
             diktatModell: "",
+            diktatVerlaufTaste: "k:9:786432",   // ⌃⌥V
             diktatStumm: true,
             diktatAlleModelle: false,
             diktatVerlaufGrenze: 50.0,

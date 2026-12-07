@@ -108,8 +108,24 @@ struct DiktatPane: View {
 
                 SettingsSection("Sprachmodelle",
                                 note: "Die Modelle kommen aus dem Katalog der App Handy und laufen ganz auf diesem Mac. Was Handy schon geladen hat, benutzt Nische mit.") {
-                    ForEach(sichtbar) { m in DiktatModellZeile(modell: m, modelle: modelle) }
-                    ToggleRow("Alle Modelle zeigen", isOn: $alleZeigen)
+                    ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
+                    // Alles Weitere erst auf Wunsch (Richard 07.12.2026)
+                    Button { withAnimation(.easeOut(duration: 0.2)) { alleZeigen.toggle() } } label: {
+                        HStack {
+                            Text(alleZeigen ? "Weniger zeigen" : "Weitere Modelle (\(weitere.count))")
+                            Spacer()
+                            Image(systemName: "chevron.down").rotationEffect(.degrees(alleZeigen ? 180 : 0))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.system(size: 13.5))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, SettingsTheme.rowPadding)
+                    .frame(minHeight: SettingsTheme.rowHeight)
+                    if alleZeigen {
+                        ForEach(weitere) { m in DiktatModellZeile(modell: m, modelle: modelle) }
+                    }
                 }
 
                 SettingsSection("Verlauf", trailing: {
@@ -117,6 +133,9 @@ struct DiktatPane: View {
                         Button("Leeren") { verlauf.leeren() }.buttonStyle(KlackButtonStyle())
                     }
                 }) {
+                    SettingsRow("Verlauf öffnen", subtitle: "Kleines Fenster zum Heraussuchen und Einfügen. ⌫ beim Aufnehmen schaltet es ab.") {
+                        DiktatKuerzelFeld(schluessel: Pref.diktatVerlaufTaste, standard: "k:9:786432", nurMitTaste: true)
+                    }
                     if verlauf.eintraege.isEmpty {
                         SettingsRow("Noch nichts diktiert") { EmptyView() }
                     } else {
@@ -128,11 +147,24 @@ struct DiktatPane: View {
         }
     }
 
-    /// Vorhandene zuerst, dann die von Handy empfohlenen, die Deutsch können. „Alle Modelle zeigen“ bringt den Rest.
-    private var sichtbar: [DiktatModell] {
+    /// Die fünf besten für Deutsch (Stand 07.12.2026): schnell und genau zuerst. Dazu immer das gewählte Modell und
+    /// eines, das gerade lädt, damit man es sieht.
+    static let besteIDs = ["parakeet-ultra", "parakeet-tdt-0.6b-v3", "whisper-large-v3-turbo", "canary-1b-v2", "whisper-large-v3"]
+
+    private var beste: [DiktatModell] {
         _ = modelle.stand
-        let liste = modelle.alle.filter { alleZeigen || ($0.empfohlen && $0.kannDeutsch) || modelle.istDa($0) || modelle.fortschritt[$0.id] != nil }
-        func rang(_ m: DiktatModell) -> Int { modelle.istDa(m) ? 0 : m.kannDeutsch ? 1 : 2 }
+        var liste = Self.besteIDs.compactMap { id in modelle.alle.first { $0.id == id } }
+        for m in modelle.alle where (modelle.gewaehlt?.id == m.id || modelle.fortschritt[m.id] != nil) && !liste.contains(m) {
+            liste.insert(m, at: 0)
+        }
+        return liste
+    }
+
+    /// Der Rest: vorhandene zuerst, dann die mit Deutsch, dann die übrigen
+    private var weitere: [DiktatModell] {
+        let oben = Set(beste.map(\.id))
+        let liste = modelle.alle.filter { !oben.contains($0.id) }
+        func rang(_ m: DiktatModell) -> Int { modelle.istDa(m) ? 0 : m.kannDeutsch ? (m.empfohlen ? 1 : 2) : 3 }
         return liste.enumerated().sorted { (rang($0.element), $0.offset) < (rang($1.element), $1.offset) }.map(\.element)
     }
 }
@@ -239,13 +271,20 @@ private struct DiktatVerlaufZeile: View {
 /// Feld für das Tastenkürzel: anklicken, dann die gewünschte Taste oder Kombination drücken
 /// (auch nur Sondertasten wie Fn allein oder ⌃⌥). Esc bricht ab.
 struct DiktatKuerzelFeld: View {
-    @AppStorage(Pref.diktatTaste) private var text = "fn"
+    @AppStorage private var text: String
+    /// Nur Taste mit Sondertaste (für Kürzel, die das System meldet, z. B. das Verlaufsfenster); ⌫ löscht das Kürzel
+    var nurMitTaste = false
     @State private var nimmtAuf = false
+
+    init(schluessel: String = Pref.diktatTaste, standard: String = "fn", nurMitTaste: Bool = false) {
+        _text = AppStorage(wrappedValue: standard, schluessel)
+        self.nurMitTaste = nurMitTaste
+    }
     @State private var monitor: Any?
     @State private var gehalten: CGEventFlags = []
 
     var body: some View {
-        Button(nimmtAuf ? "Taste drücken …" : DiktatKuerzel(text: text).anzeige) {
+        Button(nimmtAuf ? "Taste drücken …" : text.isEmpty ? "Aus" : DiktatKuerzel(text: text).anzeige) {
             nimmtAuf ? ende() : start()
         }
         .buttonStyle(KlackButtonStyle(prominent: nimmtAuf))
@@ -260,11 +299,16 @@ struct DiktatKuerzelFeld: View {
             let m = Self.sonder(e.modifierFlags)
             if e.type == .keyDown {
                 if e.keyCode == 53, m.isEmpty { ende(); return nil }
+                if nurMitTaste {
+                    if e.keyCode == 51, m.isEmpty { text = ""; ende(); return nil }
+                    guard !m.subtracting(.maskSecondaryFn).isEmpty else { NSSound.beep(); return nil }
+                }
                 // Pfeil- und F-Tasten melden Fn von selbst mit: nicht ins Kürzel nehmen
                 text = DiktatKuerzel(taste: Int(e.keyCode), sonder: m.subtracting(.maskSecondaryFn)).text
                 ende()
                 return nil
             }
+            if nurMitTaste { return e }
             if !m.isEmpty { gehalten.formUnion(m) }
             else if !gehalten.isEmpty {
                 // Alle Sondertasten wieder los: Die Kombination allein ist das Kürzel

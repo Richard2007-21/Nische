@@ -179,8 +179,8 @@ final class Diktat: ObservableObject {
 
     // MARK: Text ausgeben
 
-    func ausgeben(_ erkannt: String) {
-        let text = erkannt + (Pref.bool(Pref.diktatLeerzeichen) ? " " : "")
+    func ausgeben(_ erkannt: String, mitLeerzeichen: Bool = true) {
+        let text = erkannt + (mitLeerzeichen && Pref.bool(Pref.diktatLeerzeichen) ? " " : "")
         let pb = NSPasteboard.general
         // Nur kopieren, wenn so eingestellt oder wenn es kein Textfeld gibt (im Finder würde ⌘V sonst eine
         // Textdatei anlegen, Richard 07.12.2026). Die Notch zeigt dann kurz „kopiert“.
