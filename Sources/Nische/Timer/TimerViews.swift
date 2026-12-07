@@ -337,11 +337,14 @@ struct TimerCompactView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Image(systemName: timer.pausiert ? "pause.circle.fill" : "timer")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(timerOrange)
-                .padding(.leading, 9)
-                .frame(width: wing, alignment: .leading)
+            // Ring wie auf der Dynamic Island: läuft rückwärts bis 12 Uhr leer, der Zeiger zeigt aufs Ende
+            // So oft neu zeichnen, dass der Ring höchstens ein halbes Grad springt (kurze Timer weich, lange sparsam)
+            Bildtakt(intervall: min(1, max(1.0 / 30, timer.dauer / 720)), pausiert: !aktiv || timer.pausiert) { ctx in
+                TimerRing(anteil: timer.anteil(ctx.date))
+                    .frame(width: 15, height: 15)
+            }
+            .padding(.leading, 9)
+            .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
             Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
                 Text(NischeTimer.text(timer.rest(ctx.date)))
@@ -354,5 +357,74 @@ struct TimerCompactView: View {
             .frame(width: wing, alignment: .trailing)
         }
         .frame(height: notch.height)
+    }
+}
+
+/// Kleiner Timer-Ring (Dynamic Island): dunkle Spur, darauf der Rest in Orange ab 12 Uhr im Uhrzeigersinn,
+/// in der Mitte ein kurzer Zeiger auf das Ende des Rests
+struct TimerRing: View {
+    var anteil: Double
+    var strich: CGFloat = 2.2
+
+    var body: some View {
+        Canvas { ctx, size in
+            let r = min(size.width, size.height) / 2 - strich / 2
+            let m = CGPoint(x: size.width / 2, y: size.height / 2)
+            var spur = Path(); spur.addArc(center: m, radius: r, startAngle: .zero, endAngle: .degrees(360), clockwise: false)
+            ctx.stroke(spur, with: .color(timerOrange.opacity(0.32)), lineWidth: strich)
+            let ende = Angle.degrees(-90 + 360 * anteil)
+            if anteil > 0.001 {
+                var rest = Path()
+                rest.addArc(center: m, radius: r, startAngle: .degrees(-90), endAngle: ende, clockwise: false)
+                ctx.stroke(rest, with: .color(timerOrange), style: StrokeStyle(lineWidth: strich, lineCap: .round))
+            }
+            // Zeiger: beginnt knapp neben der Mitte und reicht bis gut zur Hälfte des Rings
+            let c = CGFloat(cos(ende.radians)), s = CGFloat(sin(ende.radians))
+            var zeiger = Path()
+            zeiger.move(to: CGPoint(x: m.x + c * r * 0.12, y: m.y + s * r * 0.12))
+            zeiger.addLine(to: CGPoint(x: m.x + c * r * 0.58, y: m.y + s * r * 0.58))
+            ctx.stroke(zeiger, with: .color(timerOrange), style: StrokeStyle(lineWidth: strich, lineCap: .round))
+        }
+    }
+}
+
+/// Timer abgelaufen (wie die Dynamic Island): links groß „Timer“, rechts Neustart und X
+struct TimerAlarmView: View {
+    let notch: CGSize
+    let wing: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("Timer")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(timerOrange)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.leading, 11)
+                .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                knopf("arrow.clockwise", farbe: timerOrange, grund: timerOrange.opacity(0.3)) { NischeTimer.shared.neuStarten() }
+                knopf("xmark", farbe: .white, grund: Color.white.opacity(0.2)) { NischeTimer.shared.klingelnBeenden() }
+            }
+            .padding(.trailing, 7)
+            .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+    }
+
+    private func knopf(_ symbol: String, farbe: Color, grund: Color, _ tun: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            tun()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 11.5, weight: .bold))
+                .foregroundStyle(farbe)
+                .frame(width: 25, height: 25)
+                .background(Circle().fill(grund))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -108,6 +108,9 @@ struct NotchRootView: View {
             layer(.timer) {
                 TimerCompactView(notch: notch, wing: model.timerWing)
             }
+            layer(.timerAlarm) {
+                TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing)
+            }
             // Zeile eines Plugins unter seiner Anzeige, in der Form des Titelwechsels
             PluginPeekView(width: model.restSize(.pluginPeek).width)
                 .frame(width: model.restSize(.pluginPeek).width, height: model.restSize(.pluginPeek).height, alignment: .top)

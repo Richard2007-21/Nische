@@ -224,8 +224,12 @@ final class NotchController {
         if wasExpanded && !model.expanded { hoverArmed = !inside; hoverTimer?.cancel(); hoverTimer = nil }
         wasExpanded = model.expanded
         if !inside { hoverArmed = true }
+        // Abgelaufener Timer: Neustart und X sollen sich drücken lassen. Kein Anschwellen, kein Öffnen beim
+        // Darüberfahren, und nach dem Wegdrücken öffnet die Notch erst, wenn der Zeiger einmal draußen war.
+        let alarm = model.shown == .timerAlarm
+        if alarm, inside { hoverArmed = false; hoverTimer?.cancel(); hoverTimer = nil }
         // Unter dem Zeiger schwillt die Form immer an (wie Alcove), auch wenn sie gerade nicht öffnen würde
-        model.setHovering(inside && !model.expanded && model.shown != .peek, stays: !hoverArmed)
+        model.setHovering(inside && !model.expanded && model.shown != .peek && !alarm, stays: !hoverArmed)
 
         if model.expanded {
             let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p)

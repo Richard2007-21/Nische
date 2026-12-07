@@ -27,6 +27,8 @@ final class NischeTimer: ObservableObject {
     var entwurf: TimeInterval?
     /// Abgelaufen: Mitteilung zeigen (setzt main.swift)
     var beiFertig: () -> Void = {}
+    /// Abgelaufen und klingelt: Notch zeigt „Timer“ mit Neustart und X (wie die Dynamic Island)
+    @Published private(set) var klingelt = false
     private var ablauf: DispatchWorkItem?
     private var klang: Timer?
 
@@ -52,7 +54,7 @@ final class NischeTimer: ObservableObject {
 
     func starten(_ sekunden: TimeInterval) {
         guard sekunden >= 1 else { return }
-        stopKlang()
+        klingelnBeenden()
         dauer = sekunden
         letzteDauer = sekunden
         entwurf = nil
@@ -89,17 +91,40 @@ final class NischeTimer: ObservableObject {
     private func fertig() {
         zustand = .aus
         merken()
+        klingelt = true
         beiFertig()
-        // Wie ein Wecker: der Ton kommt ein paar Mal, bis man etwas tut oder er von selbst aufhört
+        // Wie ein Wecker: der Ton kommt immer wieder, bis man Neustart oder X drückt,
+        // nach einer halben Minute hört er von selbst auf und die Anzeige verschwindet
         var n = 0
-        NSSound(named: "Glass")?.play()
-        klang = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { t in
+        if !Diktat.shared.aktiv { NSSound(named: "Glass")?.play() }
+        klang = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] t in
             n += 1
-            if n >= 4 { t.invalidate() } else { NSSound(named: "Glass")?.play() }
+            MainActor.assumeIsolated {
+                if n >= 21 { self?.klingelnBeenden() }
+                // Während diktiert wird, kein Ton: er käme sonst mit in die Aufnahme
+                else if !Diktat.shared.aktiv { NSSound(named: "Glass")?.play() }
+            }
         }
     }
 
     func stopKlang() { klang?.invalidate(); klang = nil }
+
+    /// X in der Notch (oder Wegwischen): Ton aus, Anzeige weg
+    func klingelnBeenden() {
+        stopKlang()
+        if klingelt { klingelt = false }
+    }
+
+    /// Neustart in der Notch: dieselbe Dauer noch einmal
+    func neuStarten() {
+        starten(dauer > 0 ? dauer : letzteDauer)
+    }
+
+    /// Wie viel noch übrig ist (1 = gerade gestartet, 0 = abgelaufen), für den Ring in der kleinen Anzeige
+    func anteil(_ jetzt: Date = Date()) -> Double {
+        guard dauer > 0 else { return 0 }
+        return min(1, max(0, rest(jetzt) / dauer))
+    }
 
     private func merken() {
         let d = UserDefaults.standard

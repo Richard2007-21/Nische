@@ -9,9 +9,10 @@ enum Activity: Equatable {
     /// `plugin`: Aktivität eines Plugins (links und rechts je ein Baustein), `pluginPeek`: dazu eine Zeile darunter,
     /// in derselben Form wie der Titelwechsel. Plugins liefern nur Inhalt, Form und Bewegung stehen hier fest.
     /// `timer`: eigener Timer läuft (links Symbol, rechts Restzeit)
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer
+    /// `timerAlarm`: Timer abgelaufen, klingelt (links „Timer“, rechts Neustart und X)
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
     var isPeek: Bool { self == .track || self == .pluginPeek }
     /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
@@ -163,6 +164,7 @@ final class NotchModel: ObservableObject {
         dismissed = (shown, identity(of: shown))
         if shown == .peek { agents.dismissAlert() }
         if shown == .notice { notice = nil }
+        if shown == .timerAlarm { NischeTimer.shared.klingelnBeenden() }
         if shown == .hud { hud = nil; releaseStretch() }
         Haptics.tap()
         update()
@@ -178,6 +180,8 @@ final class NotchModel: ObservableObject {
         if Diktat.shared.aktiv { return .dictation }
         if wantsExpanded { return .expanded }
         if hud != nil { return .hud }
+        // Abgelaufener Timer klingt wie ein Wecker: geht allem anderen vor, bis man ihn wegdrückt
+        if Pref.bool(Pref.timerAn), NischeTimer.shared.klingelt { return .timerAlarm }
         if notice != nil { return .notice }
         // Einstellungen → KI-Status ist offen: die Anzeige als Vorschau zeigen, egal was sonst läuft
         if agents.vorschau, Pref.bool(Pref.aiEnabled) { return .ai }
@@ -324,6 +328,8 @@ final class NotchModel: ObservableObject {
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
     var timerWing: CGFloat { NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    /// Abgelaufener Timer: links „Timer“, rechts zwei runde Knöpfe
+    static let timerAlarmWing: CGFloat = 84
     /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
     var aiWing: CGFloat {
         max(mediaWing, max(KISlot.breite(.links, agents), KISlot.breite(.rechts, agents)) + 13)
@@ -337,6 +343,7 @@ final class NotchModel: ObservableObject {
         case .media, .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
         case .ai: return CGSize(width: n.width + aiWing * 2, height: n.height)
         case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
+        case .timerAlarm: return CGSize(width: n.width + Self.timerAlarmWing * 2, height: n.height)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
@@ -564,7 +571,7 @@ final class NotchModel: ObservableObject {
     private func sourceForOpening() -> OpenSource {
         switch shown {
         case .media, .track: return .media
-        case .timer: return .timer
+        case .timer, .timerAlarm: return .timer
         case .ai, .peek: return agents.relevant.isEmpty ? .rest : .ai
         case .plugin, .pluginPeek:
             if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }
