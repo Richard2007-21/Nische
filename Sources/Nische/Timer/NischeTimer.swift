@@ -23,6 +23,8 @@ final class NischeTimer: ObservableObject {
         get { let d = UserDefaults.standard.double(forKey: Pref.timerLetzteDauer); return d > 0 ? d : 15 * 60 }
         set { UserDefaults.standard.set(newValue, forKey: Pref.timerLetzteDauer) }
     }
+    /// Eingestellter, noch nicht gestarteter Wert: bleibt beim Wechsel zu einer anderen Funktion erhalten
+    var entwurf: TimeInterval?
     /// Abgelaufen: Mitteilung zeigen (setzt main.swift)
     var beiFertig: () -> Void = {}
     private var ablauf: DispatchWorkItem?
@@ -53,6 +55,7 @@ final class NischeTimer: ObservableObject {
         stopKlang()
         dauer = sekunden
         letzteDauer = sekunden
+        entwurf = nil
         zustand = .laeuft(ende: Date().addingTimeInterval(sekunden))
         planen(); merken()
     }

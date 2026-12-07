@@ -14,7 +14,9 @@ struct TimerStellenView: View {
     let model: NotchModel
     let notch: CGSize
 
-    @State private var wert: Double = NischeTimer.shared.letzteDauer
+    @State private var wert: Double = NischeTimer.shared.entwurf ?? NischeTimer.shared.letzteDauer
+    /// Sekundenanteil, den das grobe Ziehen beibehält (z. B. 15 bei 1:15 → 2:15 → 3:15)
+    @State private var versatz: Double = 0
     @State private var zoom: Double = 0
     @State private var ziehen = false
     @State private var start: Double?
@@ -33,13 +35,18 @@ struct TimerStellenView: View {
     static let hoechstens: Double = 23 * 3600 + 59 * 60 + 45
 
     private var raster: Double { zoom > 0.5 ? 15 : 60 }
-    private var gerastert: Double { (wert / raster).rounded() * raster }
+    private var gerastert: Double { einrasten(wert, raster) }
+
+    /// Auf das Raster legen, ohne die eingestellten Sekunden zu verlieren
+    private func einrasten(_ x: Double, _ r: Double) -> Double {
+        min(Self.hoechstens, max(0, ((x - versatz) / r).rounded() * r + versatz))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: notch.height + 6)
             GeometryReader { g in
-                LinealBild(wert: wert, zoom: zoom, glanz: ziehen ? 1 : 0, spur: spur)
+                LinealBild(wert: wert, zoom: zoom, glanz: ziehen ? 1 : 0, spur: spur, ziel: start != nil ? gerastert : nil)
                     .contentShape(Rectangle())
                     .gesture(ziehGeste(breite: g.size.width))
             }
@@ -64,7 +71,7 @@ struct TimerStellenView: View {
             .padding(.horizontal, 20)
             .padding(.top, 4)
         }
-        .onAppear { wert = timer.letzteDauer }
+        .onAppear { wert = timer.entwurf ?? timer.letzteDauer; versatz = wert.truncatingRemainder(dividingBy: 60) }
         // Abgebrochenes Ziehen sauber beenden, sonst bliebe die Notch festgehalten
         .onChange(of: gedrueckt) { _, an in if !an, start != nil { beenden(schwung: 0) } }
         .onDisappear { if start != nil { beenden(schwung: 0) } }
@@ -83,7 +90,8 @@ struct TimerStellenView: View {
                 let dx = g.translation.width
                 if start == nil {
                     start = wert; anker = dx; zuletzt = dx
-                    schritt = Int((wert / raster).rounded())
+                    versatz = ((wert / 15).rounded() * 15).truncatingRemainder(dividingBy: 60)
+                    schritt = Int(((wert - versatz) / raster).rounded())
                     letzteZeit = Date(); letzterWert = wert; spur = 0
                     withAnimation(.easeOut(duration: 0.15)) { ziehen = true }
                     model.festhalten = true
@@ -94,7 +102,7 @@ struct TimerStellenView: View {
                 if abs(dx - zuletzt) > 2.5 { zuletzt = dx; haltenPlanen() }
                 let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
                 wert = min(Self.hoechstens, max(0, (start ?? wert) - Double(dx - anker) / px))
-                let s = Int((wert / raster).rounded())
+                let s = Int(((wert - versatz) / raster).rounded())
                 if s != schritt { schritt = s; Haptics.tick() }
                 // Tempo in Strichen je Sekunde → Länge der Leuchtspur (wie beim iPhone: schnell = mehrere Striche)
                 let jetzt = Date(), dt = jetzt.timeIntervalSince(letzteZeit)
@@ -117,8 +125,10 @@ struct TimerStellenView: View {
         halten?.cancel(); halten = nil
         druckBeobachten(false)
         model.festhalten = false
-        let ziel = min(Self.hoechstens, max(0, ((wert - schwung) / raster).rounded() * raster))
+        let ziel = einrasten(wert - schwung, raster)
+        versatz = ziel.truncatingRemainder(dividingBy: 60)
         start = nil
+        timer.entwurf = ziel
         withAnimation(.spring(duration: 0.5, bounce: 0)) { wert = ziel }
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { zoom = 0; ziehen = false; spur = 0 }
     }
@@ -139,7 +149,7 @@ struct TimerStellenView: View {
         guard start != nil, zoom < 0.5 else { return }
         // Ab hier misst das Ziehen im feinen Maßstab, vom jetzigen Wert aus
         start = wert; anker = zuletzt
-        schritt = Int((wert / 15).rounded())
+        schritt = Int(((wert - versatz) / 15).rounded())
         Haptics.tap()
         withAnimation(.spring(duration: 0.38, bounce: 0.12)) { zoom = 1 }
     }
@@ -163,6 +173,8 @@ struct LinealBild: View, Animatable {
     var glanz: Double
     /// Leuchtspur in Strichen, Vorzeichen = Richtung, in die gezogen wird
     var spur: Double
+    /// Der angezeigte, eingerastete Wert (nur beim Ziehen, damit Lineal und Zahl übereinstimmen)
+    var ziel: Double? = nil
 
     var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
         get { AnimatablePair(AnimatablePair(wert, zoom), AnimatablePair(glanz, spur)) }
@@ -188,7 +200,8 @@ struct LinealBild: View, Animatable {
             let bis = Int(((wert + halb) / 15).rounded(.up))
             let oben: CGFloat = 19, hoehe: CGFloat = 24
             let schritt: Double = zoom > 0.5 ? 15 : 60
-            let gerastert = (wert / schritt).rounded() * schritt
+            // Eingerasteter Wert kommt von außen (behält die Sekunden), sonst auf 15 s genau
+            let gerastert = ziel ?? (wert / 15).rounded() * 15
             // Leichter warmer Schein hinter dem Zeiger (beim iPhone nur schwach, Richard 07.12.2026)
             if glanz > 0.01 {
                 let r = 13 + 5 * min(1, abs(spur) / 2)
