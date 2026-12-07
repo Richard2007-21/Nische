@@ -103,6 +103,10 @@ enum Pref {
     static let diktatVerlaufGrenze = "diktatVerlaufGrenze"
     /// Kürzel für das Verlaufsfenster: „k:<Taste>:<Sondertasten>“ wie DiktatKuerzel, leer = aus
     static let diktatVerlaufTaste = "diktatVerlaufTaste"
+    /// Mit der KI sprechen: eigenes Kürzel, der Text geht in den aktuellen Chat einer KI-App (siehe KIEingabe)
+    static let kiSprechenAn = "kiSprechenAn"
+    static let kiSprechenTaste = "kiSprechenTaste" // Form wie diktatTaste, Standard ⌃⌥
+    static let kiSprechenZiel = "kiSprechenZiel" // t3, claude, chatgpt
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -189,6 +193,9 @@ enum Pref {
             diktatStumm: true,
             diktatAlleModelle: false,
             diktatVerlaufGrenze: 50.0,
+            kiSprechenAn: true,
+            kiSprechenTaste: "m:786432",   // ⌃⌥
+            kiSprechenZiel: "t3",
         ])
     }
 

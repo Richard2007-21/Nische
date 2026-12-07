@@ -105,6 +105,8 @@ Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Di
 - [ ] Mikrofon wählen, Mikrofon dauerhaft offen (schnellerer Start)
 - [ ] Aufnahmen als Tondatei behalten, nach dem Einfügen automatisch Enter senden
 - [ ] Anderes Symbol links statt des Mikrofons (Richard überlegt noch)
+- [x] Mit der KI sprechen (Einstellungen → KI-Status): eigenes Kürzel (Voreinstellung ⌃⌥), gleiche Auslöse-Art wie das Diktat. Der Text geht in den offenen Chat von T3 Code, Claude oder ChatGPT (App kommt kurz nach vorn, Text ins Eingabefeld, Enter, dann wieder die vorige App). Zeigt die App keinen Chat, entsteht ein neuer. Dabei leuchtet der Rand der Notch farbig und links steht ein farbiger Stern (`KIEingabe.swift`, `KILeuchten`).
+- [ ] T3 Code ohne Vordergrund über eine Schnittstelle (das npm-Werkzeug `t3` ist älter als die App und öffnet ihre Datenbank selbst, darum nicht benutzt)
 
 ### Plugins (Schnittstelle wie die Live-Aktivitäten der Dynamic Island)
 Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugins`, Beispiele in `Plugins/` (werden in die App kopiert).
@@ -114,7 +116,7 @@ Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugin
 - [x] Bausteine: Symbol, Text, Bild, Ring, Countdown und Stoppuhr (zählen von selbst), die drei Punkte, bis zu drei nebeneinander
 - [x] Skript läuft je Plugin in eigener Warteschlange (hängt es, läuft die Notch weiter); Netz und Programme nur mit Recht im Manifest; kleiner Speicher je Plugin
 - [x] Einstellungen → Plugins: alle Plugins als Liste (Schalter, Kurzbeschreibung oder Fehler), Ordner öffnen, neu laden
-- [x] Eigener Bereich je Plugin im Einstellungsfenster (kein eigenes Fenster): in der Seitenleiste unter „Plugins“ oder per Klick in der Liste. Ein/Aus, „Vor Musik und KI-Status zeigen“, Einstellungen aus dem Manifest, Rechte, Im Finder zeigen, Entfernen
+- [x] Eigene Seite je Plugin im Einstellungsfenster (kein eigenes Fenster, nicht einzeln in der Seitenleiste): Plugins → Klick auf das Plugin, Pfeil oben links führt zurück. Ein/Aus, „Vor Musik und KI-Status zeigen“, Einstellungen aus dem Manifest, Rechte, Im Finder zeigen, Entfernen
 - [x] Einstellungsart `favorites`: Abschnitt mit Plus, kleine Auswahl mit Gruppen, Suche und Sternchen; lange Listen liefert das Skript mit `nische.setOptions`
 - [x] Zeile unter der Notch (`nische.peek`) mit Symbolfarbe (`color`)
 - [x] Aktivität von außen ohne Plugin: `Nische --aktivitaet '<JSON>'`

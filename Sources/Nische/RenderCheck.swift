@@ -68,6 +68,11 @@ enum RenderCheck {
                             alert: AgentAlert(id: AgentMonitor.key(c), chatID: "t3", title: c.titel, provider: "Claude", state: .frage, app: "com.t3tools.t3code"))
         model.forceShown(.peek); shot("9-ki-meldung")
         model.forceShown(.expanded); shot("10-offen-duo")
+        agents.setForRender(chats: [], unseen: [], alert: nil)
+        // Diktat und „Mit der KI sprechen“ (farbiger Rand)
+        Diktat.shared.fuerRender(.text); model.forceShown(.dictation); shot("11-diktat")
+        Diktat.shared.fuerRender(.ki); shot("12-ki-sprechen")
+        Diktat.shared.fuerRender(nil)
 
         // Plugins einlesen, damit die Liste unter „Plugins“ und die Plugin-Fenster Inhalt haben
         PluginHost.shared.neuLaden()

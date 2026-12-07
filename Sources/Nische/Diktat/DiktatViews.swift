@@ -10,10 +10,13 @@ struct DiktatCompactView: View {
 
     var body: some View {
         let erkennt = diktat.zustand == .erkennt
+        let ki = diktat.ziel == .ki
         HStack(spacing: 0) {
-            Image(systemName: "mic.fill")
+            // „Mit der KI sprechen“: Funkeln in den Farben des Leuchtens statt des Mikrofons
+            Image(systemName: ki ? "sparkles" : "mic.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(ki ? AnyShapeStyle(LinearGradient(colors: KIFarben.verlauf, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    : AnyShapeStyle(Color.white))
                 .opacity(erkennt ? 0.55 : 1)
                 .padding(.leading, 9)
                 .frame(width: wing, alignment: .leading)
@@ -24,6 +27,29 @@ struct DiktatCompactView: View {
         }
         .frame(height: notch.height)
         .animation(.easeOut(duration: 0.15), value: erkennt)
+    }
+}
+
+/// Farbiger, langsam umlaufender Schein am Rand der Notch, solange „Mit der KI sprechen“ aufnimmt
+/// (Richard 07.12.2026: soll sich vom normalen Diktat unterscheiden).
+enum KIFarben {
+    static let verlauf: [Color] = [Color(red: 0.35, green: 0.55, blue: 1), Color(red: 0.72, green: 0.42, blue: 1),
+                                   Color(red: 1, green: 0.38, blue: 0.62), Color(red: 1, green: 0.62, blue: 0.3),
+                                   Color(red: 0.35, green: 0.55, blue: 1)]
+}
+
+struct KILeuchten<Form: Shape>: View {
+    let form: Form
+
+    var body: some View {
+        Bildtakt(intervall: 1 / 30, pausiert: false) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            let verlauf = AngularGradient(colors: KIFarben.verlauf, center: .center, angle: .degrees(t.truncatingRemainder(dividingBy: 4) * 90))
+            ZStack {
+                form.stroke(verlauf, lineWidth: 7).blur(radius: 7).opacity(0.85)
+                form.stroke(verlauf, lineWidth: 1.6)
+            }
+        }
     }
 }
 

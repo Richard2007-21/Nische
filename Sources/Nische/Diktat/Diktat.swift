@@ -15,12 +15,22 @@ final class Diktat: ObservableObject {
     static let striche = 9
 
     var aktiv: Bool { zustand != .ruhe }
+    /// Wohin der Text geht: an den Cursor (Diktat) oder in den Chat einer KI-App (Kürzel „Mit der KI sprechen“)
+    enum Ziel { case text, ki }
+    @Published private(set) var ziel = Ziel.text
     /// Kurze Meldung in der Notch (kein Modell, kein Mikrofon …)
     var beiHinweis: (String, String) -> Void = { _, _ in }
     /// Text liegt in der Zwischenablage statt eingefügt (Anzeige: Symbol und Haken)
     var beiKopiert: () -> Void = {}
     /// Nur im Probelauf: Text nicht einfügen, nur ins Protokoll
     var nurProtokoll = false
+
+    /// Nur für `--render`: Aufnahme mit Pegel zeigen, ohne Mikrofon (nil: wieder Ruhe)
+    func fuerRender(_ z: Ziel?) {
+        zustand = z == nil ? .ruhe : .aufnahme
+        ziel = z ?? .text
+        pegel = (0..<Diktat.striche).map { Float(0.25 + 0.6 * abs(sin(Double($0) * 0.9))) }
+    }
 
     private let aufnahme = DiktatAufnahme()
     private var haelt = false
@@ -50,10 +60,11 @@ final class Diktat: ObservableObject {
 
     private var modus: String { Pref.string(Pref.diktatModus) }
 
-    func gedrueckt() {
-        guard Pref.bool(Pref.diktatAn) else { return }
+    func gedrueckt(ki: Bool = false) {
         switch zustand {
         case .ruhe:
+            guard Pref.bool(ki ? Pref.kiSprechenAn : Pref.diktatAn) else { return }
+            ziel = ki ? .ki : .text
             guard starten() else { return }
             haelt = true
             seit = Date()
@@ -130,7 +141,9 @@ final class Diktat: ObservableObject {
             self.zustand = .ruhe
             guard let text, !text.isEmpty else { return }
             DiktatVerlauf.shared.neu(text: text, dauer: dauer, modell: modell.name)
-            if self.nurProtokoll { Probe.log("diktat text=\(text)") } else { self.ausgeben(text) }
+            if self.nurProtokoll { Probe.log("diktat text=\(text)") }
+            else if self.ziel == .ki { KIEingabe.senden(text) }
+            else { self.ausgeben(text) }
         }
     }
 
@@ -341,8 +354,9 @@ final class DiktatTaste {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var warten: Timer?
-    /// Das Kürzel ist gerade gedrückt
+    /// Das Kürzel ist gerade gedrückt (Diktat bzw. „Mit der KI sprechen“)
     private var unten = false
+    private var kiUnten = false
 
     func start() {
         if AXIsProcessTrusted() { einrichten(); return }
@@ -369,29 +383,42 @@ final class DiktatTaste {
 
     /// true = Ereignis verschlucken
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
-        guard Pref.bool(Pref.diktatAn), !Self.pausiert else { return false }
+        let diktatAn = Pref.bool(Pref.diktatAn), kiAn = Pref.bool(Pref.kiSprechenAn)
+        guard diktatAn || kiAn, !Self.pausiert else { return false }
         let diktat = Diktat.shared
-        let k = DiktatKuerzel.aktuell
         let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
         let sonder = event.flags.intersection(DiktatKuerzel.wichtig)
 
-        if type == .flagsChanged {
-            guard k.taste == nil else { return false }
-            let passt = sonder == k.sonder
-            if passt, !unten { unten = true; diktat.gedrueckt() }
-            else if !passt, unten { unten = false; diktat.losgelassen() }
-            return false
-        }
+        // Beide Kürzel gleich prüfen; das zweite heißt „Mit der KI sprechen“ und schickt den Text an eine KI-App
+        var kuerzel: [(k: DiktatKuerzel, ki: Bool)] = []
+        if diktatAn { kuerzel.append((DiktatKuerzel.aktuell, false)) }
+        if kiAn, !Pref.string(Pref.kiSprechenTaste).isEmpty { kuerzel.append((DiktatKuerzel(text: Pref.string(Pref.kiSprechenTaste)), true)) }
 
-        if let taste = k.taste, code == taste {
-            // Pfeil- und F-Tasten tragen selbst das Fn-Zeichen: beim Vergleich nur beachten, wenn das Kürzel es verlangt
-            let ohneFn: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
-            if type == .keyDown, sonder.intersection(ohneFn) == k.sonder.intersection(ohneFn) {
-                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0, !unten { unten = true; diktat.gedrueckt() }
-                return true
+        for (k, ki) in kuerzel {
+            let istUnten = ki ? kiUnten : unten
+            func setze(_ w: Bool) { if ki { kiUnten = w } else { unten = w } }
+            if type == .flagsChanged {
+                guard k.taste == nil else { continue }
+                let passt = sonder == k.sonder
+                if passt, !istUnten { setze(true); diktat.gedrueckt(ki: ki) }
+                else if !passt, istUnten {
+                    setze(false)
+                    // Weitere Sondertaste dazu (⌃⌥ → ⌃⌥⌘): Das war ein anderes Kürzel, keine Aufnahme
+                    if sonder.isSuperset(of: k.sonder) { diktat.abbrechen() } else { diktat.losgelassen() }
+                }
+                continue
             }
-            if type == .keyUp, unten { unten = false; diktat.losgelassen(); return true }
+            if let taste = k.taste, code == taste {
+                // Pfeil- und F-Tasten tragen selbst das Fn-Zeichen: beim Vergleich nur beachten, wenn das Kürzel es verlangt
+                let ohneFn: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+                if type == .keyDown, sonder.intersection(ohneFn) == k.sonder.intersection(ohneFn) {
+                    if event.getIntegerValueField(.keyboardEventAutorepeat) == 0, !istUnten { setze(true); diktat.gedrueckt(ki: ki) }
+                    return true
+                }
+                if type == .keyUp, istUnten { setze(false); diktat.losgelassen(); return true }
+            }
         }
+        if type == .flagsChanged { return false }
 
         guard type == .keyDown, diktat.zustand == .aufnahme else { return false }
         switch code {
@@ -399,8 +426,8 @@ final class DiktatTaste {
         case 36, 76: diktat.beenden(); return true        // Enter
         default:
             // Eine andere Taste, während nur Sondertasten gehalten sind: Das Kürzel war als Sondertaste gemeint
-            // (z. B. Fn + Rückschritt). Aufnahme verwerfen, wenn sie eben erst begonnen hat.
-            if k.taste == nil, unten { diktat.abbrechen() }
+            // (z. B. Fn + Rückschritt oder ⌃⌥V). Aufnahme verwerfen, wenn sie eben erst begonnen hat.
+            if kuerzel.contains(where: { $0.k.taste == nil && ($0.ki ? kiUnten : unten) }) { diktat.abbrechen() }
             return false
         }
     }
