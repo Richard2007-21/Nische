@@ -4,10 +4,14 @@ import SwiftUI
 /// Mit der KI sprechen (Richard 07.12.2026): Kürzel (Standard ⌃⌥) halten oder tippen, sprechen, und der erkannte Text
 /// geht direkt in den aktuellen Chat einer KI-App, ohne dass man dorthin wechseln muss. Ist kein Chat offen, beginnt
 /// ein neuer.
-/// Keine der Apps hat dafür eine sichere Schnittstelle (das npm-Werkzeug `t3` ist älter als die App und schreibt
-/// direkt in ihre Datenbank): Die App kommt kurz nach vorn, der Text wird ins Eingabefeld des offenen Chats eingefügt
-/// und mit Enter gesendet, danach ist wieder die vorige App vorne. Zeigt die App gerade keinen Chat, sondern die
-/// leere Eingabe, entsteht so ein neuer Chat.
+/// T3 Code (Richard 07.12.2026: „reibungslos, im Hintergrund“): Welcher Chat offen ist, steht in der Adresse des
+/// Fensters (`t3code://app/#/<Umgebung>/<Chat>`, über die Bedienungshilfen lesbar, ohne die App nach vorn zu holen).
+/// Der Text geht mit dem Werkzeug, das T3 Code selbst mitbringt (`~/.t3/bin/t3 thread send`), an den laufenden
+/// Server, wie eine getippte Nachricht. Kein Fenster kommt nach vorn, nichts wird eingefügt.
+/// Nur wenn das nicht geht (kein Chat offen, Werkzeug fehlt, Senden schlägt fehl) und bei Claude und ChatGPT,
+/// die keine solche Schnittstelle haben: Die App kommt kurz nach vorn, der Text wird ins Eingabefeld eingefügt und
+/// mit Enter gesendet, danach ist wieder die vorige App vorne. Zeigt die App gerade die leere Eingabe, entsteht so
+/// ein neuer Chat.
 @MainActor
 enum KIEingabe {
     enum Ziel: String, CaseIterable, Identifiable {
@@ -28,7 +32,88 @@ enum KIEingabe {
     static func senden(_ text: String) {
         let z = ziel
         Probe.logAnywhere("ki-sprechen ziel=\(z.rawValue) zeichen=\(text.count)")
-        appSenden(text, z)
+        if z == .t3 { t3Senden(text) } else { appSenden(text, z) }
+    }
+
+    // MARK: T3 Code im Hintergrund
+
+    nonisolated private static let t3Werkzeug = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".t3/bin/t3")
+
+    private static func t3Senden(_ text: String) {
+        guard FileManager.default.isExecutableFile(atPath: t3Werkzeug.path),
+              let app = NSRunningApplication.runningApplications(withBundleIdentifier: Ziel.t3.bundle).first else {
+            appSenden(text, .t3); return
+        }
+        let pid = app.processIdentifier
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let chat = offenerT3Chat(pid) else {
+                Probe.logAnywhere("ki-sprechen t3: kein Chat im Fenster, über die App")
+                Task { @MainActor in appSenden(text, .t3) }
+                return
+            }
+            let (ok, fehler) = werkzeug(["thread", "send", chat, "-"], eingabe: text)
+            Probe.logAnywhere("ki-sprechen t3 chat=\(chat) ok=\(ok) \(fehler)")
+            Task { @MainActor in
+                if ok { hinweis("paperplane.fill", "An T3 Code gesendet") }
+                else { appSenden(text, .t3) }
+            }
+        }
+    }
+
+    /// Chat, der im vordersten Fenster von T3 Code offen ist (letzte Kennung in der Adresse), sonst nil
+    nonisolated static func offenerT3Chat(_ pid: pid_t) -> String? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        func wert(_ e: AXUIElement, _ n: String) -> CFTypeRef? {
+            var v: CFTypeRef?
+            return AXUIElementCopyAttributeValue(e, n as CFString, &v) == .success ? v : nil
+        }
+        // AXWindows ist leer, wenn T3 Code im Vollbild auf einem eigenen Schreibtisch liegt; das Hauptfenster nicht
+        var fenster: [AXUIElement] = []
+        for n in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            if let w = wert(app, n), CFGetTypeID(w) == AXUIElementGetTypeID() { fenster.append(w as! AXUIElement) }
+        }
+        fenster += (wert(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        for w in fenster {
+            var adresse: URL?
+            var besucht = 0
+            func suche(_ e: AXUIElement, _ tiefe: Int) {
+                guard adresse == nil, tiefe < 14, besucht < 2500 else { return }
+                besucht += 1
+                if (wert(e, kAXRoleAttribute) as? String) == "AXWebArea", let u = wert(e, "AXURL") {
+                    adresse = (u as? URL) ?? URL(string: "\(u)")
+                    return
+                }
+                for k in (wert(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { suche(k, tiefe + 1) }
+            }
+            suche(w, 0)
+            guard let a = adresse, let teil = a.fragment ?? URLComponents(url: a, resolvingAgainstBaseURL: false)?.fragment else { continue }
+            // „/<Umgebung>/<Chat>“: die zweite Kennung ist der Chat
+            let ids = teil.split(separator: "/").map(String.init).filter { UUID(uuidString: $0) != nil }
+            if ids.count >= 2 { return ids[1] }
+            return nil
+        }
+        return nil
+    }
+
+    /// Werkzeug von T3 Code ausführen; Eingabe über stdin (Text kann beliebig lang sein und Zeichen enthalten)
+    nonisolated private static func werkzeug(_ argumente: [String], eingabe: String) -> (Bool, String) {
+        let p = Process()
+        p.executableURL = t3Werkzeug
+        p.arguments = argumente
+        let rein = Pipe(), fehler = Pipe()
+        p.standardInput = rein
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = fehler
+        do { try p.run() } catch { return (false, "startet nicht: \(error.localizedDescription)") }
+        rein.fileHandleForWriting.write(Data(eingabe.utf8))
+        try? rein.fileHandleForWriting.close()
+        // Höchstens 20 s warten, dann gilt es als fehlgeschlagen
+        let ende = Date().addingTimeInterval(20)
+        while p.isRunning, Date() < ende { usleep(20_000) }
+        if p.isRunning { p.terminate(); return (false, "Zeitüberschreitung") }
+        let text = String(data: fehler.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return (p.terminationStatus == 0, text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200).description)
     }
 
     // MARK: Senden
@@ -151,7 +236,9 @@ struct KISprechenAbschnitt: View {
         case "umschalten": "Kürzel einmal drücken und sprechen, noch einmal drücken sendet."
         default: "Kürzel halten und sprechen, Loslassen sendet. Oder kurz tippen, sprechen und noch einmal tippen."
         }
-        let app = " \(KIEingabe.Ziel(rawValue: ziel)?.name ?? "Die App") kommt dafür kurz nach vorn, danach bist du wieder in deiner App."
+        let app = ziel == "t3"
+            ? " Der Text geht in den Chat, der in T3 Code gerade offen ist. T3 Code bleibt dabei im Hintergrund."
+            : " \(KIEingabe.Ziel(rawValue: ziel)?.name ?? "Die App") kommt dafür kurz nach vorn, danach bist du wieder in deiner App."
         let modell = modelle.gewaehlt == nil ? " Dafür braucht es ein Sprachmodell unter Diktat." : ""
         return ausloesen + " Esc verwirft." + app + modell
     }
