@@ -40,14 +40,9 @@ enum Motion {
     /// Geöffnet, und eine Lautstärke- oder Helligkeitstaste kommt: Die Form zieht sich so lange zusammen,
     /// dann wächst das HUD heraus (Alcove: 355 → 201 pt in 0,42 s).
     static let closeForHUD = 0.42
-    /// Taste bei geöffneter Form, während Musik läuft (an Alcove gemessen): erst in ~0,4 s auf die Musik-Anzeige
-    /// schließen, dann in ~0,31 s in die Notch ziehen, dann wächst das HUD heraus.
-    static let closeToMedia = 0.43
-    static let shrinkToHUD = 0.31
     /// Aus der geöffneten Form heraus bleibt das HUD länger stehen: Alcove blendet es erst ~2,1 s nach dem
     /// Herauswachsen aus (ohne Musik 2,73 s nach der Taste, mit Musik 2,95 s; sonst 1,63 s).
     static let hudFromOpenExtra = 1.1
-    static let hudFromOpenExtraMedia = 1.36
     /// Leichtes Anschwellen unter dem Zeiger.
     static let bloom = Animation.spring(duration: 0.3, bounce: 0.25)
     static let bloomIn = Animation.spring(duration: 0.16, bounce: 0)
@@ -416,24 +411,13 @@ final class NotchModel: ObservableObject {
         hud = s
         hideHUD(after: duration(s.kind))
         if wantsExpanded {
-            // Geöffnet: Die Form zieht sich zusammen und das HUD übernimmt (wie Alcove). Sie bleibt danach zu,
-            // auch wenn der Zeiger noch darauf steht.
+            // Geöffnet: Die Form zieht sich zusammen und das HUD übernimmt. Sie bleibt danach zu, auch wenn der
+            // Zeiger noch darauf steht. Direkt von groß zum HUD, auch wenn Musik läuft: Alcove zeigt dazwischen
+            // kurz die kleine Musik-Anzeige, das wollte Richard nicht (07.12.2026).
             wantsExpanded = false
             releaseStretch()
-            let viaMedia = showsCompactMedia && !isDismissed(.media)
-            hideHUD(after: duration(s.kind) + (viaMedia ? Motion.hudFromOpenExtraMedia : Motion.hudFromOpenExtra))
-            if viaMedia {
-                move(to: .media, Motion.close)
-                let w = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    self.pending = nil
-                    self.contract(for: Motion.shrinkToHUD)
-                }
-                pending = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + Motion.closeToMedia, execute: w)
-            } else {
-                contract(for: Motion.closeForHUD, with: Motion.close)
-            }
+            hideHUD(after: duration(s.kind) + Motion.hudFromOpenExtra)
+            contract(for: Motion.closeForHUD, with: Motion.close)
         } else if swap {
             releaseStretch()
             contract(for: Motion.shrinkDuration)

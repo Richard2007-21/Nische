@@ -52,6 +52,7 @@ enum Probe {
         case "hover": model.setHovering(true)
         case "unhover": model.setHovering(false)
         case "open": model.setExpanded(true)
+        case "blaettern": model.blaettern(p.count > 1 ? Int(p[1]) ?? 1 : 1)
         case "close": model.setHovering(false); model.setExpanded(false)
         case "vol", "bri":
             let level = p.count > 1 ? Double(p[1]) ?? 0.5 : 0.5
