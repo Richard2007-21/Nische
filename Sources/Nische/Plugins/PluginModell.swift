@@ -147,6 +147,8 @@ struct PluginOption: Equatable, Identifiable {
     /// https-Adresse (nur mit Recht „network“) oder Datei im Plugin-Ordner
     var bild: String?
     var symbol: String?
+    /// Weitere Wörter, die die Suche findet (z. B. „München“ zu „Bayern Munich“)
+    var stichworte: String?
     var id: String { wert }
 
     init(wert: String, titel: String, untertitel: String? = nil, bild: String? = nil, symbol: String? = nil) {
@@ -161,12 +163,14 @@ struct PluginOption: Equatable, Identifiable {
         untertitel = (PluginManifest.text(o["subtitle"])).map { String($0.prefix(80)) }
         bild = o["image"] as? String
         symbol = o["symbol"] as? String
+        stichworte = (o["keywords"] as? String).map { String($0.prefix(200)) }
     }
     var json: [String: Any] {
         var d: [String: Any] = ["value": wert, "title": titel]
         if let untertitel { d["subtitle"] = untertitel }
         if let bild { d["image"] = bild }
         if let symbol { d["symbol"] = symbol }
+        if let stichworte { d["keywords"] = stichworte }
         return d
     }
 }

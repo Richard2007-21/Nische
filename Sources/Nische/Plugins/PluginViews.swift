@@ -467,7 +467,7 @@ struct PluginFavoritenAuswahl: View {
         let gesetzt = Set(host.favoriten(eintrag, s)[g.id] ?? [])
         let q = Self.normal(suche.trimmingCharacters(in: .whitespaces))
         let alle = host.optionen(eintrag, s, g)
-        let liste = q.isEmpty ? alle : alle.filter { Self.normal($0.titel + " " + ($0.untertitel ?? "")).contains(q) }
+        let liste = q.isEmpty ? alle : alle.filter { Self.normal([$0.titel, $0.untertitel ?? "", $0.stichworte ?? ""].joined(separator: " ")).contains(q) }
 
         VStack(spacing: 10) {
             if s.gruppen.count > 1 {
