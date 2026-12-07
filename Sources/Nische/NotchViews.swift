@@ -525,6 +525,13 @@ struct ExpandedView: View {
                         .frame(width: ohr, height: model.notchSize.height)
                         .offset(x: 4)
                 }
+                // Gegenüber im linken Ohr: Töne an oder aus (Richard 07.12.2026)
+                .overlay(alignment: .topLeading) {
+                    let ohr = max(0, (345 - model.notchSize.width) / 2)
+                    TonSchalter(agents: agents)
+                        .frame(width: ohr, height: model.notchSize.height)
+                        .offset(x: -4)
+                }
         case .timer:
             TimerSeite(model: model, notch: model.notchSize)
         case .kalender:

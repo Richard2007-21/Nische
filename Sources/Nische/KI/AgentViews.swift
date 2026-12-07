@@ -392,6 +392,37 @@ struct WachSchalter: View {
     }
 }
 
+/// Töne an oder aus, oben links neben der Kamera (geöffnete Notch, KI-Ansicht), im selben Stil wie „Wach halten“
+/// rechts: grauer Kreis mit Lautsprecher, an in Blau (bei „Farbe der KI“ in deren Farbe). Beim Einschalten laufen die
+/// Schallwellen einmal aus dem Lautsprecher und der Ton „Fertig“ ist kurz zu hören (Richard 07.12.2026).
+struct TonSchalter: View {
+    @ObservedObject var agents: AgentMonitor
+    @AppStorage(Pref.aiSound) private var an = false
+    @State private var wellen = 0
+
+    var body: some View {
+        let farbe = AgentListView.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .blue) : Color(red: 0.04, green: 0.52, blue: 1)
+        ZStack {
+            Circle()
+                .fill(an ? farbe.opacity(0.28) : Color(white: 0.17))
+            Image(systemName: an ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(an ? farbe : Color(white: 0.55))
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.variableColor.iterative.nonReversing, options: .speed(1.6), value: wellen)
+                .offset(x: an ? 0.8 : 0)
+        }
+        .frame(width: 24, height: 24)
+        .contentShape(Circle())
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.25)) { an.toggle() }
+            if an { wellen += 1; KITon.fertig.spielen() }
+            Haptics.tap()
+        }
+        .help(an ? "Töne der KI-Anzeige an" : "Töne der KI-Anzeige aus")
+    }
+}
+
 /// Eine Dampfschwade wie beim Kaffee-Symbol: geschwungen, in der Mitte dicker, an beiden Enden spitz
 private struct Dampfwelle: Shape {
     func path(in r: CGRect) -> Path {
