@@ -74,8 +74,51 @@ final class PluginHost: ObservableObject {
     }
     private func einstellungen(_ e: Eintrag) -> [String: Any] {
         var d: [String: Any] = [:]
-        for s in e.manifest.einstellungen { d[s.key] = s.art == .toggle ? (wert(e, s) == "true") as Any : wert(e, s) as Any }
+        for s in e.manifest.einstellungen {
+            switch s.art {
+            case .toggle: d[s.key] = wert(e, s) == "true"
+            case .favorites: d[s.key] = favoriten(e, s)
+            default: d[s.key] = wert(e, s)
+            }
+        }
         return d
+    }
+
+    // MARK: Favoriten (`favorites`): je Gruppe die Werte mit Sternchen, im Skript als {gruppe: [wert, …]}
+
+    func favoriten(_ e: Eintrag, _ s: PluginEinstellung) -> [String: [String]] {
+        guard let d = wert(e, s).data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
+        var r: [String: [String]] = [:]
+        for g in s.gruppen { r[g.id] = (j[g.id] as? [String]) ?? [] }
+        return r
+    }
+    func setzeFavorit(_ e: Eintrag, _ s: PluginEinstellung, gruppe: String, wert w: String, an: Bool) {
+        var f = favoriten(e, s)
+        var liste = (f[gruppe] ?? []).filter { $0 != w }
+        if an { liste.append(w) }
+        f[gruppe] = liste
+        if let d = try? JSONSerialization.data(withJSONObject: f, options: [.sortedKeys]) { setze(e, s, String(decoding: d, as: UTF8.self)) }
+    }
+    static func optionenSchluessel(_ id: String, _ key: String, _ gruppe: String) -> String { "plugin.optionen.\(id).\(key).\(gruppe)" }
+    /// Einträge einer Gruppe: aus dem Manifest, dazu was das Skript mit `nische.setOptions` geliefert hat
+    func optionen(_ e: Eintrag, _ s: PluginEinstellung, _ g: PluginFavoritGruppe) -> [PluginOption] {
+        var r = g.optionen
+        if let d = UserDefaults.standard.data(forKey: Self.optionenSchluessel(e.id, s.key, g.id)),
+           let liste = try? JSONSerialization.jsonObject(with: d) as? [Any] {
+            let fest = Set(r.map(\.wert))
+            r += liste.compactMap(PluginOption.init).filter { !fest.contains($0.wert) }
+        }
+        return r
+    }
+    private func merkeOptionen(_ id: String, key: String, gruppe: String, _ roh: [Any]) {
+        guard let e = plugins.first(where: { $0.id == id }), let s = e.manifest.einstellungen.first(where: { $0.key == key && $0.art == .favorites }),
+              s.gruppen.contains(where: { $0.id == gruppe }) else { return }
+        let liste = roh.prefix(2000).compactMap(PluginOption.init).map(\.json)
+        guard let d = try? JSONSerialization.data(withJSONObject: liste) else { return }
+        let k = Self.optionenSchluessel(id, key, gruppe)
+        guard UserDefaults.standard.data(forKey: k) != d else { return }
+        UserDefaults.standard.set(d, forKey: k)
+        objectWillChange.send()
     }
 
     /// Installiertes Plugin löschen (mitgelieferte Beispiele bleiben)
@@ -159,8 +202,13 @@ final class PluginHost: ObservableObject {
         l.beiAktivitaet = { [weak self] roh in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.setze(id, PluginActivity(roh, ordner: ordner)) } }
         }
-        l.beiPeek = { [weak self] symbol, text, dauer in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.zeigePeek(id, symbol: symbol, text: text, dauer: dauer) } }
+        l.beiPeek = { [weak self] symbol, farbe, text, dauer in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.zeigePeek(id, symbol: symbol, farbe: farbe, text: text, dauer: dauer) } }
+        }
+        l.beiOptionen = { [weak self] key, gruppe, daten in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                if let roh = try? JSONSerialization.jsonObject(with: daten) as? [Any] { self?.merkeOptionen(id, key: key, gruppe: gruppe, roh) }
+            } }
         }
         l.beiFehler = { [weak self] text in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.merke(fehler: text, id) } }
@@ -194,10 +242,10 @@ final class PluginHost: ObservableObject {
         }
     }
 
-    private func zeigePeek(_ id: String, symbol: String?, text: String, dauer: Double) {
+    private func zeigePeek(_ id: String, symbol: String?, farbe: String? = nil, text: String, dauer: Double) {
         guard aktivitaeten[id] != nil, !text.isEmpty else { return }
         peekNummer += 1
-        peek = PluginPeek(plugin: id, symbol: symbol, text: text, nummer: peekNummer)
+        peek = PluginPeek(plugin: id, symbol: symbol, farbe: farbe.flatMap(Color.init(hex:)), text: text, nummer: peekNummer)
         peekEnde?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.peek = nil }
         peekEnde = w
@@ -221,7 +269,7 @@ final class PluginHost: ObservableObject {
         if j["end"] as? Bool == true { setze(id, nil); return }
         setze(id, PluginActivity(j, ordner: nil))
         if let p = j["peek"] as? [String: Any], let t = p["text"] as? String {
-            zeigePeek(id, symbol: p["symbol"] as? String, text: t, dauer: (p["seconds"] as? NSNumber)?.doubleValue ?? 3)
+            zeigePeek(id, symbol: p["symbol"] as? String, farbe: p["color"] as? String, text: t, dauer: (p["seconds"] as? NSNumber)?.doubleValue ?? 3)
         }
     }
 
@@ -246,7 +294,9 @@ final class PluginLaeufer: @unchecked Sendable {
     private var beendet = false
 
     var beiAktivitaet: (@Sendable (Any?) -> Void) = { _ in }
-    var beiPeek: (@Sendable (String?, String, Double) -> Void) = { _, _, _ in }
+    var beiPeek: (@Sendable (String?, String?, String, Double) -> Void) = { _, _, _, _ in }
+    /// `nische.setOptions(key, gruppe, liste)`: Einträge für eine Favoriten-Auswahl (als JSON)
+    var beiOptionen: (@Sendable (String, String, Data) -> Void) = { _, _, _ in }
     var beiFehler: (@Sendable (String) -> Void) = { _ in }
 
     private let einstellungen: [String: Any]
@@ -296,7 +346,12 @@ final class PluginLaeufer: @unchecked Sendable {
         let peek: @convention(block) (JSValue, JSValue) -> Void = { [weak self] v, sek in
             let d = v.isObject ? v.toDictionary() : nil
             let text = v.isString ? v.toString() ?? "" : d?["text"] as? String ?? ""
-            self?.beiPeek(d?["symbol"] as? String, text, sek.isNumber ? sek.toDouble() : 3)
+            self?.beiPeek(d?["symbol"] as? String, d?["color"] as? String, text, sek.isNumber ? sek.toDouble() : 3)
+        }
+        let setOptions: @convention(block) (String, String, JSValue) -> Void = { [weak self] key, gruppe, v in
+            guard let liste = v.toArray(), JSONSerialization.isValidJSONObject(liste),
+                  let d = try? JSONSerialization.data(withJSONObject: liste), d.count <= 1_048_576 else { return }
+            self?.beiOptionen(key, gruppe, d)
         }
         let log: @convention(block) (String) -> Void = { [id = manifest.id] s in Probe.logAnywhere("plugin \(id): \(s)") }
         let open: @convention(block) (String) -> Void = { s in
@@ -325,7 +380,7 @@ final class PluginLaeufer: @unchecked Sendable {
             return String(decoding: d, as: UTF8.self)
         }
         setze("show", show); setze("hide", hide); setze("peek", peek); setze("log", log); setze("openURL", open)
-        setze("notify", notify); setze("setClipboard", clip); setze("readFile", read)
+        setze("notify", notify); setze("setClipboard", clip); setze("readFile", read); setze("setOptions", setOptions)
         c.setObject(http, forKeyedSubscript: "__http" as NSString)
         c.setObject(run, forKeyedSubscript: "__run" as NSString)
         n.setObject(einstellungen, forKeyedSubscript: "settings" as NSString)

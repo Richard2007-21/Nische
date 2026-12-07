@@ -85,13 +85,16 @@ Nische ist deutsch: Es gilt `de`, fehlt es `en`, sonst der alphabetisch erste Ei
 | Schlüssel | Pflicht | Bedeutung |
 | --- | --- | --- |
 | `key` | ja | Name des Werts in `nische.settings`. |
-| `type` | ja | `toggle` (Schalter), `choice` (Auswahl), `text` (Textfeld). |
+| `type` | ja | `toggle` (Schalter), `choice` (Auswahl), `text` (Textfeld), `favorites` (Auswahl mit Sternchen, siehe unten). |
 | `title` | ja | Text (3.2). |
 | `info` | nein | Text (3.2), erscheint als Hilfetext. |
 | `default` | nein | `toggle`: `true`/`false`. `choice`: einer der `value` (sonst die erste Möglichkeit). `text`: Text. |
 | `options` | bei `choice` | Liste aus `{"value": "Text", "title": Text (3.2)}`. `value` ist immer Text. |
+| `groups` | bei `favorites` | Liste aus `{"id": "vereine", "title": Text (3.2), "options": […]}`. `options` ist hier optional, Einträge siehe unten. |
 
-Die Einstellungen erscheinen unter Einstellungen → Plugins beim eingeschalteten Plugin. Ändert man eine, startet das Plugin neu. Im Skript: `nische.settings.<key>` liefert `true`/`false` oder Text.
+Jedes Plugin hat in den Einstellungen einen eigenen Bereich: unter „Plugins“ in der Seitenleiste oder per Klick in der Liste. Dort stehen die Einstellungen. Ändert man eine, startet das Plugin neu. Im Skript: `nische.settings.<key>` liefert `true`/`false` oder Text.
+
+**`favorites`** wird ein eigener Abschnitt mit einem Plus oben rechts. Das Plus öffnet eine kleine Auswahl: oben die Gruppen (z. B. Vereine und Ligen), darunter eine Suche und die Liste mit Sternchen. Was ein Sternchen hat, steht danach im Abschnitt. Ein Eintrag ist `{"value": "Text", "title": Text (3.2), "subtitle": Text, "image": "…", "symbol": "SF-Symbol"}`; nur `value` ist Pflicht. `image` ist eine Datei im Plugin-Ordner oder, mit dem Recht `network`, eine `https`-Adresse. Feste Einträge stehen im Manifest; lange oder wechselnde Listen liefert das Skript mit `nische.setOptions(key, gruppe, liste)` (bleibt gespeichert, startet das Plugin nicht neu). Im Skript ist der Wert ein Objekt je Gruppe, z. B. `nische.settings.favoriten.vereine` → `["132", "124"]`.
 
 ## 4. Rechte
 
@@ -137,6 +140,7 @@ Geladen wird nach dem Einschalten, vor dem Start des Skripts (in der Liste steht
 nische.show({ leading: …, trailing: …, expanded: { … } });   // zeigen oder ändern
 nische.hide();                                                 // nichts mehr zeigen
 nische.peek({ symbol: "bell.fill", text: "Fertig" }, 4);       // Zeile darunter, 1,5 bis 8 Sekunden
+                                                               // optional color: "#30D158" färbt das Symbol
 nische.onButton = function (id) { … };                         // Knopf der geöffneten Ansicht gedrückt
 ```
 
@@ -205,6 +209,7 @@ Aufrufe mit `await` liefern ein Versprechen.
 | `await nische.run(befehl, argumente, options)` | `run` | Startet ein Programm und wartet, bis es endet (höchstens 10 Minuten). `befehl`: eine `id` aus `tools`, ein absoluter Pfad oder ein Name, gesucht in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/opt/homebrew/bin`, `/usr/local/bin`. Keine Shell (dafür `"/bin/sh", ["-c", "…"]`). `PATH` enthält die Ordner der geladenen Programme. `options.onOutput(zeile)` bekommt jede Zeile von stdout und stderr, bevor das Ergebnis kommt (anders als bei BarDrop erst nach dem Ende des Programms). Liefert `{code, stdout, stderr}`; ein Code ungleich 0 wird nicht abgelehnt. |
 | `nische.setClipboard(text)` | `clipboard` | Legt Text in die Zwischenablage. |
 | `nische.readFile(name)` | | Liest eine Textdatei aus dem eigenen Plugin-Ordner (höchstens 1 MB), sonst `undefined`. |
+| `nische.setOptions(key, gruppe, liste)` | | Einträge für eine Gruppe einer `favorites`-Einstellung (3.3), höchstens 2000. |
 | `nische.openURL(url)` | | Öffnet eine `http`/`https`-Adresse im Browser. |
 | `nische.storage.get(key)`, `nische.storage.set(key, wert)` | | Kleiner Speicher je Plugin, bleibt über Neustarts. |
 | `nische.settings` | | Werte der Einstellungen (3.3). |

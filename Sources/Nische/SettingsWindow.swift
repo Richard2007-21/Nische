@@ -46,7 +46,7 @@ enum SettingsDarstellung {
     }
 
     static func anwenden() {
-        for w in NSApp.windows where w is SettingsNSWindow || w is PluginNSWindow { w.appearance = aussehen }
+        for w in NSApp.windows where w is SettingsNSWindow { w.appearance = aussehen }
     }
 }
 
@@ -65,11 +65,19 @@ final class SettingsNSWindow: NSWindow {
 final class SettingsNavigation: ObservableObject {
     static let shared = SettingsNavigation()
     @Published var pane: SettingsPane = .general
+    /// Seite eines Plugins unter „Plugins“ (nil: die Liste)
+    @Published var plugin: String?
 
     func move(by step: Int) {
         let all = SettingsPane.allCases
         guard let i = all.firstIndex(of: pane), all.indices.contains(i + step) else { return }
+        plugin = nil
         pane = all[i + step]
+    }
+
+    func zeigePlugin(_ id: String) {
+        pane = .plugins
+        plugin = id
     }
 }
 
@@ -147,6 +155,7 @@ struct SymbolTile: View {
 
 struct SettingsRoot: View {
     @ObservedObject private var navigation = SettingsNavigation.shared
+    @ObservedObject private var plugins = PluginHost.shared
 
     var body: some View {
         HStack(spacing: 0) {
@@ -165,6 +174,9 @@ struct SettingsRoot: View {
     }
 
     private var sidebar: some View {
+        // Mit mehreren Plugins wird die Leiste länger als das Fenster: dann lässt sie sich scrollen
+        ScrollViewReader { leiste in
+        ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: 0) {
             row(.general)
             group("Mitteilungen")
@@ -180,11 +192,28 @@ struct SettingsRoot: View {
             row(.dictation)
             group("Erweiterungen")
             row(.plugins)
+            // Jedes Plugin hat einen eigenen Bereich (Richard 07.12.2026), eingerückt unter „Plugins“
+            ForEach(plugins.plugins) { e in
+                SidebarRow(symbol: e.manifest.symbol, tint: e.manifest.farbe, title: e.manifest.name, compact: true,
+                           selected: navigation.pane == .plugins && navigation.plugin == e.id) {
+                    navigation.zeigePlugin(e.id)
+                }
+                .id("plugin." + e.id)
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
         .padding(.top, 46)
         .padding(.bottom, 14)
+        }
+        .scrollIndicators(.never)
+        // Aus der Liste unter „Plugins“ gewählt: das Plugin in der Leiste sichtbar machen
+        .onChange(of: navigation.plugin) { _, id in
+            guard let id else { return }
+            withAnimation(.easeOut(duration: 0.2)) { leiste.scrollTo("plugin." + id, anchor: .bottom) }
+        }
+        .onAppear { if let id = navigation.plugin { leiste.scrollTo("plugin." + id, anchor: .bottom) } }
+        }
     }
 
     private func group(_ title: String) -> some View {
@@ -197,7 +226,11 @@ struct SettingsRoot: View {
     }
 
     private func row(_ item: SettingsPane) -> some View {
-        SidebarRow(item: item, selected: navigation.pane == item) { navigation.pane = item }
+        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title,
+                   selected: navigation.pane == item && (item != .plugins || navigation.plugin == nil)) {
+            navigation.plugin = nil
+            navigation.pane = item
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -208,9 +241,10 @@ struct SettingsRoot: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            SymbolTile(symbol: navigation.pane.symbol, tint: navigation.pane.tint, size: 24)
-            Text(navigation.pane.title).font(.system(size: 17, weight: .semibold))
+        let p = navigation.pane == .plugins ? navigation.plugin.flatMap { id in plugins.plugins.first { $0.id == id } } : nil
+        return HStack(spacing: 10) {
+            SymbolTile(symbol: p?.manifest.symbol ?? navigation.pane.symbol, tint: p?.manifest.farbe ?? navigation.pane.tint, size: 24)
+            Text(p?.manifest.name ?? navigation.pane.title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
         }
         .padding(.leading, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -249,20 +283,25 @@ struct NotchGlyph: View {
 }
 
 private struct SidebarRow: View {
-    let item: SettingsPane
+    let symbol: String
+    let tint: Color
+    let title: String
+    /// Plugin unter „Plugins“: eingerückt, etwas kleiner
+    var compact = false
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                SymbolTile(symbol: item.symbol, tint: item.tint)
-                Text(item.title).font(.system(size: 14)).foregroundStyle(.primary)
+            HStack(spacing: compact ? 8 : 10) {
+                SymbolTile(symbol: symbol, tint: tint, size: compact ? 18 : 22)
+                Text(title).font(.system(size: compact ? 13 : 14)).foregroundStyle(.primary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 38)
+            .padding(.leading, compact ? 20 : 8)
+            .padding(.trailing, 8)
+            .frame(height: compact ? 30 : 38)
             .background(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(selected ? SettingsTheme.sidebarSelection : Color.primary.opacity(hovering ? 0.04 : 0))

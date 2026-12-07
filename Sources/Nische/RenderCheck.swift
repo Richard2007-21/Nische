@@ -73,6 +73,7 @@ enum RenderCheck {
         PluginHost.shared.neuLaden()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         for pane in SettingsPane.allCases {
+            SettingsNavigation.shared.plugin = nil
             SettingsNavigation.shared.pane = pane
             let host = NSHostingView(rootView: SettingsRoot().background(Color(white: 0.16)))
             host.appearance = NSAppearance(named: .darkAqua)
@@ -88,19 +89,40 @@ enum RenderCheck {
             }
         }
 
-        // Eigenes Fenster je Plugin (Einstellungen → Plugins → Plugin anklicken)
+        // Seite je Plugin im Einstellungsfenster (Einstellungen → Plugins → Plugin anklicken)
         for e in PluginHost.shared.plugins {
-            let host = NSHostingView(rootView: PluginEinstellungen(id: e.id).background(Color(white: 0.16)))
+            SettingsNavigation.shared.zeigePlugin(e.id)
+            let host = NSHostingView(rootView: SettingsRoot().background(Color(white: 0.16)))
             host.appearance = NSAppearance(named: .darkAqua)
-            host.frame = NSRect(origin: .zero, size: PluginFenster.groesse)
+            host.frame = NSRect(origin: .zero, size: SettingsWindowFactory.size)
             let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             win.contentView = host
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                 host.cacheDisplay(in: host.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?
                     .write(to: URL(fileURLWithPath: outDir).appendingPathComponent("p-\(e.id).png"))
+            }
+        }
+        SettingsNavigation.shared.plugin = nil
+
+        // Auswahl mit Sternchen (Plus bei „favorites“), so wie sie im Popover steht
+        for e in PluginHost.shared.plugins {
+            for s in e.manifest.einstellungen where s.art == .favorites {
+                let host = NSHostingView(rootView: PluginFavoritenAuswahl(eintrag: e, einstellung: s, host: PluginHost.shared)
+                    .background(Color(white: 0.2)))
+                host.appearance = NSAppearance(named: .darkAqua)
+                host.frame = NSRect(x: 0, y: 0, width: 300, height: 420)
+                let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                win.contentView = host
+                host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?
+                        .write(to: URL(fileURLWithPath: outDir).appendingPathComponent("f-\(e.id)-\(s.key).png"))
+                }
             }
         }
     }

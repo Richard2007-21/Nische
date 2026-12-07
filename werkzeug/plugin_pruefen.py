@@ -43,12 +43,16 @@ def pruefen(ordner):
         if r not in RECHTE:
             fehler.append(f"Unbekanntes Recht {r!r}")
     for s in m.get("settings", []):
-        if not isinstance(s.get("key"), str) or s.get("type") not in ("toggle", "choice", "text") or not text(s.get("title")):
+        if not isinstance(s.get("key"), str) or s.get("type") not in ("toggle", "choice", "text", "favorites") or not text(s.get("title")):
             fehler.append("settings: key, type oder title fehlt")
         elif s["type"] == "choice":
             o = s.get("options") or []
             if not o or any(not isinstance(x.get("value"), str) for x in o):
                 fehler.append(f"settings {s['key']}: options fehlt, oder ein value ist kein Text")
+        elif s["type"] == "favorites":
+            g = s.get("groups") or []
+            if not g or any(not isinstance(x.get("id"), str) or not re.match(r"^[A-Za-z0-9._-]+$", x["id"]) for x in g):
+                fehler.append(f"settings {s['key']}: groups fehlt, oder eine Gruppe hat keine id")
     for t in m.get("tools", []):
         if not all(isinstance(t.get(k), str) for k in ("id", "name", "url")) or not t["url"].startswith("https://"):
             fehler.append("tools: id, name oder url (https) fehlt")

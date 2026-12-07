@@ -133,13 +133,54 @@ struct PluginActivity: Equatable {
 struct PluginPeek: Equatable {
     var plugin: String
     var symbol: String?
+    /// Farbe des Symbols („#RRGGBB“), sonst grau
+    var farbe: Color?
     var text: String
     var nummer: Int
 }
 
+/// Eintrag einer Favoriten-Auswahl (`favorites`): fest im Manifest oder vom Skript mit `nische.setOptions` geliefert
+struct PluginOption: Equatable, Identifiable {
+    var wert: String
+    var titel: String
+    var untertitel: String?
+    /// https-Adresse (nur mit Recht „network“) oder Datei im Plugin-Ordner
+    var bild: String?
+    var symbol: String?
+    var id: String { wert }
+
+    init(wert: String, titel: String, untertitel: String? = nil, bild: String? = nil, symbol: String? = nil) {
+        self.wert = wert; self.titel = titel; self.untertitel = untertitel; self.bild = bild; self.symbol = symbol
+    }
+    init?(_ roh: Any?) {
+        guard let o = roh as? [String: Any] else { return nil }
+        let w = (o["value"] as? String) ?? (o["value"] as? NSNumber)?.stringValue
+        guard let w, !w.isEmpty, w.count <= 120 else { return nil }
+        wert = w
+        titel = String((PluginManifest.text(o["title"]) ?? w).prefix(80))
+        untertitel = (PluginManifest.text(o["subtitle"])).map { String($0.prefix(80)) }
+        bild = o["image"] as? String
+        symbol = o["symbol"] as? String
+    }
+    var json: [String: Any] {
+        var d: [String: Any] = ["value": wert, "title": titel]
+        if let untertitel { d["subtitle"] = untertitel }
+        if let bild { d["image"] = bild }
+        if let symbol { d["symbol"] = symbol }
+        return d
+    }
+}
+
+/// Gruppe einer Favoriten-Auswahl, z. B. „Ligen“ und „Vereine“
+struct PluginFavoritGruppe: Equatable, Identifiable {
+    var id: String
+    var titel: String
+    var optionen: [PluginOption]
+}
+
 /// Einstellung eines Plugins (Manifest `settings`, wie bei BarDrop): Schalter, Auswahl oder Textfeld
 struct PluginEinstellung: Equatable, Identifiable {
-    enum Art: String { case toggle, choice, text }
+    enum Art: String { case toggle, choice, text, favorites }
     var key: String
     var art: Art
     var titel: String
@@ -147,10 +188,12 @@ struct PluginEinstellung: Equatable, Identifiable {
     /// Vorgabe: bei `toggle` "true"/"false", sonst der Text
     var vorgabe: String
     var optionen: [(wert: String, titel: String)] = []
+    /// Nur bei `favorites`: Gruppen zum Anklicken mit Sternchen (Richard 07.12.2026)
+    var gruppen: [PluginFavoritGruppe] = []
     var id: String { key }
 
     static func == (a: PluginEinstellung, b: PluginEinstellung) -> Bool {
-        a.key == b.key && a.art == b.art && a.titel == b.titel && a.vorgabe == b.vorgabe && a.optionen.map(\.wert) == b.optionen.map(\.wert)
+        a.key == b.key && a.art == b.art && a.titel == b.titel && a.vorgabe == b.vorgabe && a.optionen.map(\.wert) == b.optionen.map(\.wert) && a.gruppen == b.gruppen
     }
 }
 
@@ -256,6 +299,14 @@ struct PluginManifest: Equatable, Identifiable {
                 guard !e.optionen.isEmpty else { throw PluginFehler(text: "settings „\(key)“: options fehlt") }
                 e.vorgabe = roh["default"] as? String ?? e.optionen[0].wert
             case .text: e.vorgabe = roh["default"] as? String ?? ""
+            case .favorites:
+                e.gruppen = ((roh["groups"] as? [[String: Any]]) ?? []).compactMap { g in
+                    guard let gid = g["id"] as? String, Self.passt(gid, #"^[A-Za-z0-9._-]+$"#) else { return nil }
+                    return PluginFavoritGruppe(id: gid, titel: Self.text(g["title"]) ?? gid,
+                                               optionen: ((g["options"] as? [Any]) ?? []).compactMap(PluginOption.init))
+                }
+                guard !e.gruppen.isEmpty else { throw PluginFehler(text: "settings „\(key)“: groups fehlt (je id und title)") }
+                e.vorgabe = "{}"
             }
             einstellungen.append(e)
         }

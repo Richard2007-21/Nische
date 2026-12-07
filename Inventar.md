@@ -114,7 +114,9 @@ Beschreibung für Plugin-Schreiber: `Plugins.md`. Code in `Sources/Nische/Plugin
 - [x] Bausteine: Symbol, Text, Bild, Ring, Countdown und Stoppuhr (zählen von selbst), die drei Punkte, bis zu drei nebeneinander
 - [x] Skript läuft je Plugin in eigener Warteschlange (hängt es, läuft die Notch weiter); Netz und Programme nur mit Recht im Manifest; kleiner Speicher je Plugin
 - [x] Einstellungen → Plugins: alle Plugins als Liste (Schalter, Kurzbeschreibung oder Fehler), Ordner öffnen, neu laden
-- [x] Eigenes Einstellungsfenster je Plugin (Klick auf die Zeile oder den Regler-Knopf): Ein/Aus, „Vor Musik und KI-Status zeigen“, Einstellungen aus dem Manifest, Rechte, Im Finder zeigen, Entfernen
+- [x] Eigener Bereich je Plugin im Einstellungsfenster (kein eigenes Fenster): in der Seitenleiste unter „Plugins“ oder per Klick in der Liste. Ein/Aus, „Vor Musik und KI-Status zeigen“, Einstellungen aus dem Manifest, Rechte, Im Finder zeigen, Entfernen
+- [x] Einstellungsart `favorites`: Abschnitt mit Plus, kleine Auswahl mit Gruppen, Suche und Sternchen; lange Listen liefert das Skript mit `nische.setOptions`
+- [x] Zeile unter der Notch (`nische.peek`) mit Symbolfarbe (`color`)
 - [x] Aktivität von außen ohne Plugin: `Nische --aktivitaet '<JSON>'`
 - [x] Beispiele: Kurzzeitwecker (alle Bereiche, Knöpfe), Systemlast (Recht „run“)
 - [x] Geöffnete Notch zeigt, was kompakt zu sehen war: KI-Anzeige → Chats mit Limits, Musik → Player, Plugin → seine Ansicht
