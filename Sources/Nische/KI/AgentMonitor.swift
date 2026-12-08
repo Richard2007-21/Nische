@@ -79,14 +79,37 @@ final class AgentMonitor: ObservableObject {
             .sorted { (rank($0), $0.seit) > (rank($1), $1.seit) }
     }
 
+    /// Reihenfolge: wartet vor arbeitet vor Fehler/Limit vor fertig. Nur kurz nach dem Fertigwerden
+    /// (`blitzAktiv`, etwa 2 s) steht der gerade fertige Chat vorn, danach wieder der laufende (Richard 08.12.2026).
     private func rank(_ c: Chat) -> Int {
+        let blitz = blitzAktiv && blitzChats.contains(Self.key(c))
         switch c.zustand {
-        case .frage: 4
-        case .fehler, .limit: 3
-        case .fertig: 2
-        case .arbeitet: 1
-        case .ruhe: 0
+        case .frage: return 5
+        case .fehler, .limit: return blitz ? 4 : 2
+        case .fertig: return blitz ? 4 : 1
+        case .arbeitet: return 3
+        case .ruhe: return 0
         }
+    }
+
+    /// Gerade fertig geworden: so lange zeigt die kleine Anzeige „fertig“, auch wenn noch ein anderer Chat arbeitet
+    private var blitzBis = Date.distantPast
+    private var blitzChats: Set<String> = []
+    private var blitzEnde: DispatchWorkItem?
+    private var blitzAktiv: Bool { Date() < blitzBis }
+    static let blitzDauer: TimeInterval = 2.2
+
+    private func blitzen(_ chats: [Chat]) {
+        blitzChats = Set(chats.map(Self.key))
+        blitzBis = Date().addingTimeInterval(Self.blitzDauer)
+        blitzEnde?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.objectWillChange.send()
+            self.punkte.setze(self.stand)
+        }
+        blitzEnde = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.blitzDauer + 0.05, execute: w)
     }
 
     /// Der Chat, der dich gerade braucht: wartet vor Fehler vor Limit vor neu fertig, bei Gleichstand der jüngste (wie Threepoint)
@@ -111,7 +134,13 @@ final class AgentMonitor: ObservableObject {
     /// Stand der Punkte in der Notch, wie Threepoints Symbol in der Menüleiste
     var stand: Stand {
         guard Pref.bool(Pref.aiEnabled) else { return .ruhe }
-        let echt = aktion.map(Self.stand) ?? (working.map(Self.stand).max() ?? .ruhe)
+        // Wartet ein Chat auf dich, geht das vor. Sonst zeigt ein laufender Chat immer, dass er arbeitet; ein
+        // anderer, der fertig ist, blinkt nur kurz auf (Richard 08.12.2026)
+        let laufend = working.map(Self.stand).max()
+        let echt: Stand
+        if !waiting.isEmpty { echt = .wartet }
+        else if let laufend, !blitzAktiv { echt = laufend }
+        else { echt = aktion.map(Self.stand) ?? laufend ?? .ruhe }
         return echt == .ruhe && vorschau ? .werkzeug : echt
     }
 
@@ -261,6 +290,8 @@ final class AgentMonitor: ObservableObject {
             else if neu.contains(.fehler) || neu.contains(.limit) { KITon.fehler.spielen() }
             else if neu.contains(.fertig) { KITon.fertig.spielen() }
         }
+        let fertig = fresh.filter { [.fertig, .fehler, .limit].contains($0.zustand) }
+        if !fertig.isEmpty { blitzen(fertig) }
         if let c = fresh.max(by: { rank($0) < rank($1) }) { announce(c, frontApp: front) }
         punkte.setze(stand)
         updateAwake()
