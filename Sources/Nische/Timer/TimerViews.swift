@@ -7,8 +7,9 @@ let timerOrange = Color(red: 1, green: 0.58, blue: 0.16)
 // MARK: - Stellen (geöffnete Notch, kein Timer läuft)
 
 /// Lineal wie beim Timer im Kontrollzentrum des iPhones (Aufnahme von Richard, 07.12.2026): Ziehen stellt die Minuten,
-/// jede Minute gibt einen leichten Impuls auf dem Trackpad. Bleibt man beim Ziehen kurz stehen oder drückt fester
-/// (Force Touch), zoomt das Lineal hinein: dann jede Minute beschriftet und 15-Sekunden-Schritte. Loslassen zoomt heraus.
+/// jede Minute gibt einen leichten Impuls auf dem Trackpad. Nur festes Drücken bis zum zweiten Druckpunkt (Force Touch)
+/// zoomt das Lineal hinein: dann jede Minute beschriftet und 15-Sekunden-Schritte. Loslassen zoomt heraus.
+/// Stillhalten zoomt nicht (Richards Wunsch, 08.12.2026: „nicht, wenn man nur lange drauf ist“).
 struct TimerStellenView: View {
     @ObservedObject var timer = NischeTimer.shared
     let model: NotchModel
@@ -98,7 +99,7 @@ struct TimerStellenView: View {
                     druckBeobachten(true)
                     haltenPlanen()
                 }
-                // Steht der Finger kurz still, zoomt das Lineal hinein
+                // Steht der Finger kurz still, läuft die Leuchtspur aus
                 if abs(dx - zuletzt) > 2.5 { zuletzt = dx; haltenPlanen() }
                 let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
                 wert = min(Self.hoechstens, max(0, (start ?? wert) - Double(dx - anker) / px))
@@ -133,12 +134,9 @@ struct TimerStellenView: View {
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { zoom = 0; ziehen = false; spur = 0 }
     }
 
+    /// Steht der Finger kurz still, läuft nur die Leuchtspur aus. Hineinzoomen geht allein per Force Touch.
     private func haltenPlanen() {
-        halten?.cancel()
-        guard zoom < 0.5 else { return }
-        let w = DispatchWorkItem { hineinzoomen() }
-        halten = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
+        halten?.cancel(); halten = nil
         let still = spur
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             if start != nil, spur == still { withAnimation(.easeOut(duration: 0.25)) { spur = 0 } }
@@ -154,7 +152,7 @@ struct TimerStellenView: View {
         withAnimation(.spring(duration: 0.38, bounce: 0.12)) { zoom = 1 }
     }
 
-    /// Force Touch: fester drücken zoomt ebenfalls hinein
+    /// Force Touch: erst der zweite Druckpunkt (stage 2) zoomt hinein
     private func druckBeobachten(_ an: Bool) {
         if let druck { NSEvent.removeMonitor(druck); self.druck = nil }
         guard an else { return }
