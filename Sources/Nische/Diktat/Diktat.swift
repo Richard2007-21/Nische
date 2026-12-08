@@ -214,14 +214,13 @@ final class Diktat: ObservableObject {
         pb.clearContents()
         pb.setString(text, forType: .string)
         let marke = pb.changeCount
-        let quelle = CGEventSource(stateID: .combinedSessionState)
-        for unten in [true, false] {
-            let e = CGEvent(keyboardEventSource: quelle, virtualKey: 9, keyDown: unten)   // 9 = V
-            e?.flags = .maskCommand
-            e?.post(tap: .cghidEventTap)
-        }
+        // Kurz warten, damit die App die neue Zwischenablage sieht, dann ⌘V als echten Tastendruck schicken:
+        // ⌘ drücken, V drücken und loslassen, ⌘ loslassen. Ein einzelnes V mit ⌘-Markierung übersehen manche Apps
+        // (Electron, Browser), und noch gehaltene Sondertasten (fn, ⌃, ⌥) würden sonst mitgeschickt.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { Self.befehlV() }
         guard Pref.bool(Pref.diktatZwischenablage) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        // Erst nach 1,5 s zurücklegen: Langsame Apps lesen die Zwischenablage spät und setzten sonst den alten Text ein
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             // Nur zurücklegen, wenn inzwischen nichts anderes kopiert wurde
             guard pb.changeCount == marke else { return }
             pb.clearContents()
@@ -231,6 +230,20 @@ final class Diktat: ObservableObject {
                 return i
             }
             if !items.isEmpty { pb.writeObjects(items) }
+        }
+    }
+
+    /// ⌘V wie von der Tastatur: eigene Ereignisquelle, damit physisch gehaltene Tasten nicht hineinspielen
+    static func befehlV() {
+        let quelle = CGEventSource(stateID: .privateState)
+        let cmd: CGKeyCode = 55, v: CGKeyCode = 9
+        let folge: [(CGKeyCode, Bool, CGEventFlags)] = [(cmd, true, .maskCommand), (v, true, .maskCommand),
+                                                        (v, false, .maskCommand), (cmd, false, [])]
+        for (i, (taste, unten, flags)) in folge.enumerated() {
+            let e = CGEvent(keyboardEventSource: quelle, virtualKey: taste, keyDown: unten)
+            e?.flags = flags
+            e?.post(tap: .cghidEventTap)
+            if i < folge.count - 1 { usleep(8_000) }
         }
     }
 
