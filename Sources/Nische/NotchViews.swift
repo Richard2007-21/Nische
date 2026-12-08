@@ -25,7 +25,7 @@ struct NotchRootView: View {
         Rounding(ear: model.ear, corner: model.corner, open: model.openness) { ear, corner, open in
             shaped(ear: ear, corner: corner, open: open)
         }
-        .opacity(model.hidden || model.inMissionControl ? 0 : 1)
+        .opacity(model.unsichtbar ? 0 : 1)
         .environment(\.colorScheme, .dark)
     }
 
@@ -128,8 +128,9 @@ struct NotchRootView: View {
         }
     }
 
-    /// Ausgeblendet (Vollbild, Mission Control): Bewegungen ruhen, statt unsichtbar weiterzulaufen
-    private var verborgen: Bool { model.hidden || model.inMissionControl }
+    /// Ausgeblendet (Vollbild, Mission Control): Bewegungen ruhen, statt unsichtbar weiterzulaufen.
+    /// Das Diktat bleibt auch im Vollbild sichtbar und bewegt sich darum weiter.
+    private var verborgen: Bool { model.unsichtbar }
 
     private func layer<V: View>(_ activity: Activity, @ViewBuilder _ view: () -> V) -> some View {
         let track = model.shown.isPeek

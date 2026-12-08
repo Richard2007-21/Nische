@@ -98,10 +98,14 @@ final class NotchController {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.model.update()
+                    // Zweimal prüfen: Der Wechsel ins Vollbild ist nach 0,4 s oft noch nicht fertig
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.updateFullscreen() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self?.updateFullscreen() }
                 }
             }
         }
+        // Auch beim Start: Läuft gerade eine App im Vollbild, gleich ausgeblendet bleiben
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.updateFullscreen() }
 
         let mon1 = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseMoved() }
@@ -322,6 +326,12 @@ final class NotchController {
             return
         }
         guard Pref.bool(Pref.hideInFullscreen), let s = screen else { model.hidden = false; return }
+        // Zuerst die Bedienungshilfen fragen: Auf Macs mit Notch liegt ein Vollbild-Fenster unter der Notch
+        // (y = 33, nicht bildschirmhoch) und sieht dann genauso aus wie ein maximiertes Fenster.
+        if let ax = Self.axVollbild(app.processIdentifier) {
+            if model.hidden != ax { model.hidden = ax }
+            return
+        }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let mainH = NSScreen.screens.first?.frame.height ?? s.frame.height
         // CG-Koordinaten: Ursprung oben links.
@@ -334,5 +344,22 @@ final class NotchController {
             return r.equalTo(target)
         }
         if model.hidden != full { model.hidden = full }
+    }
+
+    /// Ist das vorderste Fenster der App im Vollbild? nil, wenn die Bedienungshilfen es nicht verraten
+    /// (keine Freigabe oder die App meldet kein Fenster); dann gilt der Vergleich der Fenstergröße.
+    private static func axVollbild(_ pid: pid_t) -> Bool? {
+        guard AXIsProcessTrusted() else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        for n in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            var w: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, n as CFString, &w) == .success, let w,
+                  CFGetTypeID(w) == AXUIElementGetTypeID() else { continue }
+            var v: CFTypeRef?
+            if AXUIElementCopyAttributeValue(w as! AXUIElement, "AXFullScreen" as CFString, &v) == .success,
+               let an = v as? Bool { return an }
+        }
+        return nil
     }
 }

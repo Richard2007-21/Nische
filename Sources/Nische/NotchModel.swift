@@ -109,6 +109,9 @@ final class NotchModel: ObservableObject {
     @Published var hidden = false
     /// Mission Control ist offen (nur geprüft, wenn „In Mission Control ausblenden“ an ist)
     @Published var inMissionControl = false
+    /// Wirklich nichts zeigen: im Vollbild und beim Spielen auch keine KI-Anzeige, keinen Timer, keine Musik.
+    /// Nur das Diktat bleibt sichtbar, damit man sieht, dass aufgenommen wird (Richard 08.12.2026).
+    var unsichtbar: Bool { inMissionControl || (hidden && shown != .dictation) }
 
     let media: NowPlayingService
     let agents: AgentMonitor
