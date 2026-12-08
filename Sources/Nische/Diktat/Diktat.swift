@@ -22,6 +22,8 @@ final class Diktat: ObservableObject {
     var beiHinweis: (String, String) -> Void = { _, _ in }
     /// Text liegt in der Zwischenablage statt eingefügt (Anzeige: Symbol und Haken)
     var beiKopiert: () -> Void = {}
+    /// An eine KI-App gesendet (Bundle-ID): links ihr Symbol, rechts ein Papierflieger, ohne Text
+    var beiGesendet: (String) -> Void = { _ in }
     /// Nur im Probelauf: Text nicht einfügen, nur ins Protokoll
     var nurProtokoll = false
 

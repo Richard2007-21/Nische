@@ -9,6 +9,7 @@ struct Notice: Equatable {
     var wing: CGFloat {
         // Nur Symbol und Haken (z. B. kopiert): direkt neben der Notch, nicht breiter
         if label.isEmpty, case .haken = trailing { return 34 }
+        if label.isEmpty, case .symbol = trailing { return 34 }
         let w = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
         return min(150, max(92.5, ceil(w) + 9 + 18 + 7 + 10))
     }
@@ -17,12 +18,16 @@ struct Notice: Equatable {
         case text(String)
         /// Grüner Haken (z. B. „in die Zwischenablage kopiert“)
         case haken
+        /// Nur ein Symbol rechts (z. B. Papierflieger: an die KI gesendet)
+        case symbol(String)
         case none
     }
     var symbol: String
     var label: String
     var tint: Color = .white
     var trailing: Trailing = .none
+    /// Statt des Symbols links das Symbol dieser App (Bundle-ID), z. B. T3 Code beim Senden an die KI
+    var app: String? = nil
     var id = UUID()
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
     /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
@@ -147,7 +152,9 @@ struct NoticeView: View {
         let wing = notice.wing
         HStack(spacing: 0) {
             HStack(spacing: 7) {
-                if !notice.ohneSymbol {
+                if let app = notice.app {
+                    AppIcon(bundleID: app, size: 18)
+                } else if !notice.ohneSymbol {
                     Image(systemName: notice.symbol)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(notice.tint)
@@ -179,6 +186,10 @@ struct NoticeView: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(AlcoveColor.iosGruen)
+                case .symbol(let s):
+                    Image(systemName: s)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
                 case .text(let t):
                     Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.secondary)
                 case .none:

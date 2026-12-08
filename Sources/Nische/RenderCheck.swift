@@ -47,6 +47,8 @@ enum RenderCheck {
         model.forceShown(.notice); shot("n1-laden")
         model.notice = Notice(symbol: "airpodspro", label: "AirPods Pro", trailing: .text("Verbunden"))
         model.forceShown(.notice); shot("n2-airpods")
+        model.notice = Notice(symbol: "paperplane.fill", label: "", trailing: .symbol("paperplane.fill"), app: "com.t3tools.t3code")
+        model.forceShown(.notice); shot("n3-an-ki-gesendet")
         model.notice = nil
 
         // KI

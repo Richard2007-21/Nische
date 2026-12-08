@@ -34,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Diktat.shared.beiHinweis = { [weak self] symbol, text in
             self?.model.showNotice(Notice(symbol: symbol, label: text), duration: 3)
         }
+        // Mit der KI sprechen: links das Symbol der App, rechts ein Papierflieger, kein Text (Richard 08.12.2026)
+        Diktat.shared.beiGesendet = { [weak self] bundle in
+            self?.model.showNotice(Notice(symbol: "paperplane.fill", label: "", trailing: .symbol("paperplane.fill"), app: bundle), duration: 1.6)
+        }
         Diktat.shared.beiKopiert = { [weak self] in
             self?.model.showNotice(Notice(symbol: "doc.on.clipboard", label: "", trailing: .haken), duration: 1.6)
         }

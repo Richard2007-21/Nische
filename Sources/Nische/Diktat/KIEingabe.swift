@@ -54,7 +54,7 @@ enum KIEingabe {
             let (ok, fehler) = werkzeug(["thread", "send", chat, "-"], eingabe: text)
             Probe.logAnywhere("ki-sprechen t3 chat=\(chat) ok=\(ok) \(fehler)")
             Task { @MainActor in
-                if ok { hinweis("paperplane.fill", "An T3 Code gesendet") }
+                if ok { Diktat.shared.beiGesendet(Ziel.t3.bundle) }
                 else { appSenden(text, .t3) }
             }
         }
@@ -138,7 +138,7 @@ enum KIEingabe {
                     eingabeFokussieren(app.processIdentifier)
                     try? await Task.sleep(nanoseconds: 120_000_000)
                     einfuegenUndSenden(text)
-                    hinweis("paperplane.fill", "An \(z.name) gesendet")
+                    Diktat.shared.beiGesendet(z.bundle)
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     if let vorher, vorher.processIdentifier != app.processIdentifier { vorher.activate() }
                 }
