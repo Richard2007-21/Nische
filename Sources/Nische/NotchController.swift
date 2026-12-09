@@ -36,14 +36,28 @@ final class FixedSpace {
         // Der Wert 1 ist Pflicht, sonst zeichnet der Finder Schreibtisch-Symbole in den Raum
         space = CGSSpaceCreate(connection, 1, nil)
         guard space != 0 else { return }
-        CGSSpaceSetAbsoluteLevel(connection, space, Int32.max)
+        // 400 = „NotificationCenterAtScreenLock“: liegt über dem Sperrbildschirm (300), so bleibt die Notch
+        // auch gesperrt sichtbar. Int32.max (bis 09.12.2026) wirkte dort nicht.
+        CGSSpaceSetAbsoluteLevel(connection, space, 400)
         CGSShowSpaces(connection, [space] as CFArray)
     }
 
     func hold(_ window: NSWindow) {
         guard space != 0, window.windowNumber > 0 else { return }
-        CGSAddWindowsToSpaces(connection, [window.windowNumber] as CFArray, [space] as CFArray)
+        // Aus allen anderen Räumen nehmen (7), wie SkyLightWindow; sonst bleibt das Fenster zusätzlich im Schreibtisch
+        if let f = Self.addAndRemove {
+            f(connection, space, [window.windowNumber] as CFArray, 7)
+        } else {
+            CGSAddWindowsToSpaces(connection, [window.windowNumber] as CFArray, [space] as CFArray)
+        }
     }
+
+    private typealias AddAndRemove = @convention(c) (Int32, UInt64, CFArray, Int32) -> Int32
+    private static let addAndRemove: AddAndRemove? = {
+        guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW),
+              let f = dlsym(h, "SLSSpaceAddWindowsAndRemoveFromSpaces") else { return nil }
+        return unsafeBitCast(f, to: AddAndRemove.self)
+    }()
 }
 
 @_silgen_name("CGSMainConnectionID") private func CGSMainConnectionID() -> Int32

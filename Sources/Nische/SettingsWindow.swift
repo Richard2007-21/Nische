@@ -66,7 +66,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins
+    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins, erweitert
     var id: String { rawValue }
 
     var title: String {
@@ -84,6 +84,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .lockScreen: "Sperrbildschirm"
         case .dictation: "Diktat"
         case .plugins: "Plugins"
+        case .erweitert: "Erweitert"
         }
     }
 
@@ -102,6 +103,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .lockScreen: "lock.fill"
         case .dictation: "mic.fill"
         case .plugins: "puzzlepiece.extension.fill"
+        case .erweitert: "slider.horizontal.3"
         }
     }
 
@@ -120,8 +122,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .lockScreen: Color(white: 0.18)
         case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
         case .plugins: Color(red: 0.36, green: 0.72, blue: 0.42)
+        case .erweitert: Color(white: 0.45)
         }
     }
+
+    /// Eintrag in der Seitenleiste: Fokus und Sperrbildschirm liegen unter „Erweitert“
+    var leiste: SettingsPane { self == .focus || self == .lockScreen ? .erweitert : self }
 
     /// Farbe des kleinen Zeichens im Hauptschalter
     var glyphTint: Color { Color(red: 0.25, green: 0.52, blue: 1) }
@@ -167,47 +173,24 @@ struct SettingsRoot: View {
     }
 
     private var sidebar: some View {
-        // Plugins stehen nicht einzeln in der Leiste (Richard 07.12.2026): Ihre Seiten öffnet man aus der Liste
-        // unter „Plugins“. Scrollen bleibt für kleine Fenster.
-        ScrollView(.vertical) {
-        VStack(alignment: .leading, spacing: 0) {
-            row(.general)
-            row(.funktionen)
-            group("Mitteilungen")
-            row(.battery)
-            row(.connectivity)
-            row(.focus)
-            row(.display)
-            row(.sound)
-            group("Live-Aktivitäten")
-            row(.nowPlaying)
-            row(.calendar)
-            row(.ai)
-            row(.lockScreen)
-            group("Eingabe")
-            row(.dictation)
-            group("Erweiterungen")
-            row(.plugins)
+        // Eine Liste ohne Gruppen und ohne Scrollen (Richard 09.12.2026). Fokus und Sperrbildschirm stehen unter
+        // „Erweitert“. Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Self.leiste) { row($0) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
         .padding(.top, 46)
         .padding(.bottom, 14)
-        }
-        .scrollIndicators(.never)
     }
 
-    private func group(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .padding(.leading, 9)
-            .padding(.top, 22)
-            .padding(.bottom, 8)
-    }
+    private static let leiste: [SettingsPane] = [
+        .general, .funktionen, .battery, .connectivity, .display, .sound,
+        .nowPlaying, .calendar, .ai, .dictation, .plugins, .erweitert,
+    ]
 
     private func row(_ item: SettingsPane) -> some View {
-        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.pane == item) {
+        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.pane.leiste == item) {
             navigation.plugin = nil
             navigation.pane = item
         }
@@ -233,8 +216,8 @@ struct SettingsRoot: View {
                 .help("Zurück zu Plugins")
                 .padding(.leading, -6)
             }
-            SymbolTile(symbol: p?.manifest.symbol ?? navigation.pane.symbol, tint: p?.manifest.farbe ?? navigation.pane.tint, size: 24)
-            Text(p?.manifest.name ?? navigation.pane.title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+            SymbolTile(symbol: p?.manifest.symbol ?? navigation.pane.leiste.symbol, tint: p?.manifest.farbe ?? navigation.pane.leiste.tint, size: 24)
+            Text(p?.manifest.name ?? navigation.pane.leiste.title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
         }
         .padding(.leading, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,19 +230,18 @@ struct SettingsRoot: View {
             case .funktionen: FunktionenPane()
             case .battery: BatteryPane()
             case .connectivity: ConnectivityPane()
-            case .focus: FocusPane()
+            case .focus, .lockScreen, .erweitert: ErweitertPane()
             case .calendar: CalendarPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
             case .ai: AIPane()
-            case .lockScreen: LockScreenPane()
             case .dictation: DiktatPane()
             case .plugins: PluginPane()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .id(navigation.pane)
+        .id(navigation.pane.leiste)
     }
 }
 
@@ -803,6 +785,16 @@ private struct ConnectivityPane: View {
     }
 }
 
+/// Fokus, Sperrbildschirm und Weiteres auf einer Seite (Richard 09.12.2026)
+private struct ErweitertPane: View {
+    var body: some View {
+        SettingsPage {
+            FocusPane()
+            LockScreenPane()
+        }
+    }
+}
+
 private struct FocusPane: View {
     @AppStorage(Pref.enableFocus) var enabled = true
     @AppStorage(Pref.focusDuration) var duration = 5.0
@@ -815,7 +807,7 @@ private struct FocusPane: View {
     @AppStorage("focusAllow.sound") var ton = true
 
     var body: some View {
-        SettingsPage {
+        Group {
             SettingsSection {
                 MasterToggle(pane: .focus, isOn: $enabled)
                 if enabled {
@@ -842,7 +834,7 @@ private struct LockScreenPane: View {
     @AppStorage(Pref.lockIcon) var lock = true
 
     var body: some View {
-        SettingsPage {
+        Group {
             SettingsSection {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
