@@ -29,8 +29,17 @@ final class FokusWaechter: ObservableObject {
     func start() {
         guard prozess == nil else { return }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-        p.arguments = ["stream", "--style", "ndjson", "--predicate",
+        // Hülle: beendet `log stream`, sobald Nische nicht mehr läuft
+        // (auch nach pkill oder Absturz), statt als Waise weiterzulaufen.
+        let huelle = """
+        P=$1; shift; "$@" & L=$!
+        (while kill -0 $P 2>/dev/null; do sleep 3; done; kill $L 2>/dev/null) & W=$!
+        trap 'kill $L $W 2>/dev/null; exit 0' TERM
+        wait $L; kill $W 2>/dev/null
+        """
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", huelle, "sh", String(ProcessInfo.processInfo.processIdentifier),
+                       "/usr/bin/log", "stream", "--style", "ndjson", "--predicate",
                        "process == \"donotdisturbd\" AND eventMessage BEGINSWITH \"Did receive state update\""]
         let out = Pipe()
         p.standardOutput = out
