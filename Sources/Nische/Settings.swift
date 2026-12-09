@@ -71,6 +71,12 @@ enum Pref {
     /// Eigener Timer in der Notch (Seite zum Stellen, Live-Aktivität beim Laufen)
     static let timerAn = "timerAn"
     static let timerLetzteDauer = "timerLetzteDauer"
+    /// Klingeln, wenn der Timer abläuft (Richard 09.12.2026): Ton ("" = stumm), Lautstärke 0…1,
+    /// wiederholen bis gestoppt und wie lange höchstens (Sekunden)
+    static let timerTon = "timerTon"
+    static let timerLautstaerke = "timerLautstaerke"
+    static let timerWiederholen = "timerWiederholen"
+    static let timerKlingelDauer = "timerKlingelDauer"
     /// Aussehen des Einstellungsfensters: "system", "hell" oder "dunkel"
     static let artworkFlip = "artworkFlip"
     static let nowPlayingColor = "nowPlayingColor" // artwork, mono
@@ -183,6 +189,10 @@ enum Pref {
             seitenWechsel: "vertikal",
             swipeToSkip: true,
             timerAn: true,
+            timerTon: "Glass",
+            timerLautstaerke: 1.0,
+            timerWiederholen: true,
+            timerKlingelDauer: 30.0,
             artworkFlip: true,
             nowPlayingColor: "artwork",
             compactWaveform: true,

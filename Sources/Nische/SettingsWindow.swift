@@ -82,7 +82,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins, erweitert
+    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, ai, lockScreen, dictation, plugins, erweitert
     var id: String { rawValue }
 
     var title: String {
@@ -93,6 +93,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .connectivity: "Kopfhörer"
         case .focus: "Fokus"
         case .calendar: "Kalender"
+        case .timer: "Timer"
         case .display: "Display"
         case .sound: "Ton"
         case .nowPlaying: "Jetzt läuft"
@@ -112,6 +113,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .connectivity: "headphones"
         case .focus: "moon.fill"
         case .calendar: KalenderIcon.name
+        case .timer: UhrIcon.name
         case .display: "sun.max.fill"
         case .sound: "speaker.wave.3.fill"
         case .nowPlaying: JetztLaeuftIcon.name
@@ -131,11 +133,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .connectivity: Color(red: 0.2, green: 0.78, blue: 0.5)
         case .focus: Color(red: 0.37, green: 0.36, blue: 0.92)
         case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
+        case .timer: Color(red: 0.98, green: 0.62, blue: 0.2)
         case .display: Color(red: 0.66, green: 0.38, blue: 0.98)
         case .sound: Color(red: 0.98, green: 0.2, blue: 0.36)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
-        case .lockScreen: Color(white: 0.18)
+        case .lockScreen: Color(white: 0.1)
         case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
         case .plugins: Color(red: 0.36, green: 0.72, blue: 0.42)
         case .erweitert: Color(white: 0.45)
@@ -145,11 +148,11 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// Seiten in der Seitenleiste, von oben nach unten
     static let seitenleiste: [SettingsPane] = [
         .general, .funktionen, .battery, .connectivity, .display, .sound, .focus,
-        .nowPlaying, .calendar, .ai, .dictation, .plugins, .erweitert,
+        .nowPlaying, .calendar, .timer, .ai, .dictation, .plugins, .lockScreen,
     ]
 
-    /// Eintrag in der Seitenleiste: Sperrbildschirm liegt unter „Erweitert“
-    var leiste: SettingsPane { self == .lockScreen ? .erweitert : self }
+    /// Eintrag in der Seitenleiste: „Erweitert“ gibt es nicht mehr, dort lag nur noch der Sperrbildschirm
+    var leiste: SettingsPane { self == .erweitert ? .lockScreen : self }
 
     /// Farbe des kleinen Zeichens im Hauptschalter
     var glyphTint: Color { Color(red: 0.25, green: 0.52, blue: 1) }
@@ -165,6 +168,8 @@ struct SymbolTile: View {
             JetztLaeuftIcon(size: size)
         } else if symbol == KalenderIcon.name {
             KalenderIcon(size: size)
+        } else if symbol == UhrIcon.name {
+            UhrIcon(size: size)
         } else {
             kachel
         }
@@ -361,6 +366,7 @@ struct SettingsRoot: View {
             case .focus: SettingsPage { FocusPane() }
             case .lockScreen, .erweitert: ErweitertPane()
             case .calendar: CalendarPane()
+            case .timer: TimerPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
@@ -431,6 +437,8 @@ struct MasterToggle: View {
                     JetztLaeuftBalken().fill(JetztLaeuftIcon.verlauf).frame(width: 16, height: 16)
                 } else if pane.symbol == KalenderIcon.name {
                     KalenderIcon(size: 15).frame(width: 16)
+                } else if pane.symbol == UhrIcon.name {
+                    UhrIcon(size: 15).frame(width: 16)
                 } else {
                     Image(systemName: pane.symbol)
                         .font(.system(size: 12, weight: .semibold))
@@ -518,7 +526,6 @@ private struct GeneralPane: View {
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.seitenWechsel) var seitenWechsel = "vertikal"
     @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
-    @AppStorage(Pref.timerAn) var timerAn = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.hideWhileGaming) var hideGaming = false
@@ -567,7 +574,6 @@ private struct GeneralPane: View {
                 if seitenWechsel != "horizontal" {
                     ToggleRow("Zur Seite wischen wechselt den Song", isOn: $swipeToSkip)
                 }
-                ToggleRow("Timer in der Notch", isOn: $timerAn)
                 ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
             }
         }
@@ -974,6 +980,42 @@ private struct LockScreenPane: View {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
                     ToggleRow("Schloss anzeigen", isOn: $lock)
+                }
+            }
+        }
+    }
+}
+
+/// Timer: Ton, Lautstärke und wie lange er klingelt (Richard 09.12.2026)
+private struct TimerPane: View {
+    @AppStorage(Pref.timerAn) var enabled = true
+    @AppStorage(Pref.timerTon) var ton = "Glass"
+    @AppStorage(Pref.timerLautstaerke) var lautstaerke = 1.0
+    @AppStorage(Pref.timerWiederholen) var wiederholen = true
+    @AppStorage(Pref.timerKlingelDauer) var klingelDauer = 30.0
+
+    private static let toene: [(String, String)] = [("", "Stumm")] + KITon.auswahl.map { ($0, $0) }
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .timer, isOn: $enabled)
+            }
+            if enabled {
+                SettingsSection("Klingeln") {
+                    PickerRow("Ton", selection: $ton, options: Self.toene, menu: true)
+                        .onChange(of: ton) { _, n in NischeTimer.klingeln(n) }
+                    if !ton.isEmpty {
+                        SliderRow("Lautstärke", value: $lautstaerke, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded())) %" }
+                            .onChange(of: lautstaerke) { a, n in
+                                // Vorschau erst, wenn der Wert sich deutlich geändert hat: sonst klingt es beim Ziehen dauernd
+                                if Int(a * 10) != Int(n * 10) { NischeTimer.klingeln() }
+                            }
+                    }
+                    ToggleRow("Wiederholen, bis gestoppt", isOn: $wiederholen)
+                    if wiederholen {
+                        SliderRow("Höchstens", value: $klingelDauer, range: 10...120, step: 5) { "\(Int($0)) s" }
+                    }
                 }
             }
         }

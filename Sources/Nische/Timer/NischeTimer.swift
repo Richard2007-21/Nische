@@ -94,17 +94,29 @@ final class NischeTimer: ObservableObject {
         klingelt = true
         beiFertig()
         // Wie ein Wecker: der Ton kommt immer wieder, bis man Neustart oder X drückt,
-        // nach einer halben Minute hört er von selbst auf und die Anzeige verschwindet
+        // nach der eingestellten Zeit hört er von selbst auf und die Anzeige verschwindet
         var n = 0
-        if !Diktat.shared.aktiv { NSSound(named: "Glass")?.play() }
+        // Während diktiert wird, kein Ton: er käme sonst mit in die Aufnahme
+        if !Diktat.shared.aktiv { Self.klingeln() }
+        let wiederholen = Pref.bool(Pref.timerWiederholen)
+        let dauer = Pref.double(Pref.timerKlingelDauer)
+        // Ohne Wiederholen klingt es einmal, die Anzeige bleibt trotzdem eine halbe Minute
+        let mal = max(1, Int((wiederholen && dauer > 0 ? dauer : 30) / 1.4))
         klang = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] t in
             n += 1
             MainActor.assumeIsolated {
-                if n >= 21 { self?.klingelnBeenden() }
-                // Während diktiert wird, kein Ton: er käme sonst mit in die Aufnahme
-                else if !Diktat.shared.aktiv { NSSound(named: "Glass")?.play() }
+                if n >= mal { self?.klingelnBeenden() }
+                else if wiederholen, !Diktat.shared.aktiv { Self.klingeln() }
             }
         }
+    }
+
+    /// Eingestellten Ton in der eingestellten Lautstärke spielen (auch als Vorschau in den Einstellungen)
+    static func klingeln(_ name: String = Pref.string(Pref.timerTon)) {
+        guard !name.isEmpty, let ton = NSSound(named: name)?.copy() as? NSSound else { return }
+        let l = UserDefaults.standard.object(forKey: Pref.timerLautstaerke) as? Double ?? 1
+        ton.volume = Float(min(1, max(0.05, l)))
+        ton.play()
     }
 
     func stopKlang() { klang?.invalidate(); klang = nil }
