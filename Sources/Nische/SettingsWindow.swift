@@ -386,10 +386,8 @@ private struct GeneralPane: View {
     @AppStorage(Pref.timerAn) var timerAn = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
-    @AppStorage(Pref.hideInMissionControl) var hideMC = true
     @AppStorage(Pref.hideWhileGaming) var hideGaming = false
     @AppStorage(Pref.swipeToDismiss) var swipeDismiss = true
-    @AppStorage(Pref.forceSimulatedNotch) var simulated = false
     @AppStorage(Pref.displayChoice) var display = "builtin"
     @AppStorage(Pref.idleActivity) var idle = "calendar"
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -400,10 +398,8 @@ private struct GeneralPane: View {
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow("Beim Anmelden öffnen", isOn: $launchAtLogin)
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
-                ToggleRow("In Mission Control ausblenden", isOn: $hideMC)
                 ToggleRow("Beim Spielen ausblenden", isOn: $hideGaming)
                 ToggleRow("In Aufnahmen ausblenden", isOn: $hideFromCapture)
-                ToggleRow("Notch simulieren", isOn: $simulated)
                 PickerRow("Ruhe-Aktivität", selection: $idle,
                           options: [("calendar", "Kalender"), ("none", "Keine")], menu: true)
                 PickerRow("Anzeigen auf", selection: $display,

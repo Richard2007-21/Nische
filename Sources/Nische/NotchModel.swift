@@ -108,6 +108,13 @@ final class NotchModel: ObservableObject {
     /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1, wie Alcove): Die Notch dehnt sich
     /// etwas mit (nach unten länger, nach oben kürzer); gewechselt wird erst beim Loslassen.
     @Published var seitenZug: CGFloat = 0
+    /// An Alcove gemessen: nach unten bis gut 3,5 pt länger, nach oben bis 6,5 pt kürzer, Breite bleibt
+    var seitenDelta: CGFloat { seitenZug == 0 || shown != .expanded ? 0 : seitenZug * (seitenZug > 0 ? 4 : 6.5) }
+    /// Der Inhalt zieht sich wie bei Alcove mit (von oben aus gestreckt, gemessen am Video vom 09.12.2026)
+    var seitenFaktor: CGFloat {
+        let h = bodySize.height
+        return h / max(1, h - seitenDelta)
+    }
     @Published var notchSize = CGSize(width: 179, height: 32)
     @Published var hidden = false
     /// Bildschirm gesperrt (Sperrbildschirm.swift)
@@ -377,10 +384,7 @@ final class NotchModel: ObservableObject {
             default: s.width += 12.75; s.height += 4
             }
         }
-        if seitenZug != 0, shown == .expanded {
-            // An Alcove gemessen: nach unten bis gut 3,5 pt länger, nach oben bis 6,5 pt kürzer, Breite bleibt
-            s.height += seitenZug * (seitenZug > 0 ? 4 : 6.5)
-        }
+        s.height += seitenDelta
         if pull != 0 {
             // Zu: nach unten ziehen macht sie größer. Offen: nach oben ziehen staucht sie etwas.
             s.width += 16 * pull; s.height += 14 * pull

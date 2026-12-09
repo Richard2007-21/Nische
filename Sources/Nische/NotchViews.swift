@@ -394,13 +394,16 @@ struct HUDCompactView: View {
             .offset(x: -s / 2)
             Spacer(minLength: 0)
             HStack(spacing: 7) {
-                if Pref.bool(Pref.hudShowPercentage) {
+                // Mit Prozentzahl wird der Balken kürzer: Zahl und Balken passen so neben die Kamera (Flügel 92 pt)
+                let prozent = Pref.bool(Pref.hudShowPercentage)
+                if prozent {
                     Text("\(Int((shownLevel * 100).rounded()))")
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Palette.secondary)
+                        .frame(width: 24, alignment: .trailing)
                 }
                 LevelBar(level: shownLevel, style: Pref.string(state.kind == .volume ? Pref.volumeStyle : Pref.brightnessStyle))
-                    .frame(width: 68 + (stretch > 0 ? s * 0.1 : 0), height: 5)
+                    .frame(width: (prozent ? 44 : 68) + (stretch > 0 ? s * 0.1 : 0), height: 5)
             }
             .padding(.trailing, 12)
             .offset(x: s / 2)
@@ -503,6 +506,7 @@ struct ExpandedView: View {
                 .id(seite)
                 .transition(vertikal ? Self.unschaerfe(model.seitenRichtung) : .push(from: von))
         }
+        .scaleEffect(x: 1, y: model.seitenFaktor, anchor: .top)
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
