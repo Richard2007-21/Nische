@@ -105,7 +105,13 @@ final class NotchController {
             MainActor.assumeIsolated { self?.layout() }
         }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.layout() }
+            MainActor.assumeIsolated {
+                self?.layout()
+                // Timer ausgeschaltet (Funktionen → „Aus“ oder Allgemein): laufenden Timer und Wecker beenden,
+                // sonst klingelte er ohne Anzeige und ohne X weiter (Fehleranalyse 09.12.2026)
+                let t = NischeTimer.shared
+                if !Pref.bool(Pref.timerAn), t.aktiv || t.klingelt { t.abbrechen(); t.klingelnBeenden() }
+            }
         }
         let ws = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
@@ -150,7 +156,8 @@ final class NotchController {
         let t = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let check = Pref.bool(Pref.hideInMissionControl) && self.model.shown != .closed && !self.model.hidden && !self.model.gesperrt
+                // Schalter entfernt (09.12.2026): immer ausblenden, alte gespeicherte Werte zählen nicht
+                let check = self.model.shown != .closed && !self.model.hidden && !self.model.gesperrt
                 let active = check && self.missionControlActive()
                 if self.model.inMissionControl != active {
                     withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = active }
@@ -188,7 +195,7 @@ final class NotchController {
         guard let s = Self.pickScreen() else { return }
         screen = s
         var size: CGSize
-        if !Pref.bool(Pref.forceSimulatedNotch), s.safeAreaInsets.top > 0,
+        if s.safeAreaInsets.top > 0,
            let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
             size = CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top)
         } else {
@@ -202,13 +209,19 @@ final class NotchController {
         // Immer „stationary“: Nur so bleibt das Fenster oben stehen, wenn macOS die Fenster wegschiebt
         // (Klick auf den Schreibtisch, „Schreibtisch einblenden“). Mit „transient“ flog die Notch mit weg.
         // In Mission Control blendet stattdessen watchMissionControl() sie aus.
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        let verhalten: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        var geaendert = false
+        if panel.collectionBehavior != verhalten { panel.collectionBehavior = verhalten; geaendert = true }
         let w = Self.windowSize
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
-        // Nach jeder Änderung am Fenster wieder in den festen Raum legen (siehe FixedSpace)
-        FixedSpace.shared.hold(panel)
+        if panel.frame != frame { panel.setFrame(frame, display: true); geaendert = true }
+        // Nach jeder Änderung am Fenster wieder in den festen Raum legen (siehe FixedSpace). Nur dann: layout()
+        // läuft bei jeder geänderten Einstellung, beim Ziehen eines Reglers dutzendfach pro Sekunde.
+        if geaendert { FixedSpace.shared.hold(panel) }
     }
+
+    /// Nach dem Entsperren: liegt ein Vollbild vorn, die Notch wieder ausblenden
+    func vollbildPruefen() { updateFullscreen() }
 
     /// Sperrbildschirm: Fenster wieder ganz nach vorn und in den festen Raum
     func nachVorn() {
@@ -237,7 +250,11 @@ final class NotchController {
 
     private func mouseMoved(fromUser: Bool = true) {
         guard !Probe.active else { return }
-        guard !model.hidden, !model.inMissionControl else { panel.ignoresMouseEvents = true; return }
+        guard !model.hidden, !model.inMissionControl, !model.gesperrt else {
+            panel.ignoresMouseEvents = true
+            if model.hovering { model.setHovering(false) }
+            return
+        }
         // Ziehen auf dem Timer-Lineal: Fenster und Notch bleiben, bis losgelassen wird
         // Sicherheitsnetz: ohne gedrückte Taste wird nicht mehr gezogen
         if model.festhalten, NSEvent.pressedMouseButtons & 1 == 0 { model.festhalten = false }
@@ -294,15 +311,17 @@ final class NotchController {
 
     /// Seitenwechsel nach unten/oben (wie Alcove): Richtung, die beim Loslassen gilt (Schwelle erreicht), sonst 0
     private var seitenZiel = 0
+    private enum Achse { case vertikal, horizontal }
+    private var achse: Achse?
 
     private func scrolled(_ e: NSEvent) {
-        guard e.hasPreciseScrollingDeltas else { return }
-        if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false; seitenZiel = 0 }
+        guard e.hasPreciseScrollingDeltas, !model.gesperrt else { return }
+        if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; achse = nil }
         if e.momentumPhase != [] { return }
         if e.phase == .ended || e.phase == .cancelled {
             // Vertikaler Seitenwechsel: erst beim Loslassen, wenn die Schwelle (mit Vibration) erreicht war
             if seitenZiel != 0, e.phase == .ended, model.expanded { model.blaettern(seitenZiel) }
-            seitenZiel = 0
+            seitenZiel = 0; achse = nil
             scrollAccum = .zero; scrollLocked = false
             withAnimation(Motion.close) { model.pull = 0 }
             withAnimation(.spring(duration: 0.32, bounce: 0.25)) { model.seitenZug = 0 }
@@ -314,7 +333,12 @@ final class NotchController {
         let natural = e.isDirectionInvertedFromDevice
         let dy = natural ? scrollAccum.height : -scrollAccum.height // > 0 = Finger nach unten
         let dx = natural ? scrollAccum.width : -scrollAccum.width   // > 0 = Finger nach rechts
-        let vertical = abs(scrollAccum.height) > abs(scrollAccum.width)
+        // Die Achse gilt ab dem ersten deutlichen Ausschlag für die ganze Geste: kein Song-Sprung
+        // nach einem Seitenwechsel-Zug, der schräg ausläuft (Fehleranalyse 09.12.2026)
+        if achse == nil, max(abs(scrollAccum.width), abs(scrollAccum.height)) > 6 {
+            achse = abs(scrollAccum.height) > abs(scrollAccum.width) ? .vertikal : .horizontal
+        }
+        let vertical = achse.map { $0 == .vertikal } ?? (abs(scrollAccum.height) > abs(scrollAccum.width))
         let wechsel = Pref.string(Pref.seitenWechsel)
 
         if vertical, model.expanded, wechsel == "vertikal", seitenWechselVertikal(dy) { return }
@@ -367,8 +391,12 @@ final class NotchController {
         let richtung = dy > 0 ? 1 : -1
         // Nach unten geht es nach der letzten Seite wieder zur ersten (Richard 09.12.2026)
         let moeglich = richtung > 0 ? seiten.count > 1 : seiten.indices.contains(i + richtung)
-        // Erste Seite, nach oben: wie bisher schließen
-        if richtung < 0, !moeglich { return false }
+        // Erste Seite, nach oben: wie bisher schließen (vorher angezeigtes Dehnen und Ziel verwerfen)
+        if richtung < 0, !moeglich {
+            seitenZiel = 0
+            if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
+            return false
+        }
         let schwelle: CGFloat = 45
         // Bis zur Schwelle folgt die Notch dem Finger, danach nur noch wenig (Gummiband); ohne Ziel kaum
         var p = dy / schwelle

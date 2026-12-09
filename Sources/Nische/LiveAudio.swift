@@ -23,6 +23,8 @@ final class LiveAudio: @unchecked Sendable {
     private let queue = DispatchQueue(label: "nische.liveaudio", qos: .userInteractive)
     private var nutzer = 0
     private var fehlgeschlagen = false
+    private var fehlerZeit = Date.distantPast
+    @MainActor private func fehler() { fehlgeschlagen = true; fehlerZeit = Date() }
 
     // FFT über 1024 Werte (bei 48 kHz etwa 21 ms)
     private let n = 1024
@@ -43,6 +45,8 @@ final class LiveAudio: @unchecked Sendable {
     }
 
     @MainActor private func starten() {
+        // Nach einem Fehler (z. B. Wechsel des Ausgabegeräts) nach 20 s wieder versuchen, statt für immer aus
+        if fehlgeschlagen, Date().timeIntervalSince(fehlerZeit) > 20 { fehlgeschlagen = false }
         guard procID == nil, !fehlgeschlagen, Pref.bool(Pref.liveWaveform) else { return }
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         desc.uuid = UUID()
@@ -51,7 +55,7 @@ final class LiveAudio: @unchecked Sendable {
         desc.name = "Nische Wellenform"
         var tap = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateProcessTap(desc, &tap) == noErr, tap != kAudioObjectUnknown else {
-            fehlgeschlagen = true
+            fehler()
             Probe.log("Live-Wellenform: kein Tap (keine Erlaubnis?)")
             return
         }
@@ -67,7 +71,7 @@ final class LiveAudio: @unchecked Sendable {
         var dev = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateAggregateDevice(agg as CFDictionary, &dev) == noErr else {
             AudioHardwareDestroyProcessTap(tapID); tapID = kAudioObjectUnknown
-            fehlgeschlagen = true
+            fehler()
             return
         }
         geraetID = dev
@@ -76,9 +80,9 @@ final class LiveAudio: @unchecked Sendable {
         let status = AudioDeviceCreateIOProcIDWithBlock(&proc, dev, queue) { [weak self] _, eingang, _, _, _ in
             self?.verarbeiten(eingang)
         }
-        guard status == noErr, let proc else { stoppen(); fehlgeschlagen = true; return }
+        guard status == noErr, let proc else { stoppen(); fehler(); return }
         procID = proc
-        if AudioDeviceStart(dev, proc) != noErr { stoppen(); fehlgeschlagen = true }
+        if AudioDeviceStart(dev, proc) != noErr { stoppen(); fehler() }
     }
 
     @MainActor private func stoppen() {

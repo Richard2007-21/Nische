@@ -196,6 +196,8 @@ struct FunktionenPane: View {
     @State private var aufnahme: String?
     @State private var gezogen: String?
     @State private var zug: CGFloat = 0
+    /// Läuft die Ziehgeste? Wird sie abgebrochen (ohne onEnded), springt das auf false und die Zeile rastet zurück
+    @GestureState private var ziehtGerade = false
     @ObservedObject private var plugins = PluginHost.shared
     private static let zeilenHoehe: CGFloat = 38
 
@@ -220,6 +222,7 @@ struct FunktionenPane: View {
 
     private func ziehen(_ id: String) -> some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("funktionen"))
+            .updating($ziehtGerade) { _, s, _ in s = true }
             .onChanged { w in
                 if gezogen == nil {
                     withAnimation(.spring(duration: 0.2)) { gezogen = id }
@@ -292,9 +295,14 @@ struct FunktionenPane: View {
                 .coordinateSpace(name: "funktionen")
             }
         }
+        .onChange(of: ziehtGerade) { _, an in
+            guard !an, gezogen != nil else { return }
+            withAnimation(.spring(duration: 0.3, bounce: 0.15)) { gezogen = nil; zug = 0 }
+        }
         .onChange(of: liste) { _, l in Funktionen.sichernAusEinstellungen(l) }
         .onChange(of: reihenfolge) { _, _ in withAnimation(.easeOut(duration: 0.2)) { liste = Funktionen.geordnet() } }
-        .onReceive(plugins.$plugins) { _ in liste = Funktionen.geordnet() }
+        // Erst nach der Änderung lesen ($plugins meldet sich vorher)
+        .onReceive(plugins.$plugins.receive(on: RunLoop.main)) { _ in liste = Funktionen.geordnet() }
     }
 
     private func zeile(_ e: FunktionEintrag) -> some View {
@@ -361,7 +369,7 @@ struct FunktionenPane: View {
 
     private func binding<T>(_ id: String, _ pfad: WritableKeyPath<FunktionEintrag, T>) -> Binding<T> {
         Binding {
-            liste.first { $0.id == id }![keyPath: pfad]
+            (liste.first { $0.id == id } ?? Funktionen.standard(id))[keyPath: pfad]
         } set: { v in
             if let i = liste.firstIndex(where: { $0.id == id }) { liste[i][keyPath: pfad] = v }
         }
@@ -395,6 +403,8 @@ private struct TastenAufnahme: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> Ansicht { Ansicht() }
+    /// Seite verlassen, während eine Taste aufgenommen wird: Abgriff wieder abmelden
+    static func dismantleNSView(_ v: Ansicht, coordinator: ()) { v.an(false) }
     func updateNSView(_ v: Ansicht, context: Context) {
         v.fertig = fertig
         v.an(aktiv)

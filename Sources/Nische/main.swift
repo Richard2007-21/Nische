@@ -62,9 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration))
         }
         FokusWaechter.shared.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.focusDuration)) }
-        FokusWaechter.shared.start()
+        FokusWaechter.shared.beobachten()
         output.start()
         Sperrbildschirm.shared.nachVorn = { [weak self] in self?.controller?.nachVorn() }
+        Sperrbildschirm.shared.vollbildPruefen = { [weak self] in self?.controller?.vollbildPruefen() }
         Sperrbildschirm.shared.start(model)
         model.calendar.onSoon = { [weak self] e in
             let mins = max(1, Int((e.start.timeIntervalSinceNow / 60).rounded()))

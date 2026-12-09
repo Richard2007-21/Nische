@@ -9,6 +9,8 @@ final class Sperrbildschirm {
     private weak var model: NotchModel?
     /// Fenster neu nach vorn holen (der Sperrbildschirm legt sich sonst darüber)
     var nachVorn: (() -> Void)?
+    /// Nach dem Entsperren den Vollbild-Check laufen lassen (sonst bliebe die Notch über einem Vollbild-Video)
+    var vollbildPruefen: (() -> Void)?
     private let schlossID = UUID()
 
     func start(_ model: NotchModel) {
@@ -40,6 +42,8 @@ final class Sperrbildschirm {
         NSLog("Nische Sperre: entsperrt")
         model.gesperrt = false
         model.hidden = false
+        vollbildPruefen?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.vollbildPruefen?() }
         guard Pref.bool(Pref.enableLockScreen), Pref.bool(Pref.lockIcon) else { return }
         zeigeSchloss(offen: true)
     }

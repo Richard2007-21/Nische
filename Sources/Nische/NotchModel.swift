@@ -449,6 +449,8 @@ final class NotchModel: ObservableObject {
             // Geöffnet: Die Form zieht sich zusammen und das HUD übernimmt. Sie bleibt danach zu, auch wenn der
             // Zeiger noch darauf steht. Direkt von groß zum HUD, auch wenn Musik läuft: Alcove zeigt dazwischen
             // kurz die kleine Musik-Anzeige, das wollte Richard nicht (07.12.2026).
+            if let id = Funktionen.id(aktuelleSeite) { Funktionen.benutzt(id) }
+            erzwungen = nil
             wantsExpanded = false
             releaseStretch()
             hideHUD(after: duration(s.kind) + Motion.hudFromOpenExtra)
@@ -653,7 +655,8 @@ final class NotchModel: ObservableObject {
     }
 
     func setExpanded(_ on: Bool) {
-        guard on != wantsExpanded, !on || hasExpandedContent else { return }
+        // Gesperrt nie aufklappen: sonst sähe man Termine, Chats und Steuerung ohne Entsperren (Fehleranalyse 09.12.2026)
+        guard on != wantsExpanded, !on || (hasExpandedContent && !gesperrt) else { return }
         if on {
             openSource = sourceForOpening()
         } else {

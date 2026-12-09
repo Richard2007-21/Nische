@@ -24,23 +24,47 @@ final class FokusWaechter: ObservableObject {
     private var zuletzt: Fokus?
     var onNotice: ((Notice) -> Void)?
     private var prozess: Process?
+    /// Schreibende Seite der Leitung zur Hülle: Endet Nische (auch per pkill oder Absturz), schließt das System
+    /// sie, die Hülle liest das Ende und beendet `log stream`. Ohne Abfrage-Schleife (vorher alle 3 s ein `sleep`).
+    private var leitung: Pipe?
     private var neustart: TimeInterval = 2
+    /// Soll der Mitleser laufen (Fokus eingeschaltet)? Sonst startet ihn das Beenden nicht neu.
+    private var gewollt = false
+    private var beobachtet = false
+
+    /// Mitleser nach der Einstellung „Fokus“ an- oder ausschalten, auch wenn sie sich später ändert
+    func beobachten() {
+        if !beobachtet {
+            beobachtet = true
+            NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { FokusWaechter.shared.abgleichen() }
+            }
+        }
+        abgleichen()
+    }
+
+    private func abgleichen() {
+        if Pref.bool(Pref.enableFocus) { gewollt = true; start() } else if gewollt { stop() }
+    }
 
     func start() {
-        guard prozess == nil else { return }
+        guard prozess == nil, gewollt else { return }
         let p = Process()
-        // Hülle: beendet `log stream`, sobald Nische nicht mehr läuft
-        // (auch nach pkill oder Absturz), statt als Waise weiterzulaufen.
         let huelle = """
-        P=$1; shift; "$@" & L=$!
-        (while kill -0 $P 2>/dev/null; do sleep 3; done; kill $L 2>/dev/null) & W=$!
+        exec 3<&0
+        "$@" </dev/null & L=$!
+        (cat <&3 >/dev/null; kill $L 2>/dev/null) & W=$!
+        exec 3<&-
         trap 'kill $L $W 2>/dev/null; exit 0' TERM
-        wait $L; kill $W 2>/dev/null
+        wait $L
+        kill $W 2>/dev/null
         """
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", huelle, "sh", String(ProcessInfo.processInfo.processIdentifier),
+        p.arguments = ["-c", huelle, "sh",
                        "/usr/bin/log", "stream", "--style", "ndjson", "--predicate",
                        "process == \"donotdisturbd\" AND eventMessage BEGINSWITH \"Did receive state update\""]
+        let ein = Pipe()
+        p.standardInput = ein
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -55,21 +79,31 @@ final class FokusWaechter: ObservableObject {
                 DispatchQueue.main.async { MainActor.assumeIsolated { FokusWaechter.shared.gemeldet(neu) } }
             }
         }
-        p.terminationHandler = { _ in
+        let beginn = Date()
+        p.terminationHandler = { beendet in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let w = FokusWaechter.shared
-                    w.prozess = nil
+                    guard w.prozess === beendet else { return }
+                    w.prozess = nil; w.leitung = nil
+                    guard w.gewollt else { return }
+                    // Lief er länger, war es kein Startfehler: wieder mit kurzer Wartezeit beginnen
+                    if Date().timeIntervalSince(beginn) > 60 { w.neustart = 2 }
                     let d = w.neustart
                     w.neustart = min(w.neustart * 2, 60)
                     DispatchQueue.main.asyncAfter(deadline: .now() + d) { w.start() }
                 }
             }
         }
-        do { try p.run(); prozess = p } catch { prozess = nil }
+        do { try p.run(); prozess = p; leitung = ein } catch { prozess = nil; leitung = nil }
     }
 
-    func stop() { prozess?.terminate() }
+    func stop() {
+        gewollt = false
+        prozess?.terminate()
+        prozess = nil; leitung = nil
+        if aktiv != nil { aktiv = nil }
+    }
 
     /// .some(nil) = Fokus aus, .some(f) = an, nil = Meldung nicht lesbar
     nonisolated static func auswerten(_ text: String) -> Fokus?? {
