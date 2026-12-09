@@ -316,10 +316,18 @@ struct TimerSeite: View {
     let notch: CGSize
 
     var body: some View {
-        Group {
-            if timer.aktiv { TimerLaufView(notch: notch) } else { TimerStellenView(model: model, notch: notch) }
+        // Die Überblendung „Stellen ↔ läuft“ gehört an die beiden Ansichten im ZStack, nicht an die Seite selbst:
+        // Sonst ersetzt sie beim Wischen das seitliche Schieben (ExpandedView), und der Timer blendet nur aus,
+        // statt wie Musik und Kalender hinauszugleiten (Richards Aufnahme, 09.12.2026).
+        ZStack(alignment: .top) {
+            if timer.aktiv {
+                TimerLaufView(notch: notch)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
+                TimerStellenView(model: model, notch: notch)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
         .animation(.spring(duration: 0.35, bounce: 0.1), value: timer.aktiv)
     }
 }
