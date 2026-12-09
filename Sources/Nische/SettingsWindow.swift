@@ -82,7 +82,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai, dictation, plugins
+    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins
     var id: String { rawValue }
 
     var title: String {
@@ -95,6 +95,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sound: "Ton"
         case .nowPlaying: "Now Playing"
         case .ai: "KI-Status"
+        case .lockScreen: "Sperrbildschirm"
         case .dictation: "Diktat"
         case .plugins: "Plugins"
         }
@@ -110,6 +111,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sound: "speaker.wave.2.fill"
         case .nowPlaying: "play.fill"
         case .ai: "text.bubble.fill"
+        case .lockScreen: "lock.fill"
         case .dictation: "mic.fill"
         case .plugins: "puzzlepiece.extension.fill"
         }
@@ -125,6 +127,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sound: Color(red: 0.86, green: 0.33, blue: 0.9)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
+        case .lockScreen: Color(white: 0.18)
         case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
         case .plugins: Color(red: 0.36, green: 0.72, blue: 0.42)
         }
@@ -188,6 +191,7 @@ struct SettingsRoot: View {
             row(.nowPlaying)
             row(.calendar)
             row(.ai)
+            row(.lockScreen)
             group("Eingabe")
             row(.dictation)
             group("Erweiterungen")
@@ -255,6 +259,7 @@ struct SettingsRoot: View {
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
             case .ai: AIPane()
+            case .lockScreen: LockScreenPane()
             case .dictation: DiktatPane()
             case .plugins: PluginPane()
             }
@@ -833,7 +838,9 @@ private struct ConnectivityPane: View {
                         ToggleRow("Ton bei schwachem Akku", isOn: $sound)
                     }
                     TilePicker(selection: $style, options: [("3d", "3D-Modell"), ("symbol", "Symbol")]) { v, _ in
-                        if v == "3d" {
+                        if v == "3d", let u = AlcoveAnimation.url(produkt: "0x2027", art: .pro) {
+                            SchleifenVideo(url: u).frame(width: 34, height: 34)
+                        } else if v == "3d" {
                             AirPods3D(art: .pro).frame(width: 34, height: 26)
                         } else {
                             Image(systemName: "airpodspro")
@@ -841,6 +848,22 @@ private struct ConnectivityPane: View {
                                 .foregroundStyle(.white)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private struct LockScreenPane: View {
+    @AppStorage(Pref.enableLockScreen) var enabled = true
+    @AppStorage(Pref.lockIcon) var lock = true
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .lockScreen, isOn: $enabled)
+                if enabled {
+                    ToggleRow("Schloss anzeigen", isOn: $lock)
                 }
             }
         }

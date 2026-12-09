@@ -12,6 +12,7 @@ struct Notice: Equatable {
         if label.isEmpty, case .symbol = trailing { return 34 }
         // Kopfhörer wie bei Alcove: links die AirPods, rechts der Akku-Ring
         if label.isEmpty, kopfhoerer != nil { return 44 }
+        if schloss { return 34 }
         let w = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
         return min(150, max(92.5, ceil(w) + 9 + 18 + 7 + 10))
     }
@@ -34,7 +35,11 @@ struct Notice: Equatable {
     var app: String? = nil
     /// Kopfhörer: links (je nach Einstellung) die sich drehenden AirPods statt des Symbols
     var kopfhoerer: KopfhoererArt? = nil
+    /// Animation der Kopfhörer aus Alcove, wenn installiert (siehe AlcoveAnimation)
+    var kopfhoererVideo: URL? = nil
     var id = UUID()
+    /// Schloss im Sperrbildschirm (geht beim Entsperren auf)
+    var schloss = false
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
     /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
     var ohneSymbol: Bool { isBattery }
@@ -163,6 +168,8 @@ struct NoticeView: View {
             HStack(spacing: 7) {
                 if let app = notice.app {
                     AppIcon(bundleID: app, size: 18)
+                } else if let v = notice.kopfhoererVideo, Pref.string(Pref.connectivityStyle) != "symbol" {
+                    SchleifenVideo(url: v).frame(width: 35, height: 35)
                 } else if let k = notice.kopfhoerer, k.hat3D, Pref.string(Pref.connectivityStyle) != "symbol" {
                     AirPods3D(art: k).frame(width: 30, height: 24)
                 } else if notice.kopfhoerer != nil {
@@ -172,8 +179,9 @@ struct NoticeView: View {
                         .frame(width: 26)
                 } else if !notice.ohneSymbol {
                     Image(systemName: notice.symbol)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: notice.schloss ? 13 : 11.5, weight: .semibold))
                         .foregroundStyle(notice.tint)
+                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 18)
                 }
                 if !notice.label.isEmpty, !(notice.isBattery && Pref.bool(Pref.hideBatteryLabel)) {

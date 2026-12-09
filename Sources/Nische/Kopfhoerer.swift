@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SceneKit
 import SwiftUI
 
@@ -10,6 +11,8 @@ struct KopfhoererAkku: Equatable {
     var links: Int?
     var rechts: Int?
     var hülle: Int?
+    /// Produktkennung (z. B. 0x2027 = AirPods Pro 3), wählt die Animation
+    var produkt: String?
     /// Wert für den Ring: der schwächere Stöpsel (wie bei Apple), sonst was da ist
     var stand: Int? { [links, rechts].compactMap { $0 }.min() ?? hülle }
 
@@ -44,7 +47,8 @@ struct KopfhoererAkku: Equatable {
                     guard n == name || name.isEmpty, let d = v as? [String: Any] else { continue }
                     let a = KopfhoererAkku(links: prozent(d["device_batteryLevelLeft"]),
                                            rechts: prozent(d["device_batteryLevelRight"]),
-                                           hülle: prozent(d["device_batteryLevelCase"] ?? d["device_batteryLevelMain"]))
+                                           hülle: prozent(d["device_batteryLevelCase"] ?? d["device_batteryLevelMain"]),
+                                           produkt: (d["device_productID"] as? String)?.lowercased())
                     if a.stand != nil { return a }
                 }
             }
@@ -76,6 +80,70 @@ enum KopfhoererArt: String {
 
     /// Ein drehendes 3D-Modell gibt es für AirPods und AirPods Pro
     var hat3D: Bool { self == .pro || self == .standard }
+}
+
+// MARK: - Animation aus Alcove
+
+/// Richard (09.12.2026): Die AirPods sollen genau so aussehen wie bei Alcove und auf der Dynamic Island.
+/// Ist Alcove installiert, spielt Nische dessen Animation direkt aus der App ab (nur lesen, nichts kopiert,
+/// nichts an Alcove geändert). Ohne Alcove (z. B. bei Johann) bleibt das eigene 3D-Modell.
+enum AlcoveAnimation {
+    static let ordner = URL(fileURLWithPath: "/Applications/Alcove.app/Contents/Resources")
+
+    static func url(produkt: String?, art: KopfhoererArt) -> URL? {
+        let name: String? = switch produkt {
+        case "0x200e": "airpods-pro"
+        case "0x2014", "0x2024": "airpods-pro-2"
+        case "0x2027": "airpods-pro-3"
+        case "0x2013": "airpods-3"
+        case "0x2019", "0x201b": "airpods-4"
+        case "0x200a", "0x201f": "airpods-max-silver"
+        default:
+            // Unbekannte Kennung: nach dem Namen
+            switch art {
+            case .pro: "airpods-pro-3"
+            case .max: "airpods-max-silver"
+            case .standard: "airpods-4"
+            case .andere: nil
+            }
+        }
+        guard let name else { return nil }
+        let u = ordner.appendingPathComponent(name + ".mp4")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+}
+
+/// Spielt ein kurzes Video in Dauerschleife ohne Ton (schwarzer Grund wie die Notch)
+struct SchleifenVideo: NSViewRepresentable {
+    let url: URL
+
+    final class Ansicht: NSView {
+        let player = AVQueuePlayer()
+        var looper: AVPlayerLooper?
+        let schicht = AVPlayerLayer()
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            schicht.player = player
+            schicht.videoGravity = .resizeAspect
+            layer?.addSublayer(schicht)
+            player.isMuted = true
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func layout() { super.layout(); schicht.frame = bounds }
+    }
+
+    func makeNSView(context: Context) -> Ansicht {
+        let v = Ansicht(frame: .zero)
+        let item = AVPlayerItem(url: url)
+        v.looper = AVPlayerLooper(player: v.player, templateItem: item)
+        v.player.play()
+        return v
+    }
+
+    func updateNSView(_ v: Ansicht, context: Context) {}
+
+    static func dismantleNSView(_ v: Ansicht, coordinator: ()) { v.player.pause() }
 }
 
 // MARK: - Ring rechts
@@ -228,7 +296,7 @@ final class KopfhoererWaechter {
         let farbe = schwach ? AlcoveColor.lowBattery : AlcoveColor.iosGruen
         return Notice(symbol: art.symbol, label: "", tint: .white,
                       trailing: level.map { .ring(level: $0, tint: farbe) } ?? .none,
-                      kopfhoerer: art)
+                      kopfhoerer: art, kopfhoererVideo: AlcoveAnimation.url(produkt: akku?.produkt, art: art))
     }
 
     /// Alle 5 Minuten nachsehen, solange Kopfhörer die Ausgabe sind
