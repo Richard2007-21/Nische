@@ -110,6 +110,8 @@ struct PluginScoreboard: Equatable {
     var mitteBild: URL?
     var mitteSymbol: String?
     var mitteText: String?
+    /// Countdown unter dem Spielstand (statt des Texts), z. B. bis zum Anpfiff
+    var mitteCountdown: Date?
     var punkt: Color?
 
     init?(_ any: Any?, ordner: URL?, netz: Bool) {
@@ -127,6 +129,7 @@ struct PluginScoreboard: Equatable {
         mitteBild = PluginElement.bild(m["image"], ordner: ordner, netz: netz)
         mitteSymbol = m["symbol"] as? String
         mitteText = (m["text"] as? String).map { String($0.prefix(16)) }
+        mitteCountdown = (m["countdown"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
         punkt = (m["dot"] as? String).flatMap(Color.init(hex:))
     }
 }

@@ -185,6 +185,7 @@ expanded: {
     home:   { image: "https://…/bayern.png", name: "Bayern", score: "2" },
     away:   { image: "logos/bvb.png", name: "Dortmund", score: "1", marks: 1 },   // marks: bis zu 3 kleine rote Marken (rote Karten)
     center: { image: "https://…/liga.png", text: "67'", dot: "#30D158" }          // statt image auch symbol; dot: farbiger Punkt vor dem Text
+                                                                                 // countdown: Zeitpunkt in ms statt text (läuft herunter)
   },
   buttons: [ … ]
 }

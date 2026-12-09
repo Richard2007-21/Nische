@@ -230,7 +230,13 @@ private struct PluginScoreboardView: View {
                     zahl(sb.rechts)
                 }
                 .frame(height: 46)
-                if let t = sb.mitteText, !t.isEmpty {
+                if let bis = sb.mitteCountdown {
+                    TimelineView(.periodic(from: bis, by: 1)) { ctx in
+                        Text(Arbeitszeit.text(max(0, bis.timeIntervalSince(ctx.date) + 0.5)))
+                            .font(.system(size: 13, weight: .medium).monospacedDigit()).foregroundStyle(.white).lineLimit(1)
+                    }
+                    .frame(height: 22)
+                } else if let t = sb.mitteText, !t.isEmpty {
                     HStack(spacing: 5) {
                         if let p = sb.punkt { Circle().fill(p).frame(width: 6, height: 6) }
                         Text(t).font(.system(size: 13, weight: .medium).monospacedDigit()).foregroundStyle(.white).lineLimit(1)
