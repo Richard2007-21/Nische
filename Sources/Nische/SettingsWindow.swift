@@ -39,8 +39,8 @@ final class SettingsNSWindow: NSWindow {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         switch (event.keyCode, modifiers.isEmpty) {
         case (53, true): close()
-        case (126, true): SettingsNavigation.shared.move(by: -1)
-        case (125, true): SettingsNavigation.shared.move(by: 1)
+        case (126, true): SettingsNavigation.shared.move(by: -1, halten: event.isARepeat)
+        case (125, true): SettingsNavigation.shared.move(by: 1, halten: event.isARepeat)
         default: super.keyDown(with: event)
         }
     }
@@ -48,15 +48,31 @@ final class SettingsNSWindow: NSWindow {
 
 final class SettingsNavigation: ObservableObject {
     static let shared = SettingsNavigation()
-    @Published var pane: SettingsPane = .general
+    @Published var pane: SettingsPane = .general {
+        didSet { if markiert != pane.leiste { markiert = pane.leiste } }
+    }
+    /// In der Seitenleiste markiert. Mit den Pfeiltasten wandert die Markierung sofort; beim Gedrückthalten
+    /// folgt die Seite erst, wenn man anhält (jede Seite neu aufzubauen ruckelte, Richard 09.12.2026).
+    @Published private(set) var markiert: SettingsPane = .general
     /// Seite eines Plugins unter „Plugins“ (nil: die Liste)
     @Published var plugin: String?
+    private var nachziehen: DispatchWorkItem?
 
-    func move(by step: Int) {
-        let all = SettingsPane.allCases
-        guard let i = all.firstIndex(of: pane), all.indices.contains(i + step) else { return }
-        plugin = nil
-        pane = all[i + step]
+    /// Pfeiltasten: in der Reihenfolge der Seitenleiste (ohne die Seiten, die unter „Erweitert“ liegen)
+    func move(by step: Int, halten: Bool = false) {
+        let l = SettingsPane.seitenleiste
+        guard let i = l.firstIndex(of: markiert), l.indices.contains(i + step) else { return }
+        markiert = l[i + step]
+        nachziehen?.cancel()
+        let zeigen = { [weak self] in
+            guard let self else { return }
+            self.nachziehen = nil
+            if self.pane.leiste != self.markiert || self.plugin != nil { self.plugin = nil; self.pane = self.markiert }
+        }
+        if !halten { zeigen(); return }
+        let w = DispatchWorkItem(block: zeigen)
+        nachziehen = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: w)
     }
 
     func zeigePlugin(_ id: String) {
@@ -126,6 +142,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Seiten in der Seitenleiste, von oben nach unten
+    static let seitenleiste: [SettingsPane] = [
+        .general, .funktionen, .battery, .connectivity, .display, .sound,
+        .nowPlaying, .calendar, .ai, .dictation, .plugins, .erweitert,
+    ]
+
     /// Eintrag in der Seitenleiste: Fokus und Sperrbildschirm liegen unter „Erweitert“
     var leiste: SettingsPane { self == .focus || self == .lockScreen ? .erweitert : self }
 
@@ -176,7 +198,7 @@ struct SettingsRoot: View {
         // Eine Liste ohne Gruppen und ohne Scrollen (Richard 09.12.2026). Fokus und Sperrbildschirm stehen unter
         // „Erweitert“. Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(Self.leiste) { row($0) }
+            ForEach(SettingsPane.seitenleiste) { row($0) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -184,13 +206,8 @@ struct SettingsRoot: View {
         .padding(.bottom, 14)
     }
 
-    private static let leiste: [SettingsPane] = [
-        .general, .funktionen, .battery, .connectivity, .display, .sound,
-        .nowPlaying, .calendar, .ai, .dictation, .plugins, .erweitert,
-    ]
-
     private func row(_ item: SettingsPane) -> some View {
-        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.pane.leiste == item) {
+        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.markiert == item) {
             navigation.plugin = nil
             navigation.pane = item
         }

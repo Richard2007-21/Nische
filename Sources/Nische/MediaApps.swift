@@ -115,6 +115,29 @@ final class MediaAppScripts: @unchecked Sendable {
         return s
     }
 
+    // MARK: Schnelle Befehle (Richard 09.12.2026: „nächster Song dauert“)
+
+    /// Eigene Reihe für Befehle: Sie warten nicht hinter einer laufenden Abfrage (Titel + Cover ≈ 0,4 s)
+    private let befehle = DispatchQueue(label: "Nische.MediaAppBefehle", qos: .userInteractive)
+    /// Codes aus Musiks Skript-Wörterbuch (com.apple.Music.sdef, Suite „hook“)
+    private static let musikCodes = ["next track": "Next", "back track": "Back", "previous track": "Prev",
+                                     "play": "Play", "pause": "Paus", "playpause": "PlPs"]
+    private static func code(_ s: String) -> FourCharCode { s.utf8.reduce(0) { $0 << 8 | FourCharCode($1) } }
+
+    /// Befehl als direkter Apple Event an Musik: ohne AppleScript-Übersetzung und ohne auf Antwort zu warten.
+    /// false, wenn es dafür keinen Code gibt (dann wie bisher per AppleScript).
+    func schnell(_ app: MediaApp, _ command: String) -> Bool {
+        guard app == .music, let c = Self.musikCodes[command], app.running else { return false }
+        befehle.async {
+            let ev = NSAppleEventDescriptor(eventClass: Self.code("hook"), eventID: Self.code(c),
+                                            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: app.bundleID),
+                                            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            do { _ = try ev.sendEvent(options: [.noReply], timeout: 2) }
+            catch { Probe.logAnywhere("befehl \(command) fehler \(error)") }
+        }
+        return true
+    }
+
     /// Befehl ohne Ergebnis (Abspielen, Weiter, Springen …)
     func send(_ app: MediaApp, _ command: String, done: (@MainActor () -> Void)? = nil) {
         queue.async {

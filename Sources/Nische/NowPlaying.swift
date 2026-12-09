@@ -221,8 +221,9 @@ final class NowPlayingService: ObservableObject {
         watching = true
         activeSource = Pref.string(Pref.mediaSource)
         for app in [MediaApp.music, .spotify] {
-            DistributedNotificationCenter.default().addObserver(forName: app.notification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.appChanged(app) }
+            DistributedNotificationCenter.default().addObserver(forName: app.notification, object: nil, queue: .main) { [weak self] n in
+                let m = app == .music ? MusikMeldung(n.userInfo) : nil
+                Task { @MainActor in self?.appChanged(app, m) }
             }
         }
         let ws = NSWorkspace.shared.notificationCenter
@@ -321,8 +322,9 @@ final class NowPlayingService: ObservableObject {
     }
 
     /// Musik oder Spotify hat einen Wechsel gemeldet
-    private func appChanged(_ app: MediaApp) {
+    private func appChanged(_ app: MediaApp, _ m: MusikMeldung? = nil) {
         if MediaApp.chosen == app {
+            if let m { schnellUebernehmen(m) }
             refreshApp()
         } else if MediaApp.chosen == nil, app == .music, track?.bundleID == app.bundleID {
             // Auch der Stern kann in Musik selbst umgeschaltet worden sein
@@ -344,8 +346,14 @@ final class NowPlayingService: ObservableObject {
             if track != nil, !podcast { clear() }
             return
         }
+        // Läuft schon eine Abfrage, danach genau eine weitere (statt sie alle hintereinander zu stapeln)
+        if lesend { nochmal = true; return }
+        lesend = true
         MediaAppScripts.shared.read(app, knownID: appArtwork?.id) { [weak self] state in
-            guard let self, MediaApp.chosen == app else { return }
+            guard let self else { return }
+            self.lesend = false
+            if self.nochmal { self.nochmal = false; DispatchQueue.main.async { self.refreshApp() } }
+            guard MediaApp.chosen == app else { return }
             if self.podcast {
                 // Der Podcast bleibt, bis Musik selbst abspielt
                 guard state?.playing == true else { return }
@@ -373,6 +381,10 @@ final class NowPlayingService: ObservableObject {
                 art = s
             }
             if let art { p["artworkKey"] = art.key }
+            // Kein Cover für diesen Titel: das (vorläufig behaltene) alte nicht stehen lassen
+            if art == nil, p["artworkKey"] == nil, self.lastArtworkHash != nil, self.appArtwork?.id != state.id {
+                self.artwork = nil; self.lastArtworkHash = nil; self.artworkColor = .white
+            }
             self.apply(p, prepared: art)
             self.favorite = state.favorite
             if art == nil, p["artworkKey"] == nil, self.artworkRetry != state.id {
@@ -394,8 +406,34 @@ final class NowPlayingService: ObservableObject {
         }
     }
 
+    /// Abfrage der App läuft / soll danach noch einmal laufen
+    private var lesend = false
+    private var nochmal = false
+
+    /// Musik hat den Wechsel gemeldet: Titel, Interpret und Länge stehen in der Meldung. Sofort zeigen,
+    /// ohne die AppleScript-Abfrage abzuwarten; Cover und genaue Stelle kommen mit ihr gleich danach.
+    /// Bis dahin bleibt das alte Cover stehen (kein Aufblitzen des leeren Platzhalters).
+    private func schnellUebernehmen(_ m: MusikMeldung) {
+        guard !podcast, MediaApp.chosen == .music, !m.name.isEmpty, m.zustand != "Stopped" else { return }
+        let spielt = m.zustand == "Playing"
+        let gleich = track?.title == m.name && track?.artist == m.artist
+        var p: [String: Any] = [
+            "title": m.name, "artist": m.artist, "album": m.album, "bundleIdentifier": MediaApp.music.bundleID,
+            "duration": m.dauer > 0 ? m.dauer : (gleich ? track?.duration ?? 0 : 0),
+            "elapsedTime": gleich ? track?.elapsed(at: Date()) ?? 0 : 0,
+            "playbackRate": 1.0, "playing": spielt,
+        ]
+        if let k = lastArtworkHash { p["artworkKey"] = k }
+        apply(p, prepared: nil)
+    }
+
     /// Befehl an die gewählte App; danach den Stand neu holen
     private func appCommand(_ app: MediaApp, _ command: String) {
+        // Musik: direkter Apple Event, kommt sofort an; Musik meldet den Wechsel dann selbst (playerInfo)
+        if MediaAppScripts.shared.schnell(app, command) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshApp() }
+            return
+        }
         MediaAppScripts.shared.send(app, command) { [weak self] in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.refreshApp() }
         }
@@ -537,5 +575,25 @@ final class StreamParser: @unchecked Sendable {
             }
             emit(payload, art)
         }
+    }
+}
+
+/// Inhalt der Mitteilung `com.apple.Music.playerInfo` (Musik verschickt sie bei jedem Wechsel)
+struct MusikMeldung: Sendable {
+    let name: String
+    let artist: String
+    let album: String
+    /// Sekunden („Total Time“ kommt in Millisekunden)
+    let dauer: Double
+    /// „Playing“, „Paused“ oder „Stopped“
+    let zustand: String
+
+    init?(_ info: [AnyHashable: Any]?) {
+        guard let info, let name = info["Name"] as? String else { return nil }
+        self.name = name
+        artist = info["Artist"] as? String ?? ""
+        album = info["Album"] as? String ?? ""
+        dauer = ((info["Total Time"] as? NSNumber)?.doubleValue ?? 0) / 1000
+        zustand = info["Player State"] as? String ?? ""
     }
 }
