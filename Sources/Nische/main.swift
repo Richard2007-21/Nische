@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         FokusWaechter.shared.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.focusDuration)) }
         FokusWaechter.shared.beobachten()
+        Diagnose.start()
         output.start()
         Sperrbildschirm.shared.nachVorn = { [weak self] in self?.controller?.nachVorn() }
         Sperrbildschirm.shared.vollbildPruefen = { [weak self] in self?.controller?.vollbildPruefen() }

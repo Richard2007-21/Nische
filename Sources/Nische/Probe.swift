@@ -26,8 +26,10 @@ enum Probe {
     }
 
     /// Im Probelauf: Zeile mit Uhrzeit nach /tmp/nische-probe.log (zum Nachsehen, was der Musik-Dienst gemeldet hat)
-    static func log(_ text: String) { logAnywhere(text) }
-    nonisolated static func logAnywhere(_ text: String) {
+    /// Geht auch ins Diagnoseprotokoll (wenn an), außer `privat` (Titel, diktierter Text, Chat-Namen)
+    static func log(_ text: String, privat: Bool = false) { logAnywhere(text, privat: privat) }
+    nonisolated static func logAnywhere(_ text: String, privat: Bool = false) {
+        if !privat { Diagnose.notiz("ablauf", text) }
         guard logging else { return }
         let line = String(format: "%.3f %@\n", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 100_000), text)
         guard let h = FileHandle(forWritingAtPath: logPath) ?? { FileManager.default.createFile(atPath: logPath, contents: nil); return FileHandle(forWritingAtPath: logPath) }() else { return }
@@ -155,7 +157,7 @@ enum Probe {
         case "weiter": model.media.next()
         case "stand":
             let t = model.media.track
-            Probe.log("stand titel=\(t?.title ?? "–") app=\(t?.bundleID ?? "–") playing=\(t?.playing ?? false) pos=\(Int(t?.elapsed(at: Date()) ?? -1)) dauer=\(Int(t?.duration ?? -1)) cover=\(model.media.artwork != nil) stern=\(model.media.favorite.map { "\($0)" } ?? "–")")
+            Probe.log("stand titel=\(t?.title ?? "–") app=\(t?.bundleID ?? "–") playing=\(t?.playing ?? false) pos=\(Int(t?.elapsed(at: Date()) ?? -1)) dauer=\(Int(t?.duration ?? -1)) cover=\(model.media.artwork != nil) stern=\(model.media.favorite.map { "\($0)" } ?? "–")", privat: true)
         case "cover":
             // Einfarbiges Testbild, jedes Mal eine andere Farbe
             coverTurn += 1

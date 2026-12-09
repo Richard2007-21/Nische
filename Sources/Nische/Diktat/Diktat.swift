@@ -143,7 +143,7 @@ final class Diktat: ObservableObject {
             self.zustand = .ruhe
             guard let text, !text.isEmpty else { return }
             DiktatVerlauf.shared.neu(text: text, dauer: dauer, modell: modell.name)
-            if self.nurProtokoll { Probe.log("diktat text=\(text)") }
+            if self.nurProtokoll { Probe.log("diktat text=\(text)", privat: true) }
             else if self.ziel == .ki { KIEingabe.senden(text) }
             else { self.ausgeben(text) }
         }
@@ -181,7 +181,7 @@ final class Diktat: ObservableObject {
         zustand = .erkennt
         DiktatEngine.shared.erkennen(toene, pfad: pfad.path, sprache: Self.sprache(fuer: modell)) { [weak self] text in
             self?.zustand = .ruhe
-            Probe.log("diktat text=\(text ?? "–")")
+            Probe.log("diktat text=\(text ?? "–")", privat: true)
             if let text, !text.isEmpty { DiktatVerlauf.shared.neu(text: text, dauer: Double(toene.count) / 16000, modell: modell.name) }
         }
     }

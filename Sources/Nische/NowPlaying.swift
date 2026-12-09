@@ -140,7 +140,8 @@ final class NowPlayingService: ObservableObject {
     }
 
     func apply(_ p: [String: Any], prepared art: PreparedArtwork?) {
-        Probe.log("meldung titel=\(p["title"] as? String ?? "–") playing=\(p["playing"] as? Bool ?? false) rate=\(p["playbackRate"] as? Double ?? -1) cover=\(art != nil ? "neu" : p["artworkKey"] != nil ? "gleich" : "keins") app=\(p["bundleIdentifier"] as? String ?? "–")")
+        Diagnose.notiz("musik", "meldung playing=\(p["playing"] as? Bool ?? false) app=\(p["bundleIdentifier"] as? String ?? "–") cover=\(art != nil ? "neu" : p["artworkKey"] != nil ? "gleich" : "keins")")
+        Probe.log("meldung titel=\(p["title"] as? String ?? "–") playing=\(p["playing"] as? Bool ?? false) rate=\(p["playbackRate"] as? Double ?? -1) cover=\(art != nil ? "neu" : p["artworkKey"] != nil ? "gleich" : "keins") app=\(p["bundleIdentifier"] as? String ?? "–")", privat: true)
         guard let title = p["title"] as? String, !title.isEmpty else {
             track = nil; artwork = nil; lastArtworkHash = nil; lastIdentity = nil
             return

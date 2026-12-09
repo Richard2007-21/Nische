@@ -23,8 +23,6 @@ final class NischeUpdate: ObservableObject {
     let gebaut = Bundle.main.object(forInfoDictionaryKey: "NischeGebaut") as? String ?? ""
     /// Ordner mit `build.sh` (Projekt in iCloud)
     let quelle: URL? = (Bundle.main.object(forInfoDictionaryKey: "NischeQuelle") as? String).map { URL(fileURLWithPath: $0) }
-    /// Ordner mit den Protokollen (neben dem Projekt)
-    var protokolle: URL? { quelle?.deletingLastPathComponent().appendingPathComponent("Protokolle") }
 
     private var basis: String { commit.hasSuffix("+") ? String(commit.dropLast()) : commit }
 
@@ -49,7 +47,10 @@ final class NischeUpdate: ObservableObject {
             } else {
                 ergebnis = .fehler("Der Projektordner ist gerade nicht lesbar. Ist iCloud fertig geladen?")
             }
-            await MainActor.run { self.zustand = ergebnis }
+            await MainActor.run {
+                self.zustand = ergebnis
+                Diagnose.notiz("update", "Suche: \(ergebnis)")
+            }
         }
     }
 
@@ -66,6 +67,7 @@ final class NischeUpdate: ObservableObject {
             let ok: Bool
             do { try p.run(); p.waitUntilExit(); ok = p.terminationStatus == 0 } catch { ok = false }
             await MainActor.run {
+                Diagnose.notiz("update", "Bauen \(ok ? "fertig, Neustart" : "fehlgeschlagen")")
                 guard ok else {
                     self.zustand = .fehler("Bauen hat nicht geklappt. Das Protokoll liegt in \(log.path).")
                     return
@@ -96,23 +98,28 @@ final class NischeUpdate: ObservableObject {
         let text = String(data: aus.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-
-    /// Protokolldateien im Ordner „Protokolle“, neueste zuerst
-    func protokollDateien() -> [(url: URL, datum: Date)] {
-        guard let ordner = protokolle,
-              let inhalt = try? FileManager.default.contentsOfDirectory(at: ordner, includingPropertiesForKeys: [.contentModificationDateKey]) else { return [] }
-        return inhalt
-            .filter { ["md", "txt", "log"].contains($0.pathExtension.lowercased()) }
-            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
-            .sorted { $0.datum > $1.datum }
-    }
 }
 
-/// Seite „Über Nische“ wie „Über BarDrop“: App, Version, Commit, Updates, Protokolle, Dank
+/// Seite „Über Nische“ wie „Über BarDrop“: App, Version, Commit, Updates, Diagnoseprotokoll
 struct UeberPane: View {
     @ObservedObject private var update = NischeUpdate.shared
-    @State private var dateien: [(url: URL, datum: Date)] = []
-    @State private var inspiriert = false
+    @AppStorage(Pref.diagnoseAn) private var diagnoseAn = false
+
+    /// Einschalten erst nach dem Hinweis, was erfasst wird; Ausschalten löscht das Protokoll
+    private var diagnose: Binding<Bool> {
+        Binding(get: { diagnoseAn },
+                set: { an in
+                    if an {
+                        guard Diagnose.bestaetigen() else { return }
+                        diagnoseAn = true
+                        Diagnose.notiz("app", "Diagnoseprotokoll eingeschaltet")
+                        Diagnose.start()
+                    } else {
+                        diagnoseAn = false
+                        Diagnose.leeren()
+                    }
+                })
+    }
 
     var body: some View {
         SettingsPage {
@@ -141,48 +148,18 @@ struct UeberPane: View {
                 .padding(.horizontal, SettingsTheme.rowPadding)
                 .padding(.vertical, 12)
                 SettingsRow("Updates") { knopf.fixedSize() }
-            }
-
-            SettingsSection("Protokolle", note: "Die Änderungsprotokolle von Richard und Johann und die Build-Protokolle der Macs. Sie liegen im Ordner „Protokolle“ neben dem Projekt in iCloud.") {
-                if dateien.isEmpty {
-                    SettingsRow("Keine Protokolle gefunden") { EmptyView() }
-                }
-                ForEach(dateien, id: \.url) { d in
-                    SettingsRow(d.url.deletingPathExtension().lastPathComponent, subtitle: datum(d.datum)) {
-                        Button("Zeigen") { NSWorkspace.shared.open(d.url) }
+                ToggleRow("Diagnoseprotokoll",
+                          info: "Standardmäßig aus. Hält ausführlich fest, was in Nische passiert, um Fehler zu finden. Bleibt auf diesem Mac, bis du es sicherst.",
+                          isOn: diagnose)
+                if diagnoseAn {
+                    SettingsRow("Protokolldatei") {
+                        Button("Protokoll sichern") { Diagnose.sichern() }
                             .buttonStyle(KlackButtonStyle())
                     }
                 }
-                if let ordner = update.protokolle, !dateien.isEmpty {
-                    SettingsRow("Ordner") {
-                        Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([ordner]) }
-                            .buttonStyle(KlackButtonStyle())
-                    }
-                }
-            }
-
-            SettingsSection("Dank und Quellen") {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { inspiriert.toggle() }
-                } label: {
-                    SettingsRow("Inspiriert von", subtitle: "Alcove und BarDrop") {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(inspiriert ? 90 : 0))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if inspiriert {
-                    Verweis(titel: "Alcove", detail: "Vorbild für Form, Bewegung und Funktionen der Notch", url: "https://tryalcove.com")
-                    Verweis(titel: "BarDrop", detail: "Vorbild für Aufbau und Gestaltung der Einstellungen", url: "https://github.com/zzuuuiii/BarDrop")
-                }
-                Verweis(titel: "MediaRemote-Adapter", detail: "Liest den laufenden Titel aus macOS", url: "https://github.com/ungive/mediaremote-adapter")
             }
         }
         .onAppear {
-            dateien = update.protokollDateien()
             if update.zustand == .unbekannt { update.suchen() }
         }
     }
@@ -217,24 +194,4 @@ struct UeberPane: View {
         }
     }
 
-    private func datum(_ d: Date) -> String {
-        d == .distantPast ? "" : "Geändert " + d.formatted(.relative(presentation: .named).locale(Locale(identifier: "de_DE")))
-    }
-}
-
-private struct Verweis: View {
-    let titel: String
-    let detail: String
-    let url: String
-
-    var body: some View {
-        SettingsRow(titel, subtitle: detail) {
-            Link(destination: URL(string: url)!) {
-                Image(systemName: "arrow.up.right.circle.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-            }
-            .help(url)
-        }
-    }
 }

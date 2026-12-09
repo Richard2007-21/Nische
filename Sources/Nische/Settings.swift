@@ -70,6 +70,8 @@ enum Pref {
     static let swipeToSkip = "swipeToSkip"
     /// Eigener Timer in der Notch (Seite zum Stellen, Live-Aktivität beim Laufen)
     static let timerAn = "timerAn"
+    /// Diagnoseprotokoll (Über Nische), standardmäßig aus
+    static let diagnoseAn = "diagnoseAn"
     static let timerLetzteDauer = "timerLetzteDauer"
     /// Klingeln, wenn der Timer abläuft (Richard 09.12.2026): Ton ("" = stumm), Lautstärke 0…1,
     /// wiederholen bis gestoppt und wie lange höchstens (Sekunden)

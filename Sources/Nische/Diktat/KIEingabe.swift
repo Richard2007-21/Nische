@@ -52,7 +52,7 @@ enum KIEingabe {
                 return
             }
             let (ok, fehler) = werkzeug(["thread", "send", chat, "-"], eingabe: text)
-            Probe.logAnywhere("ki-sprechen t3 chat=\(chat) ok=\(ok) \(fehler)")
+            Probe.logAnywhere("ki-sprechen t3 chat=\(chat) ok=\(ok) \(fehler)", privat: true)
             Task { @MainActor in
                 if ok { Diktat.shared.beiGesendet(Ziel.t3.bundle) }
                 else { appSenden(text, .t3) }
