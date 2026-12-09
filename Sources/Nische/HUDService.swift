@@ -219,7 +219,7 @@ final class HUDService {
 
     private func animateBrightness(to target: Double) {
         brightnessTimer?.invalidate()
-        let speed = Pref.string(Pref.brightnessSpeed)
+        let speed = Pref.string(Pref.animationTempo)
         if speed == "instant" {
             SystemBrightness.brightness = target; brightnessTarget = nil; return
         }

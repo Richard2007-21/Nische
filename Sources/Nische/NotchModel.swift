@@ -20,6 +20,24 @@ enum Activity: Equatable {
 }
 
 enum Motion {
+    /// Tempo aus Allgemein → Animationen (Richard 09.12.2026): weich = langsamer, schnell = wie Alcove, sofort = ohne
+    static var faktor: Double {
+        switch Pref.string(Pref.animationTempo) {
+        case "smooth": 1.4
+        case "instant": 0.01
+        default: 1
+        }
+    }
+
+    /// Für `.transaction` an der Wurzel von Notch und Einstellungen: gilt so für jede Animation darunter
+    static func tempo(_ t: inout Transaction) {
+        switch Pref.string(Pref.animationTempo) {
+        case "smooth": t.animation = t.animation?.speed(1 / 1.4)
+        case "instant": t.animation = nil; t.disablesAnimations = true
+        default: break
+        }
+    }
+
     // Federn wie in Alcove. Am 03.12.2026 Bild für Bild an einer Aufnahme von Alcove gemessen
     // (Breite und Höhe der Form in jedem Bild) und die Federwerte rechnerisch angepasst.
     /// Öffnen: Spitze nach ~0,27 s, überschwingt ~7 % (185 statt 175 hoch), ruhig nach ~0,65 s.
@@ -32,7 +50,7 @@ enum Motion {
     static let growMedia = Animation.spring(duration: 0.48, bounce: -0.03)
     /// In die Notch zurückziehen: am Ende einer Anzeige und bevor eine andere kommt.
     static let shrink = Animation.spring(duration: 0.35, bounce: -0.198)
-    static let shrinkDuration = 0.3
+    static var shrinkDuration: Double { 0.3 * faktor }
     /// Titelwechsel (an Alcove gemessen): wächst in ~0,2 s mit leichtem Überschwingen heraus, steht gut 2 s
     static let trackGrow = Animation.spring(duration: 0.4, bounce: 0.3)
     static let trackStay = 2.03
@@ -41,7 +59,7 @@ enum Motion {
     static let rounding = Animation.easeInOut(duration: 0.28).delay(0.01)
     /// Geöffnet, und eine Lautstärke- oder Helligkeitstaste kommt: Die Form zieht sich so lange zusammen,
     /// dann wächst das HUD heraus (Alcove: 355 → 201 pt in 0,42 s).
-    static let closeForHUD = 0.42
+    static var closeForHUD: Double { 0.42 * faktor }
     /// Aus der geöffneten Form heraus bleibt das HUD länger stehen: Alcove blendet es erst ~2,1 s nach dem
     /// Herauswachsen aus (ohne Musik 2,73 s nach der Taste, mit Musik 2,95 s; sonst 1,63 s).
     static let hudFromOpenExtra = 1.1

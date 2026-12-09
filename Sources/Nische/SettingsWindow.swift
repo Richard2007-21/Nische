@@ -308,6 +308,10 @@ struct SettingsRoot: View {
     @ObservedObject private var plugins = PluginHost.shared
 
     var body: some View {
+        inhalt.transaction { Motion.tempo(&$0) }
+    }
+
+    private var inhalt: some View {
         HStack(spacing: 0) {
             sidebar
                 .frame(width: 225)
@@ -533,6 +537,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.expandOnHover) var expandOnHover = true
     @AppStorage(Pref.hoverDuration) var hoverDuration = 0.1
     @AppStorage(Pref.haptics) var haptics = true
+    @AppStorage(Pref.animationTempo) var tempo = "fast"
     @AppStorage(Pref.outlineMode) var outline = "auto"
     @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.seitenWechsel) var seitenWechsel = "vertikal"
@@ -565,6 +570,14 @@ private struct GeneralPane: View {
                 } catch {
                     loginError = "Klappt nur, wenn Nische im Ordner „Programme“ liegt."
                     launchAtLogin = SMAppService.mainApp.status == .enabled
+                }
+            }
+
+            SettingsSection("Animationen", note: "Gilt für die ganze Notch, die Einstellungen und das Ändern der Helligkeit. „Schnell“ ist das Tempo von Alcove.") {
+                TilePicker(selection: $tempo, options: [("smooth", "Weich"), ("fast", "Schnell"), ("instant", "Sofort")], dark: false) { v, on in
+                    Image(systemName: v == "smooth" ? "tortoise.fill" : v == "fast" ? "hare.fill" : "bolt.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(on ? Color(nsColor: .controlAccentColor) : .secondary)
                 }
             }
 
@@ -628,7 +641,6 @@ private struct DisplayPane: View {
     @AppStorage(Pref.hudShowPercentage) var percentage = false
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.brightnessStyle) var style = "white"
-    @AppStorage(Pref.brightnessSpeed) var speed = "fast"
 
     var body: some View {
         SettingsPage {
@@ -640,11 +652,6 @@ private struct DisplayPane: View {
                     BarStylePicker(style: $style)
                     ToggleRow("Prozent", isOn: $percentage)
                     ToggleRow("Name ausblenden", isOn: $hideLabel)
-                    TilePicker(selection: $speed, options: [("smooth", "Weich"), ("fast", "Schnell"), ("instant", "Sofort")], dark: false) { v, on in
-                        Image(systemName: v == "smooth" ? "tortoise.fill" : v == "fast" ? "hare.fill" : "bolt.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(on ? Color(nsColor: .controlAccentColor) : .secondary)
-                    }
                 }
             }
         }

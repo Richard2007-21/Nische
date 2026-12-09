@@ -27,6 +27,7 @@ struct NotchRootView: View {
         }
         .opacity(model.unsichtbar ? 0 : 1)
         .environment(\.colorScheme, .dark)
+        .transaction { Motion.tempo(&$0) }
     }
 
     private func shaped(ear: CGFloat, corner: CGFloat, open: CGFloat) -> some View {

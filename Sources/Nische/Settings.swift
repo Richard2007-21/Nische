@@ -93,7 +93,9 @@ enum Pref {
     static let hudDuration = "hudDuration"
     static let hudShowPercentage = "hudShowPercentage"
     static let hudProgressStyle = "hudProgressStyle" // stylized, white, accent
-    static let brightnessSpeed = "brightnessSpeed" // instant, fast, smooth
+    static let brightnessSpeed = "brightnessSpeed" // alt, nur noch zum Übernehmen in animationTempo
+    /// Tempo aller Animationen (Allgemein): "smooth" (weich, langsamer), "fast" (wie Alcove), "instant" (ohne)
+    static let animationTempo = "animationTempo"
 
     // KI
     static let aiEnabled = "aiEnabled"
@@ -206,6 +208,7 @@ enum Pref {
             hudShowPercentage: false,
             hudProgressStyle: "stylized",
             brightnessSpeed: "fast",
+            animationTempo: "fast",
             aiEnabled: true,
             aiNotifyDone: true,
             aiNotifyWaiting: true,
