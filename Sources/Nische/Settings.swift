@@ -36,6 +36,11 @@ enum Pref {
     static let connectivityThreshold = "connectivityThreshold"
     static let connectivitySound = "connectivitySound"
     static let enableLockScreen = "enableLockScreen"
+    static let enableFocus = "enableFocus"
+    static let focusDuration = "focusDuration"
+    static let focusSleepSound = "focusSleepSound"
+    static let focusReplaceWaveform = "focusReplaceWaveform"
+    static let focusShowName = "focusShowName"
     static let lockIcon = "lockIcon"
     static let volumeDuration = "volumeDuration"
     static let brightnessDuration = "brightnessDuration"
@@ -147,6 +152,11 @@ enum Pref {
             connectivityThreshold: 20.0,
             connectivitySound: true,
             enableLockScreen: true,
+            enableFocus: true,
+            focusDuration: 5.0,
+            focusSleepSound: false,
+            focusReplaceWaveform: false,
+            focusShowName: false,
             lockIcon: true,
             volumeDuration: 1.5,
             brightnessDuration: 1.5,

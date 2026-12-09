@@ -82,7 +82,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, funktionen, battery, connectivity, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins
+    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins
     var id: String { rawValue }
 
     var title: String {
@@ -91,6 +91,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .funktionen: "Funktionen"
         case .battery: "Akku"
         case .connectivity: "Kopfhörer"
+        case .focus: "Fokus"
         case .calendar: "Kalender"
         case .display: "Display"
         case .sound: "Ton"
@@ -108,6 +109,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .funktionen: "square.grid.2x2.fill"
         case .battery: "bolt.fill"
         case .connectivity: "headphones"
+        case .focus: "moon.fill"
         case .calendar: "calendar"
         case .display: "sun.max.fill"
         case .sound: "speaker.wave.2.fill"
@@ -125,6 +127,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .funktionen: Color(red: 0.25, green: 0.5, blue: 0.95)
         case .battery: Color(red: 0.98, green: 0.52, blue: 0.24)
         case .connectivity: Color(red: 0.2, green: 0.78, blue: 0.5)
+        case .focus: Color(red: 0.42, green: 0.38, blue: 0.95)
         case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
         case .display: Color(red: 0.66, green: 0.38, blue: 0.98)
         case .sound: Color(red: 0.86, green: 0.33, blue: 0.9)
@@ -189,6 +192,7 @@ struct SettingsRoot: View {
             group("Mitteilungen")
             row(.battery)
             row(.connectivity)
+            row(.focus)
             row(.display)
             row(.sound)
             group("Live-Aktivitäten")
@@ -259,6 +263,7 @@ struct SettingsRoot: View {
             case .funktionen: FunktionenPane()
             case .battery: BatteryPane()
             case .connectivity: ConnectivityPane()
+            case .focus: FocusPane()
             case .calendar: CalendarPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
@@ -859,6 +864,40 @@ private struct ConnectivityPane: View {
                                 .foregroundStyle(.white)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private struct FocusPane: View {
+    @AppStorage(Pref.enableFocus) var enabled = true
+    @AppStorage(Pref.focusDuration) var duration = 5.0
+    @AppStorage(Pref.focusSleepSound) var sleepSound = false
+    @AppStorage(Pref.focusReplaceWaveform) var replaceWave = false
+    @AppStorage(Pref.focusShowName) var showName = false
+    @AppStorage("focusAllow.battery") var akku = true
+    @AppStorage("focusAllow.connectivity") var kopfhoerer = true
+    @AppStorage("focusAllow.display") var display = true
+    @AppStorage("focusAllow.sound") var ton = true
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .focus, isOn: $enabled)
+                if enabled {
+                    SliderRow("Dauer", value: $duration, range: 1...8, step: 0.5, format: seconds)
+                    ToggleRow("Ton beim Schlafen-Fokus", isOn: $sleepSound)
+                    ToggleRow("Wellenform während Fokus ersetzen", isOn: $replaceWave)
+                    ToggleRow("Name des Fokus zeigen", isOn: $showName)
+                }
+            }
+            if enabled {
+                SettingsSection("Erlaubt während Fokus") {
+                    ToggleRow("Akku", isOn: $akku)
+                    ToggleRow("Kopfhörer", isOn: $kopfhoerer)
+                    ToggleRow("Display", isOn: $display)
+                    ToggleRow("Ton", isOn: $ton)
                 }
             }
         }

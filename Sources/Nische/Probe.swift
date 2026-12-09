@@ -68,6 +68,11 @@ enum Probe {
         case "funktion":
             // „funktion:timer“ wie die eigene Taste der Funktion
             if p.count > 1 { model.zeigeFunktion(p.dropFirst().joined(separator: ":")) }
+        case "fokus":
+            // „fokus:an“ / „fokus:aus“: Meldung wie beim Umschalten (Nicht stören)
+            let f = FokusWaechter.Fokus(name: "Nicht stören", kennung: "com.apple.donotdisturb.mode.default", symbol: "moon.fill",
+                                         farbe: FokusWaechter.farbe("systemIndigoColor"))
+            model.showNotice(FokusWaechter.meldung(f, an: p.count > 1 && p[1] == "an"), duration: 3)
         case "sperre":
             // „sperre:an“ / „sperre:aus“ wie Sperren und Entsperren (ohne den Bildschirm wirklich zu sperren)
             if p.count > 1, p[1] == "an" { Sperrbildschirm.shared.gesperrt() } else { Sperrbildschirm.shared.entsperrt() }

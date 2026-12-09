@@ -26,7 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.model.showNotice(Notice(symbol: symbol, label: text), duration: 3)
         }
         PluginHost.shared.start()
-        hud.onChange = { [weak self] s, limit in self?.model.showHUD(s, atLimit: limit) }
+        hud.onChange = { [weak self] s, limit in
+            // Während eines Fokus nur, wenn erlaubt (Einstellungen → Fokus)
+            guard FokusWaechter.shared.erlaubt(s.kind == .volume ? "sound" : "display") else { return }
+            self?.model.showHUD(s, atLimit: limit)
+        }
         hud.onRelease = { [weak self] limit in self?.model.hudKeyReleased(atLimit: limit) }
         // Im Probelauf keine Tasten abfangen: Das würde bei jedem Neubau nach den Bedienungshilfen fragen
         if !CommandLine.arguments.contains("--probe") { hud.start() }
@@ -48,9 +52,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotchTasten.shared.zeigerDarueber = { [weak self] in self?.controller?.zeigerDarueber ?? false }
         if !CommandLine.arguments.contains("--probe") { NotchTasten.shared.start() }
         // Abgelaufen: Die Notch zeigt selbst „Timer“ mit Neustart und X (Activity .timerAlarm)
-        battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
+        battery.onNotice = { [weak self] n in
+            guard FokusWaechter.shared.erlaubt("battery") else { return }
+            self?.model.showNotice(n, duration: 4)
+        }
         battery.start()
-        output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }
+        output.onNotice = { [weak self] n in
+            guard FokusWaechter.shared.erlaubt("connectivity") else { return }
+            self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration))
+        }
+        FokusWaechter.shared.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.focusDuration)) }
+        FokusWaechter.shared.start()
         output.start()
         Sperrbildschirm.shared.nachVorn = { [weak self] in self?.controller?.nachVorn() }
         Sperrbildschirm.shared.start(model)

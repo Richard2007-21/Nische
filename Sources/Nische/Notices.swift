@@ -13,6 +13,7 @@ struct Notice: Equatable {
         // Kopfhörer wie bei Alcove: links die AirPods, rechts der Akku-Ring
         if label.isEmpty, kopfhoerer != nil { return 44 }
         if schloss { return 34 }
+        if fokus, label.isEmpty { return 46 }
         let w = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
         return min(150, max(92.5, ceil(w) + 9 + 18 + 7 + 10))
     }
@@ -25,6 +26,8 @@ struct Notice: Equatable {
         case symbol(String)
         /// Akku als Ring (Kopfhörer)
         case ring(level: Int, tint: Color)
+        /// Kurzer Text in eigener Farbe (Fokus „An“/„Aus“)
+        case farbtext(String, Color)
         case none
     }
     var symbol: String
@@ -40,6 +43,8 @@ struct Notice: Equatable {
     var id = UUID()
     /// Schloss im Sperrbildschirm (geht beim Entsperren auf)
     var schloss = false
+    /// Fokus-Meldung (Symbol federt beim Erscheinen)
+    var fokus = false
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
     /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
     var ohneSymbol: Bool { isBattery }
@@ -182,6 +187,7 @@ struct NoticeView: View {
                         .font(.system(size: notice.schloss ? 13 : 11.5, weight: .semibold))
                         .foregroundStyle(notice.tint)
                         .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: notice.fokus ? notice.id : nil)
                         .frame(width: 18)
                 }
                 if !notice.label.isEmpty, !(notice.isBattery && Pref.bool(Pref.hideBatteryLabel)) {
@@ -210,6 +216,8 @@ struct NoticeView: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(AlcoveColor.iosGruen)
+                case .farbtext(let t, let farbe):
+                    Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(farbe)
                 case .ring(let level, let tint):
                     AkkuRing(level: level, tint: tint)
                 case .symbol(let s):

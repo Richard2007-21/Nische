@@ -270,6 +270,9 @@ struct CompactView: View {
                 } else if let ai, ai != .done {
                     // Musik und KI zugleich: rechts Threepoints Punkte statt der Wellenform
                     PunkteView(lauf: model.agents.punkte, hoehe: 13)
+                } else if Pref.bool(Pref.focusReplaceWaveform), Pref.bool(Pref.enableFocus), FokusWaechter.shared.aktiv != nil {
+                    // Während eines Fokus dessen Symbol statt der Wellenform (wie Alcove)
+                    FokusSymbol()
                 } else if Pref.bool(Pref.compactWaveform) {
                     Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1)
                         .scaleEffect(peek ? 1.11 : 1, anchor: .trailing)
