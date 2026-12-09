@@ -134,7 +134,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .focus: Color(red: 0.37, green: 0.36, blue: 0.92)
         case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
         case .timer: Color(red: 0.98, green: 0.62, blue: 0.2)
-        case .display: Color(red: 0.66, green: 0.38, blue: 0.98)
+        case .display: Color(red: 0.04, green: 0.52, blue: 1)
         case .sound: Color(red: 0.98, green: 0.2, blue: 0.36)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
