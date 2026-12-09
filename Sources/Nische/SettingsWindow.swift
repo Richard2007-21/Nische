@@ -82,12 +82,13 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, battery, connectivity, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins
+    case general, funktionen, battery, connectivity, display, sound, nowPlaying, calendar, ai, lockScreen, dictation, plugins
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "Allgemein"
+        case .funktionen: "Funktionen"
         case .battery: "Akku"
         case .connectivity: "Kopfhörer"
         case .calendar: "Kalender"
@@ -104,6 +105,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape.fill"
+        case .funktionen: "square.grid.2x2.fill"
         case .battery: "bolt.fill"
         case .connectivity: "headphones"
         case .calendar: "calendar"
@@ -120,6 +122,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: Color(white: 0.55)
+        case .funktionen: Color(red: 0.25, green: 0.5, blue: 0.95)
         case .battery: Color(red: 0.98, green: 0.52, blue: 0.24)
         case .connectivity: Color(red: 0.2, green: 0.78, blue: 0.5)
         case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
@@ -182,6 +185,7 @@ struct SettingsRoot: View {
         ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: 0) {
             row(.general)
+            row(.funktionen)
             group("Mitteilungen")
             row(.battery)
             row(.connectivity)
@@ -252,6 +256,7 @@ struct SettingsRoot: View {
         Group {
             switch navigation.pane {
             case .general: GeneralPane()
+            case .funktionen: FunktionenPane()
             case .battery: BatteryPane()
             case .connectivity: ConnectivityPane()
             case .calendar: CalendarPane()

@@ -41,6 +41,12 @@ final class NotchTasten {
     fileprivate func taste(_ e: CGEvent) -> Bool {
         let code = e.getIntegerValueField(.keyboardEventKeycode)
         let f = e.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        // Eigene Taste einer Funktion (Einstellungen → Funktionen), z. B. T öffnet den Timer
+        if f.isEmpty, code != 48, let model, let z = NSEvent(cgEvent: e)?.charactersIgnoringModifiers, z.count == 1,
+           let id = Funktionen.zurTaste(z), zeigerDarueber() {
+            if e.getIntegerValueField(.keyboardEventAutorepeat) == 0 { model.zeigeFunktion(id) }
+            return true
+        }
         guard code == 48 || ((code == 43 || code == 12) && f == .maskCommand) else { return false }
         guard let model, zeigerDarueber() else { return false }
         let wiederholt = e.getIntegerValueField(.keyboardEventAutorepeat) != 0

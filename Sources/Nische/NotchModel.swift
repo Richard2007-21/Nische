@@ -513,10 +513,7 @@ final class NotchModel: ObservableObject {
 
     /// Etwas zum Zeigen da? Ohne Inhalt bleibt die Notch zu, statt eine leere Fläche zu öffnen.
     var hasExpandedContent: Bool {
-        (Pref.bool(Pref.enableNowPlaying) && media.track != nil) || !agents.relevant.isEmpty
-            || PluginHost.shared.gezeigt?.aktivitaet.expanded != nil
-            || (Pref.bool(Pref.enableCalendar) && Pref.string(Pref.idleActivity) == "calendar" && calendar.authorized)
-            || Pref.bool(Pref.timerAn)
+        !seiten.isEmpty || PluginHost.shared.gezeigt?.aktivitaet.expanded != nil
     }
 
     func showNotice(_ n: Notice, duration: Double) {
@@ -539,27 +536,70 @@ final class NotchModel: ObservableObject {
     /// Richtung des letzten Seitenwechsels (1 = weiter, −1 = zurück), für die Schiebe-Animation
     @Published private(set) var seitenRichtung = 1
 
-    /// Alle Funktionen, zwischen denen man in der geöffneten Notch wechseln kann (Wischen mit zwei Fingern, Tab)
+    /// Per Taste geöffnete Funktion: bleibt als Seite da, bis die Notch zugeht (auch wenn sie „Wenn aktiv“ ist)
+    @Published private(set) var erzwungen: OpenSource?
+
+    /// Alle Funktionen, zwischen denen man in der geöffneten Notch wechseln kann (Wischen mit zwei Fingern, Tab).
+    /// Reihenfolge und „Immer / Wenn aktiv / Aus“ stellt man unter Einstellungen → Funktionen ein.
     var seiten: [OpenSource] {
         var s: [OpenSource] = []
-        if Pref.bool(Pref.enableNowPlaying), media.track != nil { s.append(.media) }
-        if !agents.relevant.isEmpty { s.append(.ai) }
-        let plugins = PluginHost.shared.aktivitaeten.filter { $0.value.expanded != nil }.keys.sorted()
-        s += plugins.map { OpenSource.plugin($0) }
-        if Pref.bool(Pref.enableCalendar), calendar.authorized { s.append(.kalender) }
-        if Pref.bool(Pref.timerAn) { s.append(.timer) }
+        let liste = Funktionen.liste()
+        for e in liste where e.modus != .aus {
+            guard let q = Funktionen.quelle(e.id), moeglich(q) else { continue }
+            if e.modus == .immer || funktionAktiv(q) || q == erzwungen { s.append(q) }
+        }
+        // Aktivitäten von außen (extern.<id>) stehen nicht in der Liste: zeigen, solange sie laufen
+        for k in PluginHost.shared.aktivitaeten.filter({ $0.value.expanded != nil }).keys.sorted()
+        where !liste.contains(where: { $0.id == "plugin:" + k }) {
+            s.append(.plugin(k))
+        }
         return s
+    }
+
+    /// Ist die Funktion eingeschaltet (eigene Einstellungsseite, Kalenderzugriff)?
+    func moeglich(_ q: OpenSource) -> Bool {
+        switch q {
+        case .media: Pref.bool(Pref.enableNowPlaying)
+        case .kalender: Pref.bool(Pref.enableCalendar) && calendar.authorized
+        case .timer: Pref.bool(Pref.timerAn)
+        case .ai, .plugin: true
+        case .rest: false
+        }
+    }
+
+    /// Läuft gerade etwas (für „Wenn aktiv“)?
+    func funktionAktiv(_ q: OpenSource) -> Bool {
+        switch q {
+        case .media: media.track != nil
+        case .ai: !agents.relevant.isEmpty
+        case .kalender: !calendar.today.isEmpty || !calendar.tomorrow.isEmpty
+        case .timer: NischeTimer.shared.aktiv
+        case .plugin(let id): PluginHost.shared.aktivitaeten[id]?.expanded != nil
+        case .rest: false
+        }
     }
 
     /// Was die geöffnete Notch gerade zeigt. Fällt das Gewählte weg (Chats erledigt, Musik beendet), kommt das Nächste.
     var aktuelleSeite: OpenSource {
         let da = seiten
         if da.contains(openSource) { return openSource }
-        if da.contains(.media) { return .media }
-        if da.contains(.ai) { return .ai }
+        if let a = da.first(where: funktionAktiv) { return a }
         if da.contains(.kalender), Pref.string(Pref.idleActivity) == "calendar" { return .kalender }
-        if da.contains(.timer) { return .timer }
-        return .rest
+        return da.first ?? .rest
+    }
+
+    /// Taste über der Notch (Einstellungen → Funktionen): Notch öffnen und genau diese Funktion zeigen
+    func zeigeFunktion(_ id: String) {
+        guard let q = Funktionen.quelle(id), moeglich(q) else { return }
+        let vorher = seiten.firstIndex(of: aktuelleSeite)
+        erzwungen = q
+        if !expanded { setExpanded(true) }
+        guard expanded else { return }
+        if let v = vorher, let n = seiten.firstIndex(of: q) { seitenRichtung = n >= v ? 1 : -1 }
+        DispatchQueue.main.async { [weak self] in
+            withAnimation(.spring(duration: 0.38, bounce: 0.12)) { self?.openSource = q }
+        }
+        Haptics.tap()
     }
 
     /// Zur nächsten (1) oder vorigen (−1) Funktion. false, wenn es nichts zu wechseln gibt.
@@ -599,7 +639,7 @@ final class NotchModel: ObservableObject {
 
     func setExpanded(_ on: Bool) {
         guard on != wantsExpanded, !on || hasExpandedContent else { return }
-        if on { openSource = sourceForOpening() }
+        if on { openSource = sourceForOpening() } else { erzwungen = nil }
         wantsExpanded = on
         if on {
             openIdle = !mediaLive

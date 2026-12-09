@@ -509,11 +509,17 @@ struct ExpandedView: View {
         case .plugin(let id):
             if let e = plugins.aktivitaeten[id]?.expanded {
                 PluginExpandedView(plugin: id, inhalt: e, notch: model.notchSize)
+            } else {
+                LeereSeite(symbol: Funktionen.symbol("plugin:" + id), text: Funktionen.name("plugin:" + id), notch: model.notchSize)
             }
         case .media:
             if let track = media.track {
                 ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle)
+            } else {
+                LeereSeite(symbol: "music.note", text: "Nichts läuft", notch: model.notchSize)
             }
+        case .ai where agents.relevant.isEmpty:
+            LeereSeite(symbol: "text.bubble", text: "Keine KI aktiv", notch: model.notchSize)
         case .ai:
             AgentListView(chats: agents.relevant, agents: agents)
                 .padding(.top, model.notchSize.height + 4)
@@ -546,6 +552,26 @@ struct ExpandedView: View {
             .padding(.top, model.notchSize.height)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// Seite einer Funktion, die auf „Immer“ steht, aber gerade nichts zeigt
+struct LeereSeite: View {
+    let symbol: String
+    let text: String
+    let notch: CGSize
+
+    var body: some View {
+        VStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Palette.secondary)
+            Text(text)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.secondary)
+        }
+        .padding(.top, notch.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
