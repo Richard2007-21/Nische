@@ -10,6 +10,8 @@ struct Notice: Equatable {
         // Nur Symbol und Haken (z. B. kopiert): direkt neben der Notch, nicht breiter
         if label.isEmpty, case .haken = trailing { return 34 }
         if label.isEmpty, case .symbol = trailing { return 34 }
+        // Kopfhörer wie bei Alcove: links die AirPods, rechts der Akku-Ring
+        if label.isEmpty, kopfhoerer != nil { return 44 }
         let w = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
         return min(150, max(92.5, ceil(w) + 9 + 18 + 7 + 10))
     }
@@ -20,6 +22,8 @@ struct Notice: Equatable {
         case haken
         /// Nur ein Symbol rechts (z. B. Papierflieger: an die KI gesendet)
         case symbol(String)
+        /// Akku als Ring (Kopfhörer)
+        case ring(level: Int, tint: Color)
         case none
     }
     var symbol: String
@@ -28,6 +32,8 @@ struct Notice: Equatable {
     var trailing: Trailing = .none
     /// Statt des Symbols links das Symbol dieser App (Bundle-ID), z. B. T3 Code beim Senden an die KI
     var app: String? = nil
+    /// Kopfhörer: links (je nach Einstellung) die sich drehenden AirPods statt des Symbols
+    var kopfhoerer: KopfhoererArt? = nil
     var id = UUID()
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
     /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
@@ -117,8 +123,9 @@ final class BatteryWatcher {
 /// Braucht keine Bluetooth-Freigabe.
 @MainActor
 final class OutputWatcher {
-    var onNotice: ((Notice) -> Void)?
+    var onNotice: ((Notice) -> Void)? { didSet { kopfhoerer.onNotice = onNotice } }
     private var last: AudioDeviceID?
+    private let kopfhoerer = KopfhoererWaechter()
 
     func start() {
         last = SystemVolume.defaultOutput()
@@ -135,8 +142,10 @@ final class OutputWatcher {
         // Vorerst abgeschaltet (Voreinstellung aus): „… Verbunden“ passte so nicht, vor allem nicht beim Wechsel
         // zurück auf die eingebauten Lautsprecher. Die melden wir auch eingeschaltet nicht mehr.
         guard Pref.bool(Pref.enableConnectivity), AudioOutput.transport(id) != kAudioDeviceTransportTypeBuiltIn else { return }
-        let symbol = AudioOutput.symbol(for: id)
         let name = AudioOutput.name(id)
+        // Bluetooth-Kopfhörer wie bei Alcove: AirPods links, Akku-Ring rechts, ohne Text
+        if AudioOutput.istBluetooth(id) { kopfhoerer.verbunden(name: name); return }
+        let symbol = AudioOutput.symbol(for: id)
         let short = name.count > 22 ? String(name.prefix(21)) + "…" : name
         onNotice?(Notice(symbol: symbol, label: short, trailing: .text("Verbunden")))
     }
@@ -154,6 +163,13 @@ struct NoticeView: View {
             HStack(spacing: 7) {
                 if let app = notice.app {
                     AppIcon(bundleID: app, size: 18)
+                } else if let k = notice.kopfhoerer, k.hat3D, Pref.string(Pref.connectivityStyle) != "symbol" {
+                    AirPods3D(art: k).frame(width: 30, height: 24)
+                } else if notice.kopfhoerer != nil {
+                    Image(systemName: notice.symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 26)
                 } else if !notice.ohneSymbol {
                     Image(systemName: notice.symbol)
                         .font(.system(size: 11.5, weight: .semibold))
@@ -186,6 +202,8 @@ struct NoticeView: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(AlcoveColor.iosGruen)
+                case .ring(let level, let tint):
+                    AkkuRing(level: level, tint: tint)
                 case .symbol(let s):
                     Image(systemName: s)
                         .font(.system(size: 12, weight: .semibold))

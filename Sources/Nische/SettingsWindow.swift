@@ -814,8 +814,12 @@ private struct BatteryPane: View {
 }
 
 private struct ConnectivityPane: View {
-    @AppStorage(Pref.enableConnectivity) var enabled = false
-    @AppStorage(Pref.connectivityDuration) var duration = 4.5
+    @AppStorage(Pref.enableConnectivity) var enabled = true
+    @AppStorage(Pref.connectivityDuration) var duration = 5.0
+    @AppStorage(Pref.connectivityStyle) var style = "3d"
+    @AppStorage(Pref.connectivityWarn) var warn = true
+    @AppStorage(Pref.connectivityThreshold) var threshold = 20.0
+    @AppStorage(Pref.connectivitySound) var sound = true
 
     var body: some View {
         SettingsPage {
@@ -823,6 +827,20 @@ private struct ConnectivityPane: View {
                 MasterToggle(pane: .connectivity, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 1...8, step: 0.5, format: seconds)
+                    ToggleRow("Bei schwachem Akku warnen", isOn: $warn)
+                    if warn {
+                        SliderRow("Schwelle", value: $threshold, range: 5...50, step: 5) { "\(Int($0)) %" }
+                        ToggleRow("Ton bei schwachem Akku", isOn: $sound)
+                    }
+                    TilePicker(selection: $style, options: [("3d", "3D-Modell"), ("symbol", "Symbol")]) { v, _ in
+                        if v == "3d" {
+                            AirPods3D(art: .pro).frame(width: 34, height: 26)
+                        } else {
+                            Image(systemName: "airpodspro")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                    }
                 }
             }
         }

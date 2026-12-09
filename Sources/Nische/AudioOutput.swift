@@ -44,6 +44,11 @@ enum AudioOutput {
         AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &v)
     }
 
+    static func istBluetooth(_ id: AudioDeviceID) -> Bool {
+        let t = transport(id)
+        return t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE
+    }
+
     static func symbol(for id: AudioDeviceID?) -> String {
         guard let id else { return "laptopcomputer" }
         let n = name(id).lowercased()

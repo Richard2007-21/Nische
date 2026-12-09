@@ -65,6 +65,11 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: BatteryWatcher.farbe(level: level, sonst: AlcoveColor.iosGruen),
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        case "kopfhoerer":
+            // „kopfhoerer“ oder „kopfhoerer:schwach“: Meldung mit dem echten Akku der verbundenen Kopfhörer
+            KopfhoererAkku.lesen(name: "") { akku in
+                model.showNotice(KopfhoererWaechter.meldung(name: "AirPods Pro", akku: akku, schwach: p.count > 1 && p[1] == "schwach"), duration: 6)
+            }
         // Knopf eines Plugins drücken („plugin:knopf:<Plugin>:<Knopf>“) oder den Stand ins Protokoll („plugin:stand“)
         case "plugin":
             let host = PluginHost.shared

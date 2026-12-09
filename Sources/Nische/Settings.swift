@@ -31,6 +31,10 @@ enum Pref {
     static let hideBatteryPercentage = "hideBatteryPercentage"
     static let enableConnectivity = "enableConnectivity"
     static let connectivityDuration = "connectivityDuration"
+    static let connectivityStyle = "connectivityStyle" // 3d, symbol
+    static let connectivityWarn = "connectivityWarn"
+    static let connectivityThreshold = "connectivityThreshold"
+    static let connectivitySound = "connectivitySound"
     static let volumeDuration = "volumeDuration"
     static let brightnessDuration = "brightnessDuration"
     static let enableCalendar = "enableCalendar"
@@ -133,8 +137,12 @@ enum Pref {
             playSoundOnLowBattery: false,
             notifyOnLowPowerMode: true,
             hideBatteryPercentage: false,
-            enableConnectivity: false,
-            connectivityDuration: 4.5,
+            enableConnectivity: true,
+            connectivityDuration: 5.0,
+            connectivityStyle: "3d",
+            connectivityWarn: true,
+            connectivityThreshold: 20.0,
+            connectivitySound: true,
             volumeDuration: 1.5,
             brightnessDuration: 1.5,
             enableCalendar: true,
