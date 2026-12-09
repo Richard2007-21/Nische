@@ -365,7 +365,8 @@ final class NotchController {
         let seiten = model.seiten
         let i = seiten.firstIndex(of: model.aktuelleSeite) ?? 0
         let richtung = dy > 0 ? 1 : -1
-        let moeglich = seiten.indices.contains(i + richtung)
+        // Nach unten geht es nach der letzten Seite wieder zur ersten (Richard 09.12.2026)
+        let moeglich = richtung > 0 ? seiten.count > 1 : seiten.indices.contains(i + richtung)
         // Erste Seite, nach oben: wie bisher schließen
         if richtung < 0, !moeglich { return false }
         let schwelle: CGFloat = 45
