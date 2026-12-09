@@ -39,6 +39,9 @@ enum Probe {
     nonisolated private static let logging = CommandLine.arguments.contains("--probe") || ProcessInfo.processInfo.environment["NISCHE_LOG"] != nil
     nonisolated private static let logPath = "/tmp/nische-probe.log"
 
+    /// Setzt NotchController: Wischgeste nachstellen
+    static var wischen: ((CGFloat, CGFloat) -> Void)?
+
     static func send(_ text: String) {
         DistributedNotificationCenter.default().postNotificationName(name, object: text, userInfo: nil, deliverImmediately: true)
     }
@@ -68,6 +71,9 @@ enum Probe {
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
         case "leer": model.media.probeLeeren()
+        case "wisch":
+            // „wisch:dx:dy“ in Punkten (dy > 0 = Rad nach oben, wie CGEvent)
+            if p.count > 2, let x = Double(p[1]), let y = Double(p[2]) { wischen?(CGFloat(x), CGFloat(y)) }
         case "update":
             // „update:suchen“, „update:los“ (Über Nische)
             if p.count > 1, p[1] == "los" { NischeUpdate.shared.aktualisieren() } else { NischeUpdate.shared.suchen() }

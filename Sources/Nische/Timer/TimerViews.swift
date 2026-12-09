@@ -16,7 +16,7 @@ struct TimerStellenView: View {
     let notch: CGSize
 
     @State private var wert: Double = NischeTimer.shared.entwurf ?? NischeTimer.shared.letzteDauer
-    /// Sekundenanteil, den das grobe Ziehen beibehält (z. B. 15 bei 1:15 → 2:15 → 3:15)
+    /// Sekundenanteil des eingestellten Werts (beim Ziehen 0: grob rastet auf volle Minuten)
     @State private var versatz: Double = 0
     @State private var zoom: Double = 0
     @State private var ziehen = false
@@ -101,6 +101,13 @@ struct TimerStellenView: View {
                 }
                 // Steht der Finger kurz still, läuft die Leuchtspur aus
                 if abs(dx - zuletzt) > 2.5 { zuletzt = dx; haltenPlanen() }
+                // Grobes Ziehen rastet wieder auf volle Minuten ein: eingestellte Sekunden (z. B. 5:15)
+                // verschwinden, sobald man weiter vor oder zurück zieht (Richard 09.12.2026). Nur Antippen
+                // behält sie; fein (Force Touch) gibt es wieder 15-Sekunden-Schritte.
+                if versatz != 0, zoom < 0.5, abs(dx - anker) > 3 {
+                    versatz = 0
+                    schritt = Int((wert / raster).rounded())
+                }
                 let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
                 wert = min(Self.hoechstens, max(0, (start ?? wert) - Double(dx - anker) / px))
                 let s = Int(((wert - versatz) / raster).rounded())

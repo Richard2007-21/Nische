@@ -95,6 +95,8 @@ final class NotchController {
         self.model = model
         hosting = NotchHostingView(rootView: NotchRootView(model: model, media: model.media))
         hosting.onScroll = { [weak self] e in self?.scrolled(e) }
+        // Probelauf: Wischen auf dem Trackpad nachstellen („wisch:dx:dy“), ohne die Maus zu bewegen
+        Probe.wischen = { [weak self] dx, dy in self?.probeWisch(dx: dx, dy: dy) }
         panel.contentView = hosting
         layout()
         panel.orderFrontRegardless()
@@ -381,7 +383,35 @@ final class NotchController {
                 scrollLocked = true
                 dx < 0 ? model.media.next() : model.media.previous()
                 Haptics.tap()
+            } else if wechsel == "vertikal", model.expanded {
+                // Ohne Song zum Wechseln (Timer, Kalender, KI …) wechselt zur Seite wischen auch die Funktion
+                // (Richard 09.12.2026): nach links = nächste, wie im horizontalen Modus
+                scrollLocked = true
+                model.blaettern(dx > 0 ? -1 : 1)
             }
+        }
+    }
+
+    /// Probelauf: eine Wischgeste in 12 Schritten (Phasen wie vom Trackpad), danach Loslassen
+    private func probeWisch(dx: CGFloat, dy: CGFloat) {
+        func ereignis(_ phase: Int64, _ x: CGFloat, _ y: CGFloat) -> NSEvent? {
+            guard let c = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                  wheel1: Int32(y), wheel2: Int32(x), wheel3: 0) else { return nil }
+            c.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            c.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            c.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(y))
+            c.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(x))
+            return NSEvent(cgEvent: c)
+        }
+        var t = 0.0
+        let n = 12
+        for i in 0...n + 1 {
+            let phase: Int64 = i == 0 ? 1 : i <= n ? 2 : 4
+            let sx = i == 0 || i > n ? 0 : dx / CGFloat(n), sy = i == 0 || i > n ? 0 : dy / CGFloat(n)
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
+                if let e = ereignis(phase, sx, sy) { self?.scrolled(e) }
+            }
+            t += 0.03
         }
     }
 
