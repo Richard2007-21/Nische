@@ -7,7 +7,7 @@ import ServiceManagement
 /// Einstellungen wie bei Alcove (gemessen, siehe Vorlage.md): Seitenleiste mit Gruppen, Karten,
 /// Kacheln mit Vorschau statt Segmentschaltern. Bausteine aus BarDrop.
 enum SettingsWindowFactory {
-    static let size = NSSize(width: 620, height: 650)
+    static let size = NSSize(width: 620, height: 690)
 
     static func make() -> NSWindow {
         let window = SettingsNSWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -60,7 +60,7 @@ final class SettingsNavigation: ObservableObject {
 
     /// Pfeiltasten: in der Reihenfolge der Seitenleiste (ohne die Seiten, die unter „Erweitert“ liegen)
     func move(by step: Int, halten: Bool = false) {
-        let l = SettingsPane.seitenleiste
+        let l = SettingsPane.seitenleiste + [.ueber]
         guard let i = l.firstIndex(of: markiert), l.indices.contains(i + step) else { return }
         markiert = l[i + step]
         nachziehen?.cancel()
@@ -82,7 +82,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, ai, lockScreen, dictation, plugins, erweitert
+    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, ai, lockScreen, dictation, plugins, erweitert, ueber
     var id: String { rawValue }
 
     var title: String {
@@ -102,6 +102,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .dictation: "Diktat"
         case .plugins: "Plugins"
         case .erweitert: "Erweitert"
+        case .ueber: "Über Nische"
         }
     }
 
@@ -122,6 +123,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .dictation: "mic.fill"
         case .plugins: "puzzlepiece.extension.fill"
         case .erweitert: "slider.horizontal.3"
+        case .ueber: "info"
         }
     }
 
@@ -142,6 +144,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
         case .plugins: Color(red: 0.36, green: 0.72, blue: 0.42)
         case .erweitert: Color(white: 0.45)
+        case .ueber: Color(white: 0.5)
         }
     }
 
@@ -321,11 +324,12 @@ struct SettingsRoot: View {
     }
 
     private var sidebar: some View {
-        // Eine Liste ohne Gruppen und ohne Scrollen (Richard 09.12.2026). Fokus und Sperrbildschirm stehen unter
-        // „Erweitert“. Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
+        // Eine Liste ohne Gruppen und ohne Scrollen (Richard 09.12.2026). Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPane.seitenleiste) { row($0) }
             Spacer(minLength: 0)
+            // Ganz unten wie bei BarDrop (Richard 09.12.2026)
+            row(.ueber)
         }
         .padding(.horizontal, 12)
         .padding(.top, 46)
@@ -383,6 +387,7 @@ struct SettingsRoot: View {
             case .ai: AIPane()
             case .dictation: DiktatPane()
             case .plugins: PluginPane()
+            case .ueber: UeberPane()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

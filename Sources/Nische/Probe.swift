@@ -66,6 +66,9 @@ enum Probe {
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
         case "leer": model.media.probeLeeren()
+        case "update":
+            // „update:suchen“, „update:los“ (Über Nische)
+            if p.count > 1, p[1] == "los" { NischeUpdate.shared.aktualisieren() } else { NischeUpdate.shared.suchen() }
         case "funktion":
             // „funktion:timer“ wie die eigene Taste der Funktion
             if p.count > 1 { model.zeigeFunktion(p.dropFirst().joined(separator: ":")) }

@@ -34,6 +34,9 @@ cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
 # Mitgelieferte Beispiel-Plugins (in den Einstellungen anfangs aus)
 cp -R Plugins $APP/Contents/Resources/Plugins
 
+# Für „Über Nische“: aus welchem Commit gebaut („+“ = mit nicht committeten Änderungen) und woher
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || true)
+if [[ -n "$COMMIT" ]] && ! git diff --quiet HEAD -- Sources Package.swift build.sh 2>/dev/null; then COMMIT="$COMMIT+"; fi
 cat > $APP/Contents/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -45,6 +48,9 @@ cat > $APP/Contents/Info.plist <<P
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
+<key>NischeCommit</key><string>$COMMIT</string>
+<key>NischeQuelle</key><string>$PWD</string>
+<key>NischeGebaut</key><string>$(date "+%d.%m.%Y %H:%M")</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
