@@ -313,15 +313,24 @@ final class NotchController {
     private var seitenZiel = 0
     private enum Achse { case vertikal, horizontal }
     private var achse: Achse?
+    /// Beginn der Geste und letzter senkrechter Weg: ein schneller kurzer Wisch wechselt auch ohne Schwelle
+    private var gestenStart = Date.distantPast
+    private var seitenDy: CGFloat = 0
 
     private func scrolled(_ e: NSEvent) {
         guard e.hasPreciseScrollingDeltas, !model.gesperrt else { return }
-        if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; achse = nil }
+        if e.phase == .began || e.phase == .mayBegin {
+            scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; achse = nil; seitenDy = 0
+            if e.phase == .began { gestenStart = Date() }
+        }
         if e.momentumPhase != [] { return }
         if e.phase == .ended || e.phase == .cancelled {
             // Vertikaler Seitenwechsel: erst beim Loslassen, wenn die Schwelle (mit Vibration) erreicht war
-            if seitenZiel != 0, e.phase == .ended, model.expanded { model.blaettern(seitenZiel) }
-            seitenZiel = 0; achse = nil
+            if e.phase == .ended, model.expanded {
+                if seitenZiel != 0 { model.blaettern(seitenZiel) }
+                else if let r = schnellerWisch() { model.blaettern(r) }
+            }
+            seitenZiel = 0; achse = nil; seitenDy = 0
             scrollAccum = .zero; scrollLocked = false
             withAnimation(Motion.close) { model.pull = 0 }
             withAnimation(.spring(duration: 0.32, bounce: 0.25)) { model.seitenZug = 0 }
@@ -397,16 +406,31 @@ final class NotchController {
             if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
             return false
         }
-        let schwelle: CGFloat = 45
-        // Bis zur Schwelle folgt die Notch dem Finger, danach nur noch wenig (Gummiband); ohne Ziel kaum
-        var p = dy / schwelle
-        if abs(p) > 1 { p = (p > 0 ? 1 : -1) * (1 + (abs(p) - 1) * 0.15) }
+        seitenDy = dy
+        // Gummiband (Richard 09.12.2026): je weiter gezogen, desto langsamer dehnt sich die Notch, bis 12 pt.
+        // Die Vibration kommt erst nach gut 70 pt Fingerweg, danach lässt sie sich noch weiter ziehen.
+        // Die träge Feder lässt einen schnellen Wisch nur wenig dehnen, gewechselt wird trotzdem (schnellerWisch)
+        let schwelle: CGFloat = 72
+        var p = 1 - exp(-abs(dy) / 110)
         if !moeglich { p *= 0.3 }
-        withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.85)) { model.seitenZug = max(-1.2, min(1.2, p)) }
+        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) { model.seitenZug = CGFloat(richtung) * p }
         let erreicht = moeglich && abs(dy) >= schwelle
         if erreicht, seitenZiel == 0 { Haptics.tap() }
         seitenZiel = erreicht ? richtung : 0
         return true
+    }
+
+    /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem wechseln, wie bei Alcove.
+    /// Nicht nach oben auf der ersten Seite, dort schließt die Notch.
+    private func schnellerWisch() -> Int? {
+        guard Pref.string(Pref.seitenWechsel) == "vertikal", achse == .vertikal, abs(seitenDy) >= 18,
+              Date().timeIntervalSince(gestenStart) < 0.3 else { return nil }
+        let richtung = seitenDy > 0 ? 1 : -1
+        let seiten = model.seiten
+        guard seiten.count > 1 else { return nil }
+        let i = seiten.firstIndex(of: model.aktuelleSeite) ?? 0
+        if richtung < 0, i == 0 { return nil }
+        return richtung
     }
 
     // MARK: Vollbild

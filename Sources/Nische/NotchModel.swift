@@ -108,8 +108,9 @@ final class NotchModel: ObservableObject {
     /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1, wie Alcove): Die Notch dehnt sich
     /// etwas mit (nach unten länger, nach oben kürzer); gewechselt wird erst beim Loslassen.
     @Published var seitenZug: CGFloat = 0
-    /// An Alcove gemessen: nach unten bis gut 3,5 pt länger, nach oben bis 6,5 pt kürzer, Breite bleibt
-    var seitenDelta: CGFloat { seitenZug == 0 || shown != .expanded ? 0 : seitenZug * (seitenZug > 0 ? 4 : 6.5) }
+    /// Erst an Alcove gemessen (3,5 pt länger, 6,5 pt kürzer); Richard wollte es weiter dehnbar (09.12.2026):
+    /// ganz gezogen bis 12 pt länger, nach oben bis 9 pt kürzer, Breite bleibt
+    var seitenDelta: CGFloat { seitenZug == 0 || shown != .expanded ? 0 : seitenZug * (seitenZug > 0 ? 12 : 9) }
     /// Der Inhalt zieht sich wie bei Alcove mit (von oben aus gestreckt, gemessen am Video vom 09.12.2026)
     var seitenFaktor: CGFloat {
         let h = bodySize.height
