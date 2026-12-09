@@ -65,8 +65,10 @@ enum SettingsTheme {
     static let cardBorder = dynamic(dark: NSColor.white.withAlphaComponent(0.08), light: .separatorColor)
     /// Trennlinien zwischen Zeilen, Leiste der Regler
     static let separator = dynamic(dark: NSColor.white.withAlphaComponent(0.09), light: .separatorColor)
-    /// Senkrechte Linie zwischen Seitenleiste und Inhalt
-    static let divider = dynamic(dark: rgb(0.247, 0.251, 0.255), light: .separatorColor)
+    /// Senkrechte Linie zwischen Seitenleiste und Inhalt: dieselbe Farbe wie die Trennlinien zwischen
+    /// den Zeilen (Richard 09.12.2026). Vorher dunkel deckendes Grau, das auf buntem Schreibtisch grau
+    /// herausstach; durchscheinend nimmt sie die Farbe des Hintergrunds an wie die Zeilen-Striche
+    static let divider = separator
     /// Ausgeschalteter Schalter, Mulde der Regler
     static let switchOff = dynamic(dark: rgb(0.44, 0.44, 0.45), light: .quaternaryLabelColor)
     /// Rasterpunkte unter den Reglern
