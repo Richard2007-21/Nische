@@ -533,7 +533,7 @@ struct ExpandedView: View {
             if let track = media.track {
                 ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle)
             } else {
-                LeereSeite(symbol: "music.note", text: "Nichts läuft", notch: model.notchSize)
+                LeererPlayer(media: media, notch: model.notchSize)
             }
         case .ai where agents.relevant.isEmpty:
             LeereSeite(symbol: "text.bubble", text: "Keine KI aktiv", notch: model.notchSize)
@@ -589,6 +589,67 @@ struct LeereSeite: View {
         }
         .padding(.top, notch.height)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Nichts läuft: der Player wie bei Alcove, nur leer (Richard 09.12.2026). Graues Feld mit Note statt Cover,
+/// „Nichts läuft“ in Grau, Punkte statt Wellenform, leere Zeitleiste mit Strichen, Knöpfe wie sonst
+struct LeererPlayer: View {
+    @ObservedObject var media: NowPlayingService
+    let notch: CGSize
+    @State private var device = AudioOutput.currentSymbol
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: notch.height + 1)
+            HStack(alignment: .top, spacing: 0) {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color(white: 0.11))
+                    .overlay(Image(systemName: "music.note").font(.system(size: 20, weight: .medium)).foregroundStyle(Color(white: 0.36)))
+                    .frame(width: 55.5, height: 55.5)
+                    .offset(y: -14.5)
+                    .frame(width: 55.5, height: 44, alignment: .top)
+                Text("Nichts läuft")
+                    .font(.system(size: 13.8, weight: .medium))
+                    .foregroundStyle(Color(white: 0.36))
+                    .padding(.leading, 17)
+                    .padding(.top, 3)
+                Spacer(minLength: 10)
+                Waveform(playing: false, color: Color(white: 0.36), height: 15, bar: 2.5, gap: 1.5)
+                    .padding(.top, 5.5)
+                    .padding(.trailing, 25)
+            }
+            .frame(height: 44)
+            .padding(.leading, 18)
+
+            HStack(spacing: 8.5) {
+                Text("-:--")
+                Capsule().fill(Color(white: 0.147)).frame(height: 6).frame(maxWidth: .infinity)
+                Text("--:--")
+            }
+            .font(.system(size: 10, weight: .medium).monospacedDigit())
+            .foregroundStyle(Color(white: 0.47))
+            .frame(height: 12)
+            .padding(.horizontal, 21.5)
+            .padding(.top, 10.5)
+
+            ZStack {
+                HStack(spacing: 18) {
+                    ControlButton(symbol: "backward.fill", size: 18) { media.previous() }
+                    ControlButton(symbol: "play.fill", size: 28) { media.togglePlayPause() }
+                    ControlButton(symbol: "forward.fill", size: 18) { media.next() }
+                }
+                Image(systemName: device == "laptopcomputer" ? "macbook" : device)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.47))
+                    .frame(width: 47, height: 46)
+                    .offset(x: 130.5)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 11.25)
+            .onAppear { device = AudioOutput.currentSymbol }
+            Spacer(minLength: 0)
+        }
     }
 }
 

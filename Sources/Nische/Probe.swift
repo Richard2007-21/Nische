@@ -65,6 +65,7 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: BatteryWatcher.farbe(level: level, sonst: AlcoveColor.iosGruen),
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        case "leer": model.media.probeLeeren()
         case "funktion":
             // „funktion:timer“ wie die eigene Taste der Funktion
             if p.count > 1 { model.zeigeFunktion(p.dropFirst().joined(separator: ":")) }

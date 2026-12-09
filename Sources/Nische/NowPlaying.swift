@@ -442,9 +442,16 @@ final class NowPlayingService: ObservableObject {
     // MARK: Steuerung
 
     func send(_ cmd: Int) { run(["send", String(cmd)]) }
+    /// Probelauf: so tun, als liefe nichts (leerer Player)
+    func probeLeeren() { track = nil }
+
     func togglePlayPause() {
         // Gezielt Abspielen (0) oder Pause (1): Umschalten (2) bieten nicht alle Quellen an (YouTube in Safari)
-        guard var t = track else { return }
+        guard var t = track else {
+            // Nichts läuft: Abspielen startet die zuletzt benutzte App wieder (leerer Player wie bei Alcove)
+            if let app = appControl { appCommand(app, "play") } else { send(0) }
+            return
+        }
         let wasPlaying = t.playing
         t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.playing.toggle()
         track = t
