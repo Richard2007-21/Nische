@@ -26,6 +26,11 @@ struct Track: Equatable {
     /// Freigegebene MediaRemote-Befehle (4/5 = Titel weiter/zurück, 17/18 = Sprung vor/zurück)
     var commands: Set<Int> = []
     var skipInterval: Double = 15
+    /// Sprung zurück (Podcasts: 15 s zurück, 30 s vor)
+    var backInterval: Double = 15
+    /// Tempi, die die Quelle anbietet (Podcasts: 0,8 … 2), und das eingestellte
+    var rates: [Double] = []
+    var preferredRate: Double?
 
     /// Wie bei Alcove: Bietet die Quelle Sprünge an (Videos, Podcasts), gibt es -15/+15 s, sonst Titel zurück/weiter.
     var prefersSeconds: Bool { commands.contains(17) || commands.contains(18) }
@@ -56,6 +61,8 @@ final class NowPlayingService: ObservableObject {
 
     /// Nur für den Probelauf (`--probe`): ein anderes Cover einsetzen, um die Wende-Animation aufzunehmen.
     func probeArtwork(_ image: NSImage?) { artwork = image }
+    /// Nur für `--render`: Player wie bei Apple Podcasts zeigen
+    func probePodcast() { podcast = true; podcastRate = track?.preferredRate ?? 1 }
 
     private var process: Process?
     private var lastArtworkHash: Int?
@@ -155,8 +162,15 @@ final class NowPlayingService: ObservableObject {
         for c in p["supportedCommands"] as? [[String: Any]] ?? [] {
             guard (c["enabled"] as? Bool) ?? true, let id = c["id"] as? Int else { continue }
             t2.commands.insert(id)
-            if id == 17, let o = c["options"] as? [String: Any],
-               let iv = (o["kMRMediaRemoteOptionSkipInterval"] as? [Double])?.first { t2.skipInterval = iv }
+            let o = c["options"] as? [String: Any] ?? [:]
+            // Podcasts meldet die Sprünge als „PreferredIntervals“ (zurück 15, vor 30)
+            let iv = ((o["kMRMediaRemoteCommandInfoPreferredIntervalsKey"] ?? o["kMRMediaRemoteOptionSkipInterval"]) as? [Double])?.first
+            if id == 17, let iv { t2.skipInterval = iv }
+            if id == 18, let iv { t2.backInterval = iv }
+            if id == 19 {
+                t2.rates = (o["kMRMediaRemoteCommandInfoSupportedPlaybackRates"] as? [Double] ?? []).map { ($0 * 100).rounded() / 100 }
+                t2.preferredRate = (o["kMRMediaRemoteCommandInfoPreferredPlaybackRate"] as? Double).map { ($0 * 100).rounded() / 100 }
+            }
         }
         let t = t2
         let changed = t.identity != lastIdentity
@@ -191,6 +205,16 @@ final class NowPlayingService: ObservableObject {
     /// Was „Jetzt läuft“ des Systems zuletzt meldete (Cover als Ersatz, wenn die App selbst keins liefert)
     private var systemBundle = ""
     private var systemArtwork: PreparedArtwork?
+
+    /// Quelle Apple Music, aber gerade läuft Apple Podcasts: dann zeigt und steuert der Player
+    /// „Jetzt läuft“ des Systems (Podcasts kennt kein AppleScript).
+    @Published private(set) var podcast = false
+    static let podcastsBundle = MediaApp.podcastsBundleID
+    /// Tempo des Podcasts (beim Pausieren meldet Podcasts Rate 0, darum gemerkt)
+    @Published private(set) var podcastRate: Double = 1
+    static let podcastRates: [Double] = [0.8, 1, 1.3, 1.5, 1.8, 2]
+    /// Steuert der Player gerade die gewählte App per AppleScript (nicht den Podcast)?
+    private var appControl: MediaApp? { podcast ? nil : MediaApp.chosen }
 
     private func watchApps() {
         guard !watching else { return }
@@ -234,7 +258,7 @@ final class NowPlayingService: ObservableObject {
 
     private func clear() {
         track = nil; artwork = nil; lastArtworkHash = nil; lastIdentity = nil
-        favorite = nil; appArtwork = nil; artworkRetry = nil
+        favorite = nil; appArtwork = nil; artworkRetry = nil; podcast = false
     }
 
     private func startAppTimer() {
@@ -255,6 +279,10 @@ final class NowPlayingService: ObservableObject {
             systemBundle = bundle
             if let art { systemArtwork = art }
         }
+        if MediaApp.chosen == .music {
+            fromSystemPodcast(p, bundle: bundle, art)
+            return
+        }
         guard MediaApp.chosen == nil else { return }
         let before = lastIdentity
         apply(p, prepared: art)
@@ -263,6 +291,33 @@ final class NowPlayingService: ObservableObject {
         } else {
             favorite = nil
         }
+    }
+
+    /// Quelle Apple Music: Meldungen von Apple Podcasts übernehmen, sobald dort etwas abspielt
+    /// (oder Musik gerade nicht läuft). Musik übernimmt wieder, sobald sie abspielt.
+    private func fromSystemPodcast(_ p: [String: Any], bundle: String, _ art: PreparedArtwork?) {
+        let title = p["title"] as? String ?? ""
+        guard bundle == Self.podcastsBundle, !title.isEmpty else {
+            if podcast { podcast = false; clear(); refreshApp() }
+            return
+        }
+        let playing = p["playing"] as? Bool ?? false
+        guard podcast || playing || track?.playing != true else { return }
+        if !podcast { podcast = true; favorite = nil }
+        apply(p, prepared: art ?? (p["artworkKey"] as? Int != lastArtworkHash ? systemArtwork : nil))
+        if let r = track?.preferredRate { podcastRate = r }
+        else if playing, let r = p["playbackRate"] as? Double, r > 0 { podcastRate = r }
+    }
+
+    /// Podcast-Tempo weiterschalten, wie in der Podcasts-App: 1× → 1,3× → 1,5× → 1,8× → 2× → 0,8×
+    func cyclePodcastRate() {
+        let offered = track?.rates ?? []
+        let rates = offered.isEmpty ? Self.podcastRates : offered
+        let i = rates.firstIndex { abs($0 - podcastRate) < 0.01 } ?? (rates.firstIndex(of: 1) ?? 0)
+        let r = rates[(i + 1) % rates.count]
+        podcastRate = r
+        if var t = track, t.playing { t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.rate = r; track = t }
+        run(["speed", String(Int((r * 100).rounded()))])
     }
 
     /// Musik oder Spotify hat einen Wechsel gemeldet
@@ -286,11 +341,16 @@ final class NowPlayingService: ObservableObject {
     private func refreshApp() {
         guard let app = MediaApp.chosen else { return }
         guard app.running else {
-            if track != nil { clear() }
+            if track != nil, !podcast { clear() }
             return
         }
         MediaAppScripts.shared.read(app, knownID: appArtwork?.id) { [weak self] state in
             guard let self, MediaApp.chosen == app else { return }
+            if self.podcast {
+                // Der Podcast bleibt, bis Musik selbst abspielt
+                guard state?.playing == true else { return }
+                self.podcast = false
+            }
             guard let state else {
                 if self.track != nil { self.clear() }
                 return
@@ -350,17 +410,17 @@ final class NowPlayingService: ObservableObject {
         let wasPlaying = t.playing
         t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.playing.toggle()
         track = t
-        if let app = MediaApp.chosen { appCommand(app, wasPlaying ? "pause" : "play"); return }
+        if let app = appControl { appCommand(app, wasPlaying ? "pause" : "play"); return }
         if t.commands.contains(wasPlaying ? 1 : 0) || t.commands.isEmpty { send(wasPlaying ? 1 : 0) } else { send(2) }
     }
     func next() {
-        if let app = MediaApp.chosen { appCommand(app, "next track"); return }
+        if let app = appControl { appCommand(app, "next track"); return }
         if let t = track, t.prefersSeconds { skip(t.skipInterval) } else { send(4) }
     }
     func previous() {
         // Musik: „back track“ springt wie die Taste erst an den Anfang, dann zum Titel davor (Spotify macht das von selbst)
-        if let app = MediaApp.chosen { appCommand(app, app == .music ? "back track" : "previous track"); return }
-        if let t = track, t.prefersSeconds { skip(-t.skipInterval) } else { send(5) }
+        if let app = appControl { appCommand(app, app == .music ? "back track" : "previous track"); return }
+        if let t = track, t.prefersSeconds { skip(-t.backInterval) } else { send(5) }
     }
     private func skip(_ d: Double) {
         guard let t = track else { return }
@@ -368,7 +428,7 @@ final class NowPlayingService: ObservableObject {
     }
     func seek(to seconds: Double) {
         if var t = track { t.elapsed = seconds; t.timestamp = Date(); track = t }
-        if let app = MediaApp.chosen { appCommand(app, "set player position to \(seconds)"); return }
+        if let app = appControl { appCommand(app, "set player position to \(seconds)"); return }
         run(["seek", String(Int(seconds * 1_000_000))])
     }
     func toggleShuffle() {

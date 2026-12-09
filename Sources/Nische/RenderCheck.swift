@@ -41,6 +41,24 @@ enum RenderCheck {
         model.hud = HUDState(kind: .brightness, level: 0.3, muted: false); model.forceShown(.hud); shot("3-hud-helligkeit")
         model.hud = nil
         model.forceShown(.expanded); shot("4-offen-musik")
+        // Apple Podcasts bei Quelle Apple Music: Tempo, 15 zurück, 30 vor
+        media.apply([
+            "title": "#274 Utopien gesucht", "artist": "Lanz + Precht", "bundleIdentifier": MediaApp.podcastsBundleID,
+            "duration": 3800.0, "elapsedTime": 2077.0, "timestamp": ISO8601DateFormatter().string(from: Date()),
+            "playbackRate": 0.0, "playing": false, "artworkData": png.base64EncodedString(),
+            "supportedCommands": [
+                ["id": 17, "enabled": true, "options": ["kMRMediaRemoteCommandInfoPreferredIntervalsKey": [30.0]]],
+                ["id": 18, "enabled": true, "options": ["kMRMediaRemoteCommandInfoPreferredIntervalsKey": [15.0]]],
+                ["id": 19, "enabled": true, "options": ["kMRMediaRemoteCommandInfoPreferredPlaybackRate": 1.0]],
+            ],
+        ])
+        media.probePodcast(); shot("4b-offen-podcast")
+        media.apply([
+            "title": "Midnight City", "artist": "M83", "album": "Hurry Up, We're Dreaming",
+            "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
+            "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
+            "artworkData": png.base64EncodedString(),
+        ])
         media.apply([:]); shot("5-offen-leer")
         model.forceShown(.closed); shot("6-zu")
         model.notice = Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging, trailing: .battery(level: 64, charging: true))

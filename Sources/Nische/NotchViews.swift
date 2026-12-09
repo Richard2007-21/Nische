@@ -619,11 +619,15 @@ struct ControlsRow: View {
         ZStack {
             HStack(spacing: 18) {
                 // Größen an Alcove gemessen: Pfeile 25 × 15 pt, Pause 18 × 24,5 pt
-                ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : "gobackward.15", size: 18) { media.previous() }
+                ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : skipSymbol("gobackward", track.backInterval), size: 18) { media.previous() }
                 ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 28) { media.togglePlayPause() }
-                ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : "goforward.15", size: 18) { media.next() }
+                ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : skipSymbol("goforward", track.skipInterval), size: 18) { media.next() }
             }
-            if track.bundleID == MediaApp.music.bundleID {
+            if media.podcast {
+                // Apple Podcasts: links das Tempo (1×, 1,25× …), wie in der Podcasts-App
+                ControlButton(symbol: "", size: 15, text: rateText(media.podcastRate)) { media.cyclePodcastRate() }
+                    .offset(x: -130.5)
+            } else if track.bundleID == MediaApp.music.bundleID {
                 // Läuft Apple Music, steht links immer der Stern (Favorit), wie bei Alcove
                 ControlButton(symbol: media.favorite == true ? "star.fill" : "star", size: 17, dim: media.favorite != true) { media.toggleFavorite() }
                     .offset(x: -130.5)
@@ -642,6 +646,18 @@ struct ControlsRow: View {
         }
         .frame(maxWidth: .infinity)
         .onAppear { device = AudioOutput.currentSymbol }
+    }
+
+    /// SF-Symbole für Sprünge gibt es nur für bestimmte Sekunden (z. B. 15 und 30)
+    private func skipSymbol(_ base: String, _ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        return [5, 10, 15, 30, 45, 60, 75, 90].contains(s) ? "\(base).\(s)" : "\(base).15"
+    }
+
+    private func rateText(_ r: Double) -> String {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "de_DE"); f.minimumFractionDigits = 0; f.maximumFractionDigits = 2
+        return (f.string(from: NSNumber(value: r)) ?? "1") + "×"
     }
 
     /// Zusätzlicher Knopf links (wie Alcoves Wahl: Mischen, Wiederholen, Kopieren)
@@ -712,12 +728,16 @@ struct ControlButton: View {
     let symbol: String
     let size: CGFloat
     var dim = false
+    /// Statt eines Symbols ein kurzer Text (Podcast-Tempo „1×“)
+    var text: String? = nil
     let action: () -> Void
     @State private var hover = false
     @State private var pressed = false
 
     var body: some View {
-        Image(systemName: symbol)
+        Group {
+            if let text { Text(text).monospacedDigit() } else { Image(systemName: symbol) }
+        }
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(dim && !hover ? Color(white: 0.47) : .white)
             .contentTransition(.symbolEffect(.replace))

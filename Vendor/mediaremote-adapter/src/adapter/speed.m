@@ -18,7 +18,14 @@ void adapter_speed(int speed) {
         failf(@"Negative values are not allowed: %d", speed);
     }
 
-    g_mediaRemote.setPlaybackSpeed(speed);
+    // Nische: Tempo in Prozent (150 = 1,5x), als Befehl „Wiedergaberate ändern“ (19).
+    // setPlaybackSpeed kennt nur ganze Zahlen; Podcasts brauchen 1,25x und 1,5x.
+    NSDictionary *options = @{
+        @"kMRMediaRemoteOptionPlaybackRate" : @((float)speed / 100.0f)
+    };
+    if (!g_mediaRemote.sendCommand((MRCommand)19, options)) {
+        failf(@"Failed to change playback rate to %d%%", speed);
+    }
 
     waitForCommandCompletion();
 }

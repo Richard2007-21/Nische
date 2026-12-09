@@ -17,6 +17,8 @@ enum MediaApp: String {
     var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
 
     /// Die in den Einstellungen gewählte App; nil bei „Jetzt läuft“
+    /// Apple Podcasts (ohne AppleScript): läuft bei Quelle Apple Music über „Jetzt läuft“ mit
+    static let podcastsBundleID = "com.apple.podcasts"
     static var chosen: MediaApp? { MediaApp(rawValue: Pref.string(Pref.mediaSource)) }
 }
 
