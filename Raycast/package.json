@@ -1,0 +1,46 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "nische-diktat",
+  "title": "Nische Diktat",
+  "description": "Durchsucht den Verlauf der Diktate aus Nische, kopiert oder fügt sie ein.",
+  "icon": "icon.png",
+  "author": "richard2007",
+  "categories": ["Productivity"],
+  "license": "MIT",
+  "platforms": ["macOS"],
+  "commands": [
+    {
+      "name": "verlauf",
+      "title": "Diktat-Verlauf",
+      "subtitle": "Nische",
+      "description": "Zeigt die letzten Diktate aus Nische zum Kopieren und Einfügen.",
+      "mode": "view"
+    },
+    {
+      "name": "letztes-einfuegen",
+      "title": "Letztes Diktat einfügen",
+      "subtitle": "Nische",
+      "description": "Fügt das zuletzt diktierte Stück in die vorderste App ein.",
+      "mode": "no-view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.15.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.6.0"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "fix-lint": "ray lint --fix",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}
