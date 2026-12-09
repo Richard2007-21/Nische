@@ -93,8 +93,8 @@ enum Pref {
     static let hudDuration = "hudDuration"
     static let hudShowPercentage = "hudShowPercentage"
     static let hudProgressStyle = "hudProgressStyle" // stylized, white, accent
-    static let brightnessSpeed = "brightnessSpeed" // alt, nur noch zum Übernehmen in animationTempo
-    /// Tempo aller Animationen (Allgemein): "smooth" (weich, langsamer), "fast" (wie Alcove), "instant" (ohne)
+    static let brightnessSpeed = "brightnessSpeed" // alt, wird nicht mehr gelesen
+    /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer), "fast" (wie Alcove), "instant" (ohne)
     static let animationTempo = "animationTempo"
 
     // KI

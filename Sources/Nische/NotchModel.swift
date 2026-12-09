@@ -29,7 +29,7 @@ enum Motion {
         }
     }
 
-    /// Für `.transaction` an der Wurzel von Notch und Einstellungen: gilt so für jede Animation darunter
+    /// Für `.transaction` an der Wurzel der Notch: gilt so für jede Animation darunter (nicht für die Einstellungen)
     static func tempo(_ t: inout Transaction) {
         switch Pref.string(Pref.animationTempo) {
         case "smooth": t.animation = t.animation?.speed(1 / 1.4)

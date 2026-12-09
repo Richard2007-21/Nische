@@ -219,11 +219,9 @@ final class HUDService {
 
     private func animateBrightness(to target: Double) {
         brightnessTimer?.invalidate()
-        let speed = Pref.string(Pref.animationTempo)
-        if speed == "instant" {
-            SystemBrightness.brightness = target; brightnessTarget = nil; return
-        }
-        let duration = speed == "smooth" ? 0.35 : 0.12
+        // Immer zügig und weich übergehend (Richard 09.12.2026: keine eigene Einstellung, und das Tempo der
+        // Animationen unter Allgemein gilt nur für die Notch)
+        let duration = 0.12
         let start = SystemBrightness.brightness
         let began = Date()
         brightnessTimer = Timer.scheduledTimer(withTimeInterval: 1 / 120, repeats: true) { [weak self] t in

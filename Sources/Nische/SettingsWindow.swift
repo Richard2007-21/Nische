@@ -308,10 +308,6 @@ struct SettingsRoot: View {
     @ObservedObject private var plugins = PluginHost.shared
 
     var body: some View {
-        inhalt.transaction { Motion.tempo(&$0) }
-    }
-
-    private var inhalt: some View {
         HStack(spacing: 0) {
             sidebar
                 .frame(width: 225)
@@ -573,7 +569,7 @@ private struct GeneralPane: View {
                 }
             }
 
-            SettingsSection("Animationen", note: "Gilt für die ganze Notch, die Einstellungen und das Ändern der Helligkeit. „Schnell“ ist das Tempo von Alcove.") {
+            SettingsSection("Animationen", note: "Wie schnell die Notch auf- und zugeht und Anzeigen ein- und ausblendet. „Schnell“ ist das Tempo von Alcove.") {
                 TilePicker(selection: $tempo, options: [("smooth", "Weich"), ("fast", "Schnell"), ("instant", "Sofort")], dark: false) { v, on in
                     Image(systemName: v == "smooth" ? "tortoise.fill" : v == "fast" ? "hare.fill" : "bolt.fill")
                         .font(.system(size: 15, weight: .semibold))
