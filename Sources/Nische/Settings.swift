@@ -63,6 +63,11 @@ enum Pref {
     static let enableNowPlaying = "enableNowPlaying"
     /// Mit zwei Fingern zur Seite wischen: zwischen den Funktionen der geöffneten Notch wechseln
     static let swipeToPage = "swipeToPage"
+    /// Seiten der offenen Notch wechseln (Richard 09.12.2026): „vertikal“ wie Alcove (nach unten = nächste,
+    /// nach oben = vorige, Notch dehnt sich mit, Wechsel beim Loslassen), „horizontal“ (zur Seite) oder „aus“
+    static let seitenWechsel = "seitenWechsel"
+    /// Bei vertikalem Seitenwechsel: zur Seite wischen wechselt den Song
+    static let swipeToSkip = "swipeToSkip"
     /// Eigener Timer in der Notch (Seite zum Stellen, Live-Aktivität beim Laufen)
     static let timerAn = "timerAn"
     static let timerLetzteDauer = "timerLetzteDauer"
@@ -175,6 +180,8 @@ enum Pref {
             hourlyChime: false,
             enableNowPlaying: true,
             swipeToPage: true,
+            seitenWechsel: "vertikal",
+            swipeToSkip: true,
             timerAn: true,
             artworkFlip: true,
             nowPlayingColor: "artwork",

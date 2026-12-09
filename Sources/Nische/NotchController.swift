@@ -292,13 +292,20 @@ final class NotchController {
 
     // MARK: Gesten
 
+    /// Seitenwechsel nach unten/oben (wie Alcove): Richtung, die beim Loslassen gilt (Schwelle erreicht), sonst 0
+    private var seitenZiel = 0
+
     private func scrolled(_ e: NSEvent) {
         guard e.hasPreciseScrollingDeltas else { return }
-        if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false }
+        if e.phase == .began || e.phase == .mayBegin { scrollAccum = .zero; scrollLocked = false; seitenZiel = 0 }
         if e.momentumPhase != [] { return }
         if e.phase == .ended || e.phase == .cancelled {
+            // Vertikaler Seitenwechsel: erst beim Loslassen, wenn die Schwelle (mit Vibration) erreicht war
+            if seitenZiel != 0, e.phase == .ended, model.expanded { model.blaettern(seitenZiel) }
+            seitenZiel = 0
             scrollAccum = .zero; scrollLocked = false
             withAnimation(Motion.close) { model.pull = 0 }
+            withAnimation(.spring(duration: 0.32, bounce: 0.25)) { model.seitenZug = 0 }
             return
         }
         guard !scrollLocked else { return }
@@ -306,7 +313,12 @@ final class NotchController {
         scrollAccum.height += e.scrollingDeltaY
         let natural = e.isDirectionInvertedFromDevice
         let dy = natural ? scrollAccum.height : -scrollAccum.height // > 0 = Finger nach unten
+        let dx = natural ? scrollAccum.width : -scrollAccum.width   // > 0 = Finger nach rechts
         let vertical = abs(scrollAccum.height) > abs(scrollAccum.width)
+        let wechsel = Pref.string(Pref.seitenWechsel)
+
+        if vertical, model.expanded, wechsel == "vertikal", seitenWechselVertikal(dy) { return }
+
         if Pref.bool(Pref.swipeToToggle), vertical {
             // Mitziehen bis zur Schwelle, dann auslösen
             let p = max(-1, min(1, dy / 40))
@@ -326,12 +338,46 @@ final class NotchController {
                 withAnimation(Motion.open) { model.pull = 0 }
                 model.setExpanded(dy > 0)
             }
-        } else if !vertical, Pref.bool(Pref.swipeToPage), model.expanded, abs(scrollAccum.width) > 40 {
-            // Zur Seite wischen wechselt nur die Funktion, nicht mehr den Song (Richard 07.12.2026)
-            scrollLocked = true
-            let dx = natural ? scrollAccum.width : -scrollAccum.width   // > 0 = Finger nach rechts
-            model.blaettern(dx > 0 ? -1 : 1)
+        } else if !vertical, abs(scrollAccum.width) > 40 {
+            if wechsel == "horizontal", model.expanded {
+                // Zur Seite wischen wechselt die Funktion
+                scrollLocked = true
+                model.blaettern(dx > 0 ? -1 : 1)
+            } else if wechsel != "horizontal", Pref.bool(Pref.swipeToSkip), songWischbar {
+                // Zur Seite wischen wechselt den Song (wieder da, Richard 09.12.2026): nach links = nächster
+                scrollLocked = true
+                dx < 0 ? model.media.next() : model.media.previous()
+                Haptics.tap()
+            }
         }
+    }
+
+    /// Ist gerade Musik zu sehen (offen auf der Musik-Seite oder klein in der Notch)?
+    private var songWischbar: Bool {
+        guard model.media.track != nil else { return false }
+        if model.expanded { return model.aktuelleSeite == .media }
+        return model.showsCompactMedia
+    }
+
+    /// Offen nach unten/oben wischen: Die Notch dehnt sich mit, an der Schwelle vibriert es, beim Loslassen wird
+    /// gewechselt. Auf der ersten Seite schließt nach oben wischen wie bisher (false = nicht behandelt).
+    private func seitenWechselVertikal(_ dy: CGFloat) -> Bool {
+        let seiten = model.seiten
+        let i = seiten.firstIndex(of: model.aktuelleSeite) ?? 0
+        let richtung = dy > 0 ? 1 : -1
+        let moeglich = seiten.indices.contains(i + richtung)
+        // Erste Seite, nach oben: wie bisher schließen
+        if richtung < 0, !moeglich { return false }
+        let schwelle: CGFloat = 45
+        // Bis zur Schwelle folgt die Notch dem Finger, danach nur noch wenig (Gummiband); ohne Ziel kaum
+        var p = dy / schwelle
+        if abs(p) > 1 { p = (p > 0 ? 1 : -1) * (1 + (abs(p) - 1) * 0.15) }
+        if !moeglich { p *= 0.3 }
+        withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.85)) { model.seitenZug = max(-1.2, min(1.2, p)) }
+        let erreicht = moeglich && abs(dy) >= schwelle
+        if erreicht, seitenZiel == 0 { Haptics.tap() }
+        seitenZiel = erreicht ? richtung : 0
+        return true
     }
 
     // MARK: Vollbild

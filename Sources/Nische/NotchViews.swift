@@ -496,14 +496,24 @@ struct ExpandedView: View {
         // zur Seite wischen oder Tab wechselt zur nächsten Funktion (Richard 07.12.2026).
         let seite = model.aktuelleSeite
         let von: Edge = model.seitenRichtung > 0 ? .trailing : .leading
+        let vertikal = Pref.string(Pref.seitenWechsel) != "horizontal"
         ZStack(alignment: .top) {
             inhalt(seite)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .id(seite)
-                .transition(.push(from: von))
+                .transition(vertikal ? Self.unschaerfe(model.seitenRichtung) : .push(from: von))
         }
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Wie Alcove: Die alte Seite verschwimmt und blendet aus, die neue blendet scharf ein; dazu ein
+    /// kleiner Versatz in Wischrichtung.
+    static func unschaerfe(_ richtung: Int) -> AnyTransition {
+        let d = CGFloat(richtung > 0 ? 1 : -1) * 6
+        return .asymmetric(
+            insertion: .modifier(active: Verschwommen(blur: 10, opacity: 0, y: d), identity: Verschwommen(blur: 0, opacity: 1, y: 0)),
+            removal: .modifier(active: Verschwommen(blur: 10, opacity: 0, y: -d), identity: Verschwommen(blur: 0, opacity: 1, y: 0)))
     }
 
     @ViewBuilder
@@ -993,5 +1003,15 @@ struct AppIcon: View {
         } else {
             Circle().fill(Palette.secondary).frame(width: size * 0.4, height: size * 0.4)
         }
+    }
+}
+
+/// Unschärfe, Deckkraft und Versatz für den Seitenwechsel (ExpandedView.unschaerfe)
+private struct Verschwommen: ViewModifier {
+    let blur: CGFloat
+    let opacity: Double
+    let y: CGFloat
+    func body(content: Content) -> some View {
+        content.blur(radius: blur).opacity(opacity).offset(y: y)
     }
 }

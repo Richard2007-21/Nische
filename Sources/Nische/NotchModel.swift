@@ -105,6 +105,9 @@ final class NotchModel: ObservableObject {
     private var releaseLater: DispatchWorkItem?
     /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm, wie bei Alcove
     @Published var pull: CGFloat = 0
+    /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1, wie Alcove): Die Notch dehnt sich
+    /// etwas mit (nach unten länger, nach oben kürzer); gewechselt wird erst beim Loslassen.
+    @Published var seitenZug: CGFloat = 0
     @Published var notchSize = CGSize(width: 179, height: 32)
     @Published var hidden = false
     /// Bildschirm gesperrt (Sperrbildschirm.swift)
@@ -374,6 +377,10 @@ final class NotchModel: ObservableObject {
             default: s.width += 12.75; s.height += 4
             }
         }
+        if seitenZug != 0, shown == .expanded {
+            // An Alcove gemessen: nach unten bis gut 3,5 pt länger, nach oben bis 6,5 pt kürzer, Breite bleibt
+            s.height += seitenZug * (seitenZug > 0 ? 4 : 6.5)
+        }
         if pull != 0 {
             // Zu: nach unten ziehen macht sie größer. Offen: nach oben ziehen staucht sie etwas.
             s.width += 16 * pull; s.height += 14 * pull
@@ -614,9 +621,11 @@ final class NotchModel: ObservableObject {
         let ziel = da[(i + richtung + da.count) % da.count]
         seitenRichtung = richtung
         Probe.log("Seite: \(ziel)")
-        // Erst die Richtung zeichnen lassen, dann wechseln: so schiebt die alte Seite in die richtige Richtung hinaus
+        // Erst die Richtung zeichnen lassen, dann wechseln: so schiebt die alte Seite in die richtige Richtung hinaus.
+        // Vertikal wie Alcove: kurzes Überblenden mit Unschärfe (gemessen gut 0,2 s)
+        let vertikal = Pref.string(Pref.seitenWechsel) != "horizontal"
         DispatchQueue.main.async { [weak self] in
-            withAnimation(.spring(duration: 0.38, bounce: 0.12)) { self?.openSource = ziel }
+            withAnimation(vertikal ? .easeOut(duration: 0.24) : .spring(duration: 0.38, bounce: 0.12)) { self?.openSource = ziel }
         }
         Haptics.tap()
         return true
