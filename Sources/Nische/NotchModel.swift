@@ -107,6 +107,8 @@ final class NotchModel: ObservableObject {
     @Published var pull: CGFloat = 0
     @Published var notchSize = CGSize(width: 179, height: 32)
     @Published var hidden = false
+    /// Bildschirm gesperrt (Sperrbildschirm.swift)
+    @Published var gesperrt = false
     /// Mission Control ist offen (nur geprüft, wenn „In Mission Control ausblenden“ an ist)
     @Published var inMissionControl = false
     /// Wirklich nichts zeigen: im Vollbild und beim Spielen auch keine KI-Anzeige, keinen Timer, keine Musik.
@@ -520,7 +522,10 @@ final class NotchModel: ObservableObject {
     func showNotice(_ n: Notice, duration: Double) {
         notice = n
         noticeHide?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.notice = nil; self?.update() }
+        let w = DispatchWorkItem { [weak self] in
+            self?.notice = nil; self?.update()
+            Sperrbildschirm.shared.nachMitteilung()
+        }
         noticeHide = w
         DispatchQueue.main.asyncAfter(deadline: .now() + max(1, duration), execute: w)
         update()

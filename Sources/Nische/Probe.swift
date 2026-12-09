@@ -65,6 +65,9 @@ enum Probe {
             model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: BatteryWatcher.farbe(level: level, sonst: AlcoveColor.iosGruen),
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
+        case "sperre":
+            // „sperre:an“ / „sperre:aus“ wie Sperren und Entsperren (ohne den Bildschirm wirklich zu sperren)
+            if p.count > 1, p[1] == "an" { Sperrbildschirm.shared.gesperrt() } else { Sperrbildschirm.shared.entsperrt() }
         case "kopfhoerer":
             // „kopfhoerer“ oder „kopfhoerer:schwach“: Meldung mit dem echten Akku der verbundenen Kopfhörer
             KopfhoererAkku.lesen(name: "") { akku in

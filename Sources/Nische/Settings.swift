@@ -35,6 +35,8 @@ enum Pref {
     static let connectivityWarn = "connectivityWarn"
     static let connectivityThreshold = "connectivityThreshold"
     static let connectivitySound = "connectivitySound"
+    static let enableLockScreen = "enableLockScreen"
+    static let lockIcon = "lockIcon"
     static let volumeDuration = "volumeDuration"
     static let brightnessDuration = "brightnessDuration"
     static let enableCalendar = "enableCalendar"
@@ -143,6 +145,8 @@ enum Pref {
             connectivityWarn: true,
             connectivityThreshold: 20.0,
             connectivitySound: true,
+            enableLockScreen: true,
+            lockIcon: true,
             volumeDuration: 1.5,
             brightnessDuration: 1.5,
             enableCalendar: true,

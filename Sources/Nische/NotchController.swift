@@ -136,7 +136,7 @@ final class NotchController {
         let t = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let check = Pref.bool(Pref.hideInMissionControl) && self.model.shown != .closed && !self.model.hidden
+                let check = Pref.bool(Pref.hideInMissionControl) && self.model.shown != .closed && !self.model.hidden && !self.model.gesperrt
                 let active = check && self.missionControlActive()
                 if self.model.inMissionControl != active {
                     withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = active }
@@ -193,6 +193,12 @@ final class NotchController {
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         // Nach jeder Änderung am Fenster wieder in den festen Raum legen (siehe FixedSpace)
+        FixedSpace.shared.hold(panel)
+    }
+
+    /// Sperrbildschirm: Fenster wieder ganz nach vorn und in den festen Raum
+    func nachVorn() {
+        panel.orderFrontRegardless()
         FixedSpace.shared.hold(panel)
     }
 
@@ -317,6 +323,8 @@ final class NotchController {
     // MARK: Vollbild
 
     private func updateFullscreen() {
+        // Gesperrt: Der Sperrbildschirm sieht wie ein Vollbild aus, zählt aber nicht (Sperrbildschirm.swift)
+        if model.gesperrt { model.hidden = !Pref.bool(Pref.enableLockScreen); return }
         guard let app = NSWorkspace.shared.frontmostApplication else { model.hidden = false; return }
         // Beim Spielen ausblenden: App gehört zur Kategorie Spiele
         if Pref.bool(Pref.hideWhileGaming), let url = app.bundleURL,

@@ -52,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         battery.start()
         output.onNotice = { [weak self] n in self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration)) }
         output.start()
+        Sperrbildschirm.shared.nachVorn = { [weak self] in self?.controller?.nachVorn() }
+        Sperrbildschirm.shared.start(model)
         model.calendar.onSoon = { [weak self] e in
             let mins = max(1, Int((e.start.timeIntervalSinceNow / 60).rounded()))
             self?.model.showNotice(Notice(symbol: "calendar", label: "In \(mins) Min", tint: e.color,
