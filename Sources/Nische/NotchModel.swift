@@ -143,8 +143,11 @@ final class NotchModel: ObservableObject {
     /// Wirklich nichts zeigen: im Vollbild und beim Spielen auch keine KI-Anzeige, keinen Timer, keine Musik.
     /// Nur das Diktat bleibt sichtbar, damit man sieht, dass aufgenommen wird (Richard 08.12.2026).
     /// Dazu gehört die kurze Bestätigung „an die KI gesendet“ (App-Symbol und Papierflieger).
+    /// Lautstärke und Helligkeit erscheinen auch im Vollbild und beim Spielen (Richard 09.12.2026), nur nicht
+    /// auf dem Sperrbildschirm, wenn die Notch dort aus ist.
     var unsichtbar: Bool {
-        inMissionControl || (hidden && shown != .dictation && !(shown == .notice && noticeContent?.app != nil))
+        inMissionControl || (hidden && shown != .dictation && !(shown == .notice && noticeContent?.app != nil)
+                             && !(shown == .hud && !gesperrt))
     }
 
     let media: NowPlayingService
