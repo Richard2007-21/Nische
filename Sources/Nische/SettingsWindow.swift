@@ -95,7 +95,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .calendar: "Kalender"
         case .display: "Display"
         case .sound: "Ton"
-        case .nowPlaying: "Now Playing"
+        case .nowPlaying: "Jetzt läuft"
         case .ai: "KI-Status"
         case .lockScreen: "Sperrbildschirm"
         case .dictation: "Diktat"
@@ -111,7 +111,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .battery: "bolt.fill"
         case .connectivity: "headphones"
         case .focus: "moon.fill"
-        case .calendar: "calendar"
+        case .calendar: KalenderIcon.name
         case .display: "sun.max.fill"
         case .sound: "speaker.wave.3.fill"
         case .nowPlaying: JetztLaeuftIcon.name
@@ -163,6 +163,8 @@ struct SymbolTile: View {
     var body: some View {
         if symbol == JetztLaeuftIcon.name {
             JetztLaeuftIcon(size: size)
+        } else if symbol == KalenderIcon.name {
+            KalenderIcon(size: size)
         } else {
             kachel
         }
@@ -199,6 +201,35 @@ struct JetztLaeuftIcon: View {
     static let verlauf = LinearGradient(
         colors: [Color(red: 1, green: 0.58, blue: 0.2), Color(red: 0.98, green: 0.24, blue: 0.4), Color(red: 0.78, green: 0.2, blue: 0.72)],
         startPoint: .init(x: 0.5, y: 0.2), endPoint: .init(x: 0.5, y: 0.8))
+}
+
+/// Kalenderblatt wie in macOS: weiße Kachel, roter Streifen oben, darunter der heutige Tag
+struct KalenderIcon: View {
+    static let name = "nische.kalender"
+    var size: CGFloat = 22
+
+    var body: some View {
+        TimelineView(.everyMinute) { kontext in
+            let tag = Calendar.current.component(.day, from: kontext.date)
+            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                .fill(LinearGradient(colors: [.white, Color(white: 0.94)], startPoint: .top, endPoint: .bottom))
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [Color(red: 1, green: 0.36, blue: 0.42), Color(red: 0.98, green: 0.22, blue: 0.32)], startPoint: .top, endPoint: .bottom))
+                        .frame(height: size * 0.27)
+                }
+                .overlay {
+                    Text("\(tag)")
+                        .font(.system(size: size * 0.5, weight: .medium))
+                        .foregroundStyle(Color(white: 0.22))
+                        .minimumScaleFactor(0.5)
+                        .offset(y: size * 0.12)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+                .frame(width: size, height: size)
+                .iconTileShadow(size: size)
+        }
+    }
 }
 
 /// Vier Balken, jeder kürzer als der vorige, dann ein Punkt
@@ -362,6 +393,8 @@ struct MasterToggle: View {
             HStack(spacing: 8) {
                 if pane.symbol == JetztLaeuftIcon.name {
                     JetztLaeuftBalken().fill(JetztLaeuftIcon.verlauf).frame(width: 16, height: 16)
+                } else if pane.symbol == KalenderIcon.name {
+                    KalenderIcon(size: 15).frame(width: 16)
                 } else {
                     Image(systemName: pane.symbol)
                         .font(.system(size: 12, weight: .semibold))

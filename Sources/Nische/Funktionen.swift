@@ -161,7 +161,7 @@ enum Funktionen {
         switch id {
         case "media": return JetztLaeuftIcon.name
         case "ai": return "text.bubble.fill"
-        case "kalender": return "calendar"
+        case "kalender": return KalenderIcon.name
         case "timer": return "timer"
         default:
             let p = String(id.dropFirst(7))
@@ -316,6 +316,8 @@ struct FunktionenPane: View {
             }
             if e.id == "media" {
                 JetztLaeuftIcon(size: 22)
+            } else if e.id == "kalender" {
+                KalenderIcon(size: 22)
             } else {
                 Image(systemName: Funktionen.symbol(e.id))
                     .font(.system(size: 11, weight: .semibold))
