@@ -66,6 +66,7 @@ enum Pref {
     static let artworkFlip = "artworkFlip"
     static let nowPlayingColor = "nowPlayingColor" // artwork, mono
     static let compactWaveform = "compactWaveform"
+    static let liveWaveform = "liveWaveform"
     /// Beim Titelwechsel kurz den neuen Titel unter der Notch zeigen
     static let trackPeek = "trackPeek"
 
@@ -169,6 +170,7 @@ enum Pref {
             artworkFlip: true,
             nowPlayingColor: "artwork",
             compactWaveform: true,
+            liveWaveform: true,
             trackPeek: true,
             enableVolume: true,
             enableBrightness: true,

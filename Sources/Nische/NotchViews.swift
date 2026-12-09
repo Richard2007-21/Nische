@@ -935,8 +935,10 @@ struct Waveform: View {
         Bildtakt(intervall: 1 / 60, pausiert: !playing || !active) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: gap) {
+                let live = Pref.bool(Pref.liveWaveform) && LiveAudio.shared.liefert ? LiveAudio.shared.pegel : nil
                 ForEach(0..<6, id: \.self) { i in
-                    let n = abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
+                    // Live: echter Pegel des Bands; sonst die nachgebildete Bewegung
+                    let n = live?[i] ?? abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
                     let v = playing ? ranges[i].lo + (ranges[i].hi - ranges[i].lo) * n : 0
                     // Pausiert bleibt je Balken ein Punkt, etwas schmaler als der Balken (Alcove: 1,5 × 2 pt bei 2,5 pt)
                     Capsule()
@@ -948,6 +950,16 @@ struct Waveform: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: playing)
         }
         .frame(height: height)
+        // Den Audio-Tap nur, solange eine Wellenform läuft
+        .onChange(of: playing && active, initial: true) { _, an in liveAnmelden(an) }
+        .onDisappear { liveAnmelden(false) }
+    }
+
+    @State private var angemeldet = false
+    private func liveAnmelden(_ an: Bool) {
+        guard an != angemeldet else { return }
+        angemeldet = an
+        if an { LiveAudio.shared.anmelden() } else { LiveAudio.shared.abmelden() }
     }
 }
 

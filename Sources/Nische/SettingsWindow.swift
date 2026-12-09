@@ -612,6 +612,7 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.idleDuration) var idle = 3.0
     @AppStorage(Pref.artworkFlip) var flip = true
     @AppStorage(Pref.compactWaveform) var wave = true
+    @AppStorage(Pref.liveWaveform) var liveWave = true
     @AppStorage(Pref.trackPeek) var peek = true
     @AppStorage(Pref.nowPlayingColor) var color = "artwork"
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
@@ -637,6 +638,11 @@ private struct NowPlayingPane: View {
                         }
                     }
                     ToggleRow("Wellenform", isOn: $wave)
+                    if wave {
+                        ToggleRow("Live-Wellenform", isOn: $liveWave)
+                            .help("Die Striche folgen dem Ton, der gerade läuft. macOS fragt einmal nach der Erlaubnis.")
+                            .onChange(of: liveWave) { _, _ in LiveAudio.shared.neuStarten() }
+                    }
                     ToggleRow("Neuen Titel kurz anzeigen", isOn: $peek)
                     ToggleRow("Cover drehen", isOn: $flip)
                     ToggleRow("Bei offener App ausblenden", isOn: $hideFront)

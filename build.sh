@@ -61,6 +61,7 @@ cat > $APP/Contents/Info.plist <<P
 </dict></array>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Nische zeigt deine nächsten Termine in der Notch.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Nische lässt die Wellenform im Takt der Musik schwingen. Der Ton wird nicht gespeichert.</string>
 <key>NSMicrophoneUsageDescription</key><string>Nische nimmt beim Diktat deine Stimme auf und setzt sie auf diesem Mac in Text um.</string>
 <key>NSAppleEventsUsageDescription</key><string>Nische liest den laufenden Titel aus Musik und Spotify und setzt den Favoriten-Stern.</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Nische zeigt den Akkustand verbundener Kopfhörer.</string>
