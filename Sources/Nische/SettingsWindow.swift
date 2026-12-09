@@ -155,7 +155,17 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var leiste: SettingsPane { self == .erweitert ? .lockScreen : self }
 
     /// Farbe des kleinen Zeichens im Hauptschalter
-    var glyphTint: Color { Color(red: 0.25, green: 0.52, blue: 1) }
+    /// Regel (Richard 09.12.2026): Wo man etwas an- und ausschaltet, ist das Zeichen ein schlichtes Symbol
+    /// in der Akzentfarbe des Systems (Standard blau), nie die bunte Kachel
+    var glyphTint: Color { Color(nsColor: .controlAccentColor) }
+    /// Schlichtes Symbol für den Hauptschalter (die eigenen Kacheln haben dort ein SF-Symbol)
+    var glyph: String {
+        switch self {
+        case .calendar: "calendar"
+        case .timer: "timer"
+        default: symbol
+        }
+    }
 }
 
 struct SymbolTile: View {
@@ -434,13 +444,9 @@ struct MasterToggle: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 if pane.symbol == JetztLaeuftIcon.name {
-                    JetztLaeuftBalken().fill(JetztLaeuftIcon.verlauf).frame(width: 16, height: 16)
-                } else if pane.symbol == KalenderIcon.name {
-                    KalenderIcon(size: 15).frame(width: 16)
-                } else if pane.symbol == UhrIcon.name {
-                    UhrIcon(size: 15).frame(width: 16)
+                    JetztLaeuftBalken().fill(pane.glyphTint).frame(width: 22, height: 22).frame(width: 16, height: 16)
                 } else {
-                    Image(systemName: pane.symbol)
+                    Image(systemName: pane.glyph)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(pane.glyphTint)
                         .frame(width: 16)
