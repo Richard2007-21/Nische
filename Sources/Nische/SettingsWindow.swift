@@ -106,15 +106,15 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .general: "gearshape.fill"
+        case .general: "gear"
         case .funktionen: "square.grid.2x2.fill"
         case .battery: "bolt.fill"
         case .connectivity: "headphones"
         case .focus: "moon.fill"
         case .calendar: "calendar"
         case .display: "sun.max.fill"
-        case .sound: "speaker.wave.2.fill"
-        case .nowPlaying: "play.fill"
+        case .sound: "speaker.wave.3.fill"
+        case .nowPlaying: JetztLaeuftIcon.name
         case .ai: "text.bubble.fill"
         case .lockScreen: "lock.fill"
         case .dictation: "mic.fill"
@@ -125,14 +125,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
-        case .general: Color(white: 0.55)
+        case .general: Color(white: 0.5)
         case .funktionen: Color(red: 0.25, green: 0.5, blue: 0.95)
         case .battery: Color(red: 0.98, green: 0.52, blue: 0.24)
         case .connectivity: Color(red: 0.2, green: 0.78, blue: 0.5)
-        case .focus: Color(red: 0.42, green: 0.38, blue: 0.95)
+        case .focus: Color(red: 0.37, green: 0.36, blue: 0.92)
         case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
         case .display: Color(red: 0.66, green: 0.38, blue: 0.98)
-        case .sound: Color(red: 0.86, green: 0.33, blue: 0.9)
+        case .sound: Color(red: 0.98, green: 0.2, blue: 0.36)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
         case .lockScreen: Color(white: 0.18)
@@ -144,12 +144,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     /// Seiten in der Seitenleiste, von oben nach unten
     static let seitenleiste: [SettingsPane] = [
-        .general, .funktionen, .battery, .connectivity, .display, .sound,
+        .general, .funktionen, .battery, .connectivity, .display, .sound, .focus,
         .nowPlaying, .calendar, .ai, .dictation, .plugins, .erweitert,
     ]
 
-    /// Eintrag in der Seitenleiste: Fokus und Sperrbildschirm liegen unter „Erweitert“
-    var leiste: SettingsPane { self == .focus || self == .lockScreen ? .erweitert : self }
+    /// Eintrag in der Seitenleiste: Sperrbildschirm liegt unter „Erweitert“
+    var leiste: SettingsPane { self == .lockScreen ? .erweitert : self }
 
     /// Farbe des kleinen Zeichens im Hauptschalter
     var glyphTint: Color { Color(red: 0.25, green: 0.52, blue: 1) }
@@ -161,6 +161,14 @@ struct SymbolTile: View {
     var size: CGFloat = 22
 
     var body: some View {
+        if symbol == JetztLaeuftIcon.name {
+            JetztLaeuftIcon(size: size)
+        } else {
+            kachel
+        }
+    }
+
+    private var kachel: some View {
         RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
             .fill(SettingsTheme.iconGradient(tint))
             .overlay(
@@ -171,6 +179,42 @@ struct SymbolTile: View {
             )
             .frame(width: size, height: size)
             .iconTileShadow(size: size)
+    }
+}
+
+/// Eigenes Zeichen für „Jetzt läuft“: weiße Kachel mit kleiner werdenden Balken und einem Punkt
+struct JetztLaeuftIcon: View {
+    static let name = "nische.jetztlaeuft"
+    var size: CGFloat = 22
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(LinearGradient(colors: [.white, Color(white: 0.93)], startPoint: .top, endPoint: .bottom))
+            .overlay(JetztLaeuftBalken().fill(Self.verlauf).padding(size * 0.02))
+            .frame(width: size, height: size)
+            .iconTileShadow(size: size)
+    }
+
+    /// Orange oben, Pink und Lila unten
+    static let verlauf = LinearGradient(
+        colors: [Color(red: 1, green: 0.58, blue: 0.2), Color(red: 0.98, green: 0.24, blue: 0.4), Color(red: 0.78, green: 0.2, blue: 0.72)],
+        startPoint: .init(x: 0.5, y: 0.2), endPoint: .init(x: 0.5, y: 0.8))
+}
+
+/// Vier Balken, jeder kürzer als der vorige, dann ein Punkt
+struct JetztLaeuftBalken: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width, r.height)
+        let breite = s * 0.075
+        let mitte = r.midY
+        var p = Path()
+        for (x, h) in zip([0.25, 0.395, 0.54, 0.685], [0.6, 0.46, 0.32, 0.19]) {
+            let rect = CGRect(x: r.minX + s * x - breite / 2, y: mitte - s * h / 2, width: breite, height: s * h)
+            p.addRoundedRect(in: rect, cornerSize: CGSize(width: breite / 2, height: breite / 2))
+        }
+        let punkt = s * 0.08
+        p.addEllipse(in: CGRect(x: r.minX + s * 0.82 - punkt / 2, y: mitte - punkt / 2, width: punkt, height: punkt))
+        return p
     }
 }
 
@@ -247,7 +291,8 @@ struct SettingsRoot: View {
             case .funktionen: FunktionenPane()
             case .battery: BatteryPane()
             case .connectivity: ConnectivityPane()
-            case .focus, .lockScreen, .erweitert: ErweitertPane()
+            case .focus: SettingsPage { FocusPane() }
+            case .lockScreen, .erweitert: ErweitertPane()
             case .calendar: CalendarPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
@@ -315,10 +360,14 @@ struct MasterToggle: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: pane.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(pane.glyphTint)
-                    .frame(width: 16)
+                if pane.symbol == JetztLaeuftIcon.name {
+                    JetztLaeuftBalken().fill(JetztLaeuftIcon.verlauf).frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: pane.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(pane.glyphTint)
+                        .frame(width: 16)
+                }
                 Text(pane.title).font(.system(size: 13.5))
                 if let info { InfoButton(info) }
             }
@@ -803,11 +852,10 @@ private struct ConnectivityPane: View {
     }
 }
 
-/// Fokus, Sperrbildschirm und Weiteres auf einer Seite (Richard 09.12.2026)
+/// Sperrbildschirm und Weiteres auf einer Seite (Richard 09.12.2026)
 private struct ErweitertPane: View {
     var body: some View {
         SettingsPage {
-            FocusPane()
             LockScreenPane()
         }
     }

@@ -159,7 +159,7 @@ enum Funktionen {
 
     static func symbol(_ id: String) -> String {
         switch id {
-        case "media": return "play.fill"
+        case "media": return JetztLaeuftIcon.name
         case "ai": return "text.bubble.fill"
         case "kalender": return "calendar"
         case "timer": return "timer"
@@ -314,11 +314,15 @@ struct FunktionenPane: View {
                     .frame(width: 14)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
-            Image(systemName: Funktionen.symbol(e.id))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Funktionen.farbe(e.id)))
+            if e.id == "media" {
+                JetztLaeuftIcon(size: 22)
+            } else {
+                Image(systemName: Funktionen.symbol(e.id))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Funktionen.farbe(e.id)))
+            }
             Text(Funktionen.name(e.id)).font(.system(size: 13.5)).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
             Spacer(minLength: 4)
             Picker("", selection: binding(e.id, \.modus)) {
