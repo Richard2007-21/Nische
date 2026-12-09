@@ -216,7 +216,6 @@ private struct DiktatModellZeile: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(modell.name).font(.system(size: 13.5))
-                    if modelle.nurVonHandy(modell) { marke("aus Handy") }
                     if modell.live { marke("live") }
                 }
                 Text("\(modell.groesseText) · \(modell.sprachenText)")
