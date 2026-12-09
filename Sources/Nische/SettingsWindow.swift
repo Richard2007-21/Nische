@@ -569,7 +569,7 @@ private struct GeneralPane: View {
                 }
             }
 
-            SettingsSection("Animationen", note: "Wie schnell die Notch auf- und zugeht und Anzeigen ein- und ausblendet. „Schnell“ ist das Tempo von Alcove.") {
+            SettingsSection("Animationen") {
                 TilePicker(selection: $tempo, options: [("smooth", "Weich"), ("fast", "Schnell"), ("instant", "Sofort")], dark: false) { v, on in
                     Image(systemName: v == "smooth" ? "tortoise.fill" : v == "fast" ? "hare.fill" : "bolt.fill")
                         .font(.system(size: 15, weight: .semibold))
