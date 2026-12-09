@@ -162,7 +162,7 @@ enum Funktionen {
         case "media": return JetztLaeuftIcon.name
         case "ai": return "text.bubble.fill"
         case "kalender": return KalenderIcon.name
-        case "timer": return "timer"
+        case "timer": return UhrIcon.name
         default:
             let p = String(id.dropFirst(7))
             return PluginHost.shared.plugins.first { $0.id == p }?.manifest.symbol ?? "puzzlepiece.extension.fill"
@@ -318,6 +318,8 @@ struct FunktionenPane: View {
                 JetztLaeuftIcon(size: 22)
             } else if e.id == "kalender" {
                 KalenderIcon(size: 22)
+            } else if e.id == "timer" {
+                UhrIcon(size: 22)
             } else {
                 Image(systemName: Funktionen.symbol(e.id))
                     .font(.system(size: 11, weight: .semibold))

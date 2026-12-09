@@ -232,6 +232,42 @@ struct KalenderIcon: View {
     }
 }
 
+/// Uhr wie bei Alcove: hellgraue Kachel, schwarze Zeiger und ein orangefarbener Sekundenzeiger, zeigt die echte Uhrzeit
+struct UhrIcon: View {
+    static let name = "nische.uhr"
+    var size: CGFloat = 22
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { kontext in
+            let z = Calendar.current.dateComponents([.hour, .minute, .second], from: kontext.date)
+            let sek = Double(z.second ?? 0)
+            let min = Double(z.minute ?? 0) + sek / 60
+            let std = Double((z.hour ?? 0) % 12) + min / 60
+            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                .fill(LinearGradient(colors: [Color(white: 0.96), Color(white: 0.84)], startPoint: .top, endPoint: .bottom))
+                .overlay {
+                    ZStack {
+                        Self.zeiger(winkel: std / 12, laenge: 0.24, breite: 0.085, farbe: .black, size: size)
+                        Self.zeiger(winkel: min / 60, laenge: 0.34, breite: 0.065, farbe: .black, size: size)
+                        Self.zeiger(winkel: sek / 60, laenge: 0.36, breite: 0.035, farbe: Color(red: 1, green: 0.55, blue: 0.1), size: size)
+                        Circle().fill(Color(red: 1, green: 0.55, blue: 0.1)).frame(width: size * 0.09, height: size * 0.09)
+                    }
+                }
+                .frame(width: size, height: size)
+                .iconTileShadow(size: size)
+        }
+    }
+
+    /// Zeiger, der von der Mitte aus nach oben zeigt und um `winkel` (Anteil einer Umdrehung) gedreht ist
+    private static func zeiger(winkel: Double, laenge: CGFloat, breite: CGFloat, farbe: Color, size: CGFloat) -> some View {
+        Capsule()
+            .fill(farbe)
+            .frame(width: size * breite, height: size * laenge)
+            .offset(y: -size * laenge / 2)
+            .rotationEffect(.degrees(winkel * 360))
+    }
+}
+
 /// Vier Balken, jeder kürzer als der vorige, dann ein Punkt
 struct JetztLaeuftBalken: Shape {
     func path(in r: CGRect) -> Path {
