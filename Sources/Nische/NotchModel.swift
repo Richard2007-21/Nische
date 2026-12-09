@@ -583,6 +583,8 @@ final class NotchModel: ObservableObject {
     var aktuelleSeite: OpenSource {
         let da = seiten
         if da.contains(openSource) { return openSource }
+        // Läuft Musik, kommt Musik – unabhängig von der eigenen Reihenfolge (Richard 09.12.2026)
+        if mediaLive, da.contains(.media) { return .media }
         if let a = da.first(where: funktionAktiv) { return a }
         if da.contains(.kalender), Pref.string(Pref.idleActivity) == "calendar" { return .kalender }
         return da.first ?? .rest

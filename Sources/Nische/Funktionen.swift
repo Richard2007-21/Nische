@@ -18,16 +18,31 @@ enum Funktionen {
 
     /// Gespeicherte Liste, ergänzt um neue Funktionen (z. B. frisch installierte Plugins), ohne entfernte Plugins
     /// Zwischenspeicher: `seiten` fragt die Liste bei jedem Zeichnen ab
-    private static var cache: (roh: String?, ids: [String], liste: [FunktionEintrag])?
+    private static var cache: (roh: String?, ids: [String], an: [Bool], liste: [FunktionEintrag])?
+
+    /// „Aus“ heißt komplett aus (Richard 09.12.2026): Bei den eingebauten Funktionen ist das dieselbe Einstellung
+    /// wie der Schalter auf ihrer eigenen Seite (Jetzt läuft, KI-Status, Kalender, Timer).
+    static let schalter: [(id: String, pref: String)] = [
+        ("media", Pref.enableNowPlaying), ("ai", Pref.aiEnabled), ("kalender", Pref.enableCalendar), ("timer", Pref.timerAn),
+    ]
 
     static func liste() -> [FunktionEintrag] {
         let roh = UserDefaults.standard.string(forKey: schluessel)
         let ids = verfuegbareIDs()
-        if let c = cache, c.roh == roh, c.ids == ids { return c.liste }
-        let l = neuLaden(roh)
-        cache = (roh, ids, l)
+        let an = schalter.map { Pref.bool($0.pref) }
+        if let c = cache, c.roh == roh, c.ids == ids, c.an == an { return c.liste }
+        var l = neuLaden(roh)
+        for (k, sch) in schalter.enumerated() {
+            guard let i = l.firstIndex(where: { $0.id == sch.id }) else { continue }
+            if !an[k] { l[i].modus = .aus }
+            else if l[i].modus == .aus { l[i].modus = standard(sch.id).modus }
+        }
+        cache = (roh, ids, an, l)
         return l
     }
+
+    /// Ist die Funktion nicht auf „Aus“? Unbekannte (z. B. Aktivitäten von außen) gelten als an.
+    static func an(_ id: String) -> Bool { liste().first { $0.id == id }?.modus != .aus }
 
     private static func neuLaden(_ roh: String?) -> [FunktionEintrag] {
         var l: [FunktionEintrag] = []
@@ -82,6 +97,11 @@ enum Funktionen {
     }
 
     static func speichern(_ l: [FunktionEintrag]) {
+        for sch in schalter {
+            guard let e = l.first(where: { $0.id == sch.id }) else { continue }
+            let soll = e.modus != .aus
+            if Pref.bool(sch.pref) != soll { UserDefaults.standard.set(soll, forKey: sch.pref) }
+        }
         guard let d = try? JSONEncoder().encode(l), let s = String(data: d, encoding: .utf8) else { return }
         UserDefaults.standard.set(s, forKey: schluessel)
     }
@@ -175,7 +195,50 @@ struct FunktionenPane: View {
     @AppStorage(Funktionen.reihenfolgeSchluessel) private var reihenfolge = "eigene"
     @State private var aufnahme: String?
     @State private var gezogen: String?
+    @State private var zug: CGFloat = 0
     @ObservedObject private var plugins = PluginHost.shared
+    private static let zeilenHoehe: CGFloat = 38
+
+    private var eigene: Bool { reihenfolge != "zuletzt" }
+    private var start: Int? { gezogen.flatMap { id in liste.firstIndex { $0.id == id } } }
+
+    /// Platz, an dem die gezogene Zeile landen würde
+    private var ziel: Int? {
+        guard let s = start else { return nil }
+        return min(max(s + Int((zug / Self.zeilenHoehe).rounded()), 0), liste.count - 1)
+    }
+
+    /// Gezogene Zeile folgt der Maus, die anderen machen Platz
+    private func versatz(_ i: Int) -> CGFloat {
+        guard let s = start, let z = ziel else { return 0 }
+        let h = Self.zeilenHoehe
+        if i == s { return min(max(zug, -CGFloat(s) * h), CGFloat(liste.count - 1 - s) * h) }
+        if s < z, i > s, i <= z { return -h }
+        if z < s, i >= z, i < s { return h }
+        return 0
+    }
+
+    private func ziehen(_ id: String) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named("funktionen"))
+            .onChanged { w in
+                if gezogen == nil {
+                    withAnimation(.spring(duration: 0.2)) { gezogen = id }
+                    NSCursor.closedHand.set()
+                }
+                let vorher = ziel
+                zug = w.translation.height
+                if ziel != vorher { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            }
+            .onEnded { _ in
+                NSCursor.openHand.set()
+                guard let s = start, let z = ziel else { gezogen = nil; zug = 0; return }
+                withAnimation(.spring(duration: 0.3, bounce: 0.15)) {
+                    if z != s { liste.move(fromOffsets: IndexSet(integer: s), toOffset: z > s ? z + 1 : z) }
+                    gezogen = nil
+                    zug = 0
+                }
+            }
+    }
 
     var body: some View {
         SettingsPage {
@@ -191,30 +254,42 @@ struct FunktionenPane: View {
                     .controlSize(.small)
                     .labelsHidden()
                     .fixedSize()
-                    .help("Eigene: so wie unten sortiert. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn. Verschieben geht in beiden Fällen.")
+                    .help("Eigene: so wie unten sortiert, Zeilen lassen sich verschieben. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn.")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
             SettingsSection {
-                ForEach(liste) { e in
-                    zeile(e)
-                        .opacity(gezogen == e.id ? 0.4 : 1)
-                        .draggable(e.id) {
-                            Label(Funktionen.name(e.id), systemImage: Funktionen.symbol(e.id))
-                                .padding(6).onAppear { gezogen = e.id }
-                        }
-                        .dropDestination(for: String.self) { ids, _ in
-                            gezogen = nil
-                            guard let von = ids.first, von != e.id,
-                                  let a = liste.firstIndex(where: { $0.id == von }),
-                                  let b = liste.firstIndex(where: { $0.id == e.id }) else { return false }
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                liste.move(fromOffsets: IndexSet(integer: a), toOffset: b > a ? b + 1 : b)
+                // Eigenes Verschieben (Richard 09.12.2026): Die ganze Zeile hebt sich an und folgt der Maus,
+                // die anderen rutschen weich zur Seite. Nur bei „Eigene“ – bei „Zuletzt benutzt“ ordnet Nische selbst.
+                VStack(spacing: 0) {
+                    ForEach(Array(liste.enumerated()), id: \.element.id) { i, e in
+                        let hebt = gezogen == e.id
+                        zeile(e)
+                            .frame(height: Self.zeilenHoehe)
+                            .overlay(alignment: .bottom) {
+                                if i < liste.count - 1, !hebt {
+                                    Rectangle().fill(SettingsTheme.separator).frame(height: 1)
+                                }
                             }
-                            return true
-                        }
+                            .background {
+                                if hebt {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(SettingsTheme.cardSolid)
+                                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(SettingsTheme.cardBorder, lineWidth: 1))
+                                        .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                                }
+                            }
+                            .scaleEffect(hebt ? 1.02 : 1)
+                            .offset(y: versatz(i))
+                            .zIndex(hebt ? 1 : 0)
+                            .transaction { t in if hebt { t.animation = nil } }
+                            .animation(.spring(duration: 0.28, bounce: 0.15), value: ziel)
+                            .gesture(ziehen(e.id), including: eigene ? .all : .subviews)
+                    }
                 }
+                .coordinateSpace(name: "funktionen")
             }
         }
         .onChange(of: liste) { _, l in Funktionen.sichernAusEinstellungen(l) }
@@ -223,18 +298,21 @@ struct FunktionenPane: View {
     }
 
     private func zeile(_ e: FunktionEintrag) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: 14)
+        HStack(spacing: 8) {
+            if eigene {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 14)
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
+            }
             Image(systemName: Funktionen.symbol(e.id))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Funktionen.farbe(e.id)))
-            Text(Funktionen.name(e.id)).font(.system(size: 13.5)).lineLimit(1).layoutPriority(1)
-            Spacer(minLength: 8)
+            Text(Funktionen.name(e.id)).font(.system(size: 13.5)).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            Spacer(minLength: 4)
             Picker("", selection: binding(e.id, \.modus)) {
                 Text("Immer").tag(FunktionEintrag.Modus.immer)
                 Text("Aktiv").tag(FunktionEintrag.Modus.aktiv)
@@ -247,9 +325,12 @@ struct FunktionenPane: View {
             .fixedSize()
             tasteKnopf(e)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
         .contentShape(Rectangle())
+        .onHover { drin in
+            guard eigene, gezogen == nil else { return }
+            (drin ? NSCursor.openHand : NSCursor.arrow).set()
+        }
     }
 
     private func tasteKnopf(_ e: FunktionEintrag) -> some View {

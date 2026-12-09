@@ -67,7 +67,6 @@ enum Pref {
     static let timerAn = "timerAn"
     static let timerLetzteDauer = "timerLetzteDauer"
     /// Aussehen des Einstellungsfensters: "system", "hell" oder "dunkel"
-    static let darstellung = "darstellung"
     static let artworkFlip = "artworkFlip"
     static let nowPlayingColor = "nowPlayingColor" // artwork, mono
     static let compactWaveform = "compactWaveform"

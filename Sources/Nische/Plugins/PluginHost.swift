@@ -135,8 +135,9 @@ final class PluginHost: ObservableObject {
 
     /// Die Aktivität für die Notch: die mit der Zeile darunter, sonst die zuletzt gemeldete (mit Vorrang zuerst)
     var gezeigt: (id: String, aktivitaet: PluginActivity)? {
-        if let p = peek, let a = aktivitaeten[p.plugin] { return (p.plugin, a) }
-        let ids = reihenfolge.filter { aktivitaeten[$0] != nil }
+        // Unter Einstellungen → Funktionen auf „Aus“: auch klein nicht zeigen
+        if let p = peek, let a = aktivitaeten[p.plugin], Funktionen.an("plugin:" + p.plugin) { return (p.plugin, a) }
+        let ids = reihenfolge.filter { aktivitaeten[$0] != nil && Funktionen.an("plugin:" + $0) }
         guard let id = ids.first(where: vorrang) ?? ids.first, let a = aktivitaeten[id] else { return nil }
         return (id, a)
     }
@@ -249,7 +250,7 @@ final class PluginHost: ObservableObject {
     }
 
     private func zeigePeek(_ id: String, symbol: String?, farbe: String? = nil, text: String, dauer: Double) {
-        guard aktivitaeten[id] != nil, !text.isEmpty else { return }
+        guard aktivitaeten[id] != nil, !text.isEmpty, Funktionen.an("plugin:" + id) else { return }
         peekNummer += 1
         peek = PluginPeek(plugin: id, symbol: symbol, farbe: farbe.flatMap(Color.init(hex:)), text: text, nummer: peekNummer)
         peekEnde?.cancel()
