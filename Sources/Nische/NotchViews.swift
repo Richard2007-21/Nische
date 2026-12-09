@@ -67,7 +67,7 @@ struct NotchRootView: View {
         }
         .contentShape(sil)
         .onTapGesture { if !model.expanded { model.setExpanded(true) } }
-        .contextMenu { NotchMenu(media: media) }
+        .contextMenu { NotchMenu(model: model, media: media) }
     }
 
     /// Alle Anzeigen liegen übereinander und bleiben bestehen; sichtbar ist nur die aktuelle.
@@ -1043,10 +1043,16 @@ struct Waveform: View {
 }
 
 struct NotchMenu: View {
+    @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
 
     var body: some View {
         Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+        // Gerade gezeigte Funktion ausblenden; offen auf ihrer Seite wieder einblenden (Richard 09.12.2026)
+        if let id = model.menuFunktion {
+            let aus = model.ausgeblendet.contains(id)
+            Button("\(Funktionen.name(id)) \(aus ? "einblenden" : "ausblenden")") { model.ausblendenUmschalten(id) }
+        }
         Button("Einstellungen …") { AppDelegate.shared?.openSettings() }
             .keyboardShortcut(",", modifiers: .command)
         Divider()

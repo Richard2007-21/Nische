@@ -210,6 +210,42 @@ final class NotchModel: ObservableObject {
         update()
     }
 
+    // MARK: Ausblenden per Rechtsklick (Richard 09.12.2026)
+
+    /// Per Rechtsklick ausgeblendete Funktionen („media“, „timer“, „ai“, „plugin:<id>“): erscheinen nicht mehr klein
+    /// in der Notch, bis man sie im selben Menü wieder einblendet (offen auf ihrer Seite). Gilt bis zum Beenden.
+    @Published private(set) var ausgeblendet = Set<String>()
+
+    /// Funktion, die das Rechtsklick-Menü gerade ein- oder ausblenden kann: offen die Seite, zu die kleine Anzeige
+    var menuFunktion: String? {
+        if expanded {
+            switch aktuelleSeite {
+            case .media: return "media"
+            case .timer: return "timer"
+            case .ai: return "ai"
+            case .plugin(let id): return "plugin:" + id
+            case .kalender, .rest: return nil
+            }
+        }
+        switch shown {
+        case .media, .track: return "media"
+        case .timer: return "timer"
+        case .ai: return "ai"
+        case .plugin, .pluginPeek: return PluginHost.shared.gezeigt.map { "plugin:" + $0.id }
+        default: return nil
+        }
+    }
+
+    func ausblendenUmschalten(_ id: String) {
+        if ausgeblendet.contains(id) { ausgeblendet.remove(id) } else { ausgeblendet.insert(id) }
+        Diagnose.notiz("notch", "\(id) \(ausgeblendet.contains(id) ? "ausgeblendet" : "eingeblendet")")
+        Haptics.tap()
+        update()
+    }
+
+    private func aus(_ id: String) -> Bool { ausgeblendet.contains(id) }
+    private var pluginAus: Bool { PluginHost.shared.gezeigt.map { aus("plugin:" + $0.id) } ?? false }
+
     private func isDismissed(_ a: Activity) -> Bool {
         guard let d = dismissed, d.0 == a else { return false }
         return d.1 == identity(of: a)
@@ -228,15 +264,15 @@ final class NotchModel: ObservableObject {
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
         // Plugins: die Zeile darunter kommt sofort; die Anzeige selbst nach Musik und KI, außer sie hat Vorrang
         let plugins = PluginHost.shared
-        if plugins.peek != nil, plugins.gezeigt != nil { return .pluginPeek }
-        if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin) { return .plugin }
+        if plugins.peek != nil, plugins.gezeigt != nil, !pluginAus { return .pluginPeek }
+        if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin), !pluginAus { return .plugin }
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
-        if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer) { return .timer }
-        if trackPeek, showsCompactMedia, !isDismissed(.media) { return .track }
-        if showsCompactMedia, !isDismissed(.media) { return .media }
+        if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer), !aus("timer") { return .timer }
+        if trackPeek, showsCompactMedia, !isDismissed(.media), !aus("media") { return .track }
+        if showsCompactMedia, !isDismissed(.media), !aus("media") { return .media }
         // Nur solange eine KI arbeitet (Richard 07.12.2026). Fertig, Fehler und Fragen meldet einmal die kurze Meldung (.peek).
-        if !agents.working.isEmpty, Pref.bool(Pref.aiEnabled), !isDismissed(.ai) { return .ai }
-        if plugins.gezeigt != nil, !isDismissed(.plugin) { return .plugin }
+        if !agents.working.isEmpty, Pref.bool(Pref.aiEnabled), !isDismissed(.ai), !aus("ai") { return .ai }
+        if plugins.gezeigt != nil, !isDismissed(.plugin), !pluginAus { return .plugin }
         return .closed
     }
 

@@ -71,6 +71,10 @@ enum Probe {
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
         case "leer": model.media.probeLeeren()
+        case "ausblenden":
+            // Wie „… ausblenden/einblenden“ im Rechtsklick-Menü
+            if let id = model.menuFunktion { model.ausblendenUmschalten(id) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Probe.log("ausgeblendet=\(model.ausgeblendet.sorted()) gezeigt=\(model.shown)") }
         case "wisch":
             // „wisch:dx:dy“ in Punkten (dy > 0 = Rad nach oben, wie CGEvent)
             if p.count > 2, let x = Double(p[1]), let y = Double(p[2]) { wischen?(CGFloat(x), CGFloat(y)) }
