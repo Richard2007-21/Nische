@@ -43,6 +43,44 @@ enum Funktionen {
         return l
     }
 
+    // MARK: Reihenfolge: eigene oder zuletzt benutzt (Richard 09.12.2026)
+
+    static let reihenfolgeSchluessel = "funktionenReihenfolge"  // eigene, zuletzt
+    static let zuletztSchluessel = "funktionenZuletzt"           // Kennungen, zuletzt benutzte zuerst
+
+    static var zuletztBenutzt: Bool { UserDefaults.standard.string(forKey: reihenfolgeSchluessel) == "zuletzt" }
+
+    /// Liste in der gültigen Reihenfolge. „Zuletzt benutzt“: zuerst die zuletzt geöffneten, der Rest wie eingestellt.
+    static func geordnet() -> [FunktionEintrag] {
+        let l = liste()
+        guard zuletztBenutzt else { return l }
+        let zuletzt = UserDefaults.standard.stringArray(forKey: zuletztSchluessel) ?? []
+        let bekannt = zuletzt.compactMap { id in l.first { $0.id == id } }
+        return bekannt + l.filter { e in !zuletzt.contains(e.id) }
+    }
+
+    /// Beim Schließen der Notch: die zuletzt gezeigte Funktion rückt nach vorn (nur bei „Zuletzt benutzt“)
+    static func benutzt(_ id: String) {
+        guard zuletztBenutzt else { return }
+        var z = geordnet().map(\.id)
+        guard z.first != id else { return }
+        z.removeAll { $0 == id }
+        z.insert(id, at: 0)
+        UserDefaults.standard.set(z, forKey: zuletztSchluessel)
+    }
+
+    /// Aus den Einstellungen: Modus und Tasten immer sichern, die Reihenfolge in die gerade gültige Liste
+    static func sichernAusEinstellungen(_ angezeigt: [FunktionEintrag]) {
+        if zuletztBenutzt {
+            // Eigene Reihenfolge bleibt, nur Modus und Taste übernehmen; die gezeigte Reihenfolge ist die „zuletzt“-Liste
+            let eigene = liste().map { e in angezeigt.first { $0.id == e.id } ?? e }
+            speichern(eigene)
+            UserDefaults.standard.set(angezeigt.map(\.id), forKey: zuletztSchluessel)
+        } else {
+            speichern(angezeigt)
+        }
+    }
+
     static func speichern(_ l: [FunktionEintrag]) {
         guard let d = try? JSONEncoder().encode(l), let s = String(data: d, encoding: .utf8) else { return }
         UserDefaults.standard.set(s, forKey: schluessel)
@@ -133,13 +171,31 @@ enum Funktionen {
 // MARK: - Einstellungen
 
 struct FunktionenPane: View {
-    @State private var liste: [FunktionEintrag] = Funktionen.liste()
+    @State private var liste: [FunktionEintrag] = Funktionen.geordnet()
+    @AppStorage(Funktionen.reihenfolgeSchluessel) private var reihenfolge = "eigene"
     @State private var aufnahme: String?
     @State private var gezogen: String?
     @ObservedObject private var plugins = PluginHost.shared
 
     var body: some View {
         SettingsPage {
+            SettingsSection {
+                HStack {
+                    Text("Reihenfolge").font(.system(size: 13.5))
+                    Spacer(minLength: 8)
+                    Picker("", selection: $reihenfolge) {
+                        Text("Eigene").tag("eigene")
+                        Text("Zuletzt benutzt").tag("zuletzt")
+                    }
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Eigene: so wie unten sortiert. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn. Verschieben geht in beiden Fällen.")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
             SettingsSection {
                 ForEach(liste) { e in
                     zeile(e)
@@ -161,8 +217,9 @@ struct FunktionenPane: View {
                 }
             }
         }
-        .onChange(of: liste) { _, l in Funktionen.speichern(l) }
-        .onReceive(plugins.$plugins) { _ in liste = Funktionen.liste() }
+        .onChange(of: liste) { _, l in Funktionen.sichernAusEinstellungen(l) }
+        .onChange(of: reihenfolge) { _, _ in withAnimation(.easeOut(duration: 0.2)) { liste = Funktionen.geordnet() } }
+        .onReceive(plugins.$plugins) { _ in liste = Funktionen.geordnet() }
     }
 
     private func zeile(_ e: FunktionEintrag) -> some View {

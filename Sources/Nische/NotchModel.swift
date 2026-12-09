@@ -543,7 +543,7 @@ final class NotchModel: ObservableObject {
     /// Reihenfolge und „Immer / Wenn aktiv / Aus“ stellt man unter Einstellungen → Funktionen ein.
     var seiten: [OpenSource] {
         var s: [OpenSource] = []
-        let liste = Funktionen.liste()
+        let liste = Funktionen.geordnet()
         for e in liste where e.modus != .aus {
             guard let q = Funktionen.quelle(e.id), moeglich(q) else { continue }
             if e.modus == .immer || funktionAktiv(q) || q == erzwungen { s.append(q) }
@@ -639,7 +639,13 @@ final class NotchModel: ObservableObject {
 
     func setExpanded(_ on: Bool) {
         guard on != wantsExpanded, !on || hasExpandedContent else { return }
-        if on { openSource = sourceForOpening() } else { erzwungen = nil }
+        if on {
+            openSource = sourceForOpening()
+        } else {
+            // „Zuletzt benutzt“: was zuletzt offen war, steht beim nächsten Mal vorn
+            if expanded, let id = Funktionen.id(aktuelleSeite) { Funktionen.benutzt(id) }
+            erzwungen = nil
+        }
         wantsExpanded = on
         if on {
             openIdle = !mediaLive
