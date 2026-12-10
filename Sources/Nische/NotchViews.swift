@@ -79,8 +79,7 @@ struct NotchRootView: View {
         return ZStack(alignment: .top) {
             ExpandedView(model: model, media: media, agents: model.agents)
                 .frame(width: 345, height: notch.height + 143, alignment: .top)
-                .modifier(BlurFade(active: !model.expanded))
-                .animation(model.expanded ? Motion.fadeInOpen : Motion.fadeOutOpen, value: model.expanded)
+                .modifier(BlurFade(active: !model.expanded, fade: model.expanded ? Motion.fadeInOpen : Motion.fadeOutOpen))
                 .modifier(FollowShape(width: width, full: 345, anchor: .top))
                 .allowsHitTesting(model.expanded)
                 .environment(\.notchActive, model.expanded && !verborgen)
@@ -115,15 +114,13 @@ struct NotchRootView: View {
             // Zeile eines Plugins unter seiner Anzeige, in der Form des Titelwechsels
             PluginPeekView(width: model.restSize(.pluginPeek).width)
                 .frame(width: model.restSize(.pluginPeek).width, height: model.restSize(.pluginPeek).height, alignment: .top)
-                .modifier(BlurFade(active: model.shown != .pluginPeek))
-                .animation(model.shown == .pluginPeek ? Motion.fadeIn : Motion.fadeOut, value: model.shown == .pluginPeek)
+                .modifier(BlurFade(active: model.shown != .pluginPeek, fade: model.shown == .pluginPeek ? Motion.fadeIn : Motion.fadeOut))
                 .modifier(FollowShape(width: width, full: model.restSize(.pluginPeek).width, anchor: .top))
                 .allowsHitTesting(false)
             // Titelwechsel: Zeile mit dem neuen Titel unter der Musik-Anzeige, die dabei stehen bleibt
             TrackPeekView(media: media, width: model.restSize(.track).width, shown: model.shown == .track)
                 .frame(width: model.restSize(.track).width, height: model.restSize(.track).height, alignment: .top)
-                .modifier(BlurFade(active: model.shown != .track))
-                .animation(model.shown == .track ? Motion.fadeIn : Motion.fadeOut, value: model.shown == .track)
+                .modifier(BlurFade(active: model.shown != .track, fade: model.shown == .track ? Motion.fadeIn : Motion.fadeOut))
                 .modifier(FollowShape(width: width, full: model.restSize(.track).width, anchor: .top))
                 .allowsHitTesting(false)
         }
@@ -138,16 +135,15 @@ struct NotchRootView: View {
         let on = model.shown == activity || (activity == .media && model.shown == .track)
             || (activity == .plugin && model.shown == .pluginPeek)
         let full = model.restSize(activity).width
-        // Wie Alcove: Klappt die Notch auf, bleibt die kleine Anzeige kurz stehen und wächst nicht mit (höchstens
-        // Maßstab 1); nach dem Zuklappen kommt sie erst gegen Ende der Bewegung.
+        // Wie Alcove: Klappt die Notch auf, verschwimmt die kleine Anzeige sofort und wächst kurz mit der Form mit;
+        // nach dem Zuklappen kommt sie erst gegen Ende der Bewegung.
         let einblenden = activity == .hud ? Motion.fadeInHUD
             : (Date().timeIntervalSince(model.zugeklapptUm) < 0.15 ? Motion.fadeInAfterClose : Motion.fadeIn)
         let ausblenden = model.expanded ? Motion.fadeOutForOpen : Motion.fadeOut
         return view()
             .frame(width: full, height: model.notchSize.height)
-            .modifier(BlurFade(active: !on))
-            .animation(on ? einblenden : ausblenden, value: on)
-            .modifier(FollowShape(width: min(model.contentWidth, full), full: full, anchor: .center))
+            .modifier(BlurFade(active: !on, fade: on ? einblenden : ausblenden))
+            .modifier(FollowShape(width: model.contentWidth, full: full, anchor: .center))
             // Schwillt die Form unter dem Zeiger an, bleibt der Inhalt in ihrer Mitte
             .offset(y: track ? 0 : (model.bodySize.height - model.notchSize.height) / 2)
             .allowsHitTesting(on)
@@ -238,10 +234,14 @@ struct BlurFade: ViewModifier {
     /// mit `sample`: Wartezeit halbiert). Die Deckkraft bleibt bei 0: Ein Rest hielt alle verborgenen Anzeigen am
     /// Zeichnen und machte es deutlich schlechter.
     static let rest: CGFloat = 0.01
+    /// Unschärfe und Deckkraft mit eigener Animation (Alcove: beim Schließen ist der Inhalt schon unscharf, aber noch
+    /// sichtbar; beim Öffnen deckt er, bevor er scharf ist)
+    let fade: Fade
     func body(content: Content) -> some View {
+        let f = fade.imTempo
         content
-            .blur(radius: NotchRootView.noBlur ? 0 : (active ? 10 : Self.rest))
-            .opacity(active ? 0 : 1)
+            .animation(f.blur) { $0.blur(radius: NotchRootView.noBlur ? 0 : (active ? f.radius : Self.rest)) }
+            .animation(f.opacity) { $0.opacity(active ? 0 : 1) }
     }
 }
 

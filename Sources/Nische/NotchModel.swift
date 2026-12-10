@@ -80,22 +80,43 @@ enum Motion {
     static let haloIn = Animation.timingCurve(0.25, 1, 0.5, 1, duration: 0.5)
     static let haloOut = Animation.linear(duration: 0.22)
 
-    // Inhalt: wird mit Unschärfe ein- und ausgeblendet, während er mit der Form mitwächst.
-    // Öffnen und Schließen mit Musik, am 10.12.2026 Bild für Bild an Alcove nachgestellt (Richard: „das Verhalten
-    // vom Cover“): Beim Öffnen bleibt das kleine Cover ~0,1 s scharf an seinem Platz und wächst nicht mit, erst dann
-    // verschwimmt es; die große Ansicht kommt etwas später und ist nach ~0,24 s scharf. Beim Schließen verschwimmt
-    // die große Ansicht sofort, das kleine Cover kommt erst gegen Ende (~0,2 s) wieder.
-    static let fadeInOpen = Animation.easeOut(duration: 0.2).delay(0.1)
-    static let fadeOutOpen = Animation.easeOut(duration: 0.14)
-    /// Kompakte Anzeige, während die Notch aufklappt: erst stehen lassen, dann ausblenden
-    static let fadeOutForOpen = Animation.easeIn(duration: 0.08).delay(0.07)
-    /// Kompakte Anzeige nach dem Zuklappen: kommt erst gegen Ende der Bewegung
-    static let fadeInAfterClose = Animation.easeOut(duration: 0.16).delay(0.08)
-    static let fadeIn = Animation.easeOut(duration: 0.2).delay(0.06)
+    // Inhalt: wird mit Unschärfe ein- und ausgeblendet, während er mit der Form mitwächst. Unschärfe und Deckkraft
+    // laufen getrennt wie bei Alcove. Öffnen und Schließen mit Musik am 10.12.2026 an Richards Alcove-Aufnahme
+    // (60 Bilder/s) Bild für Bild mit genauen Zeitstempeln abgelesen (Richard: „copy es 1 zu 1“):
+    // Öffnen: Die kleine Anzeige verschwimmt sofort, bleibt aber ~0,06 s sichtbar und wandert mit der Form nach unten
+    // und wächst mit; dann ist sie in ~0,03 s weg. Die große Ansicht kommt nach ~0,07 s unscharf dazu und ist nach
+    // ~0,13 s scharf. (Vorher: kleines Cover scharf in einer leeren schwarzen Fläche, das sah komisch aus.)
+    // Schließen: Die große Ansicht wird in ~0,1 s allmählich unscharf und schrumpft mit, bleibt dabei fast ganz
+    // deckend und ist nach ~0,115 s weg. Die kleine Anzeige kommt nach ~0,11 s unscharf und ist nach ~0,25 s scharf.
+    // Alcove verwischt dabei schwächer als beim Herauswachsen (Inhalt bleibt als Schemen erkennbar); mit Radius 10
+    // wurde er so dunkel, dass kurz eine leere schwarze Fläche zu sehen war.
+    static let fadeInOpen = Fade(blur: .linear(duration: 0.07).delay(0.065), opacity: .easeOut(duration: 0.04).delay(0.06), radius: 7)
+    static let fadeOutOpen = Fade(blur: .linear(duration: 0.1), opacity: .easeIn(duration: 0.12), radius: 7)
+    /// Kompakte Anzeige, während die Notch aufklappt: verschwimmen, kurz sichtbar bleiben, dann weg
+    static let fadeOutForOpen = Fade(blur: .linear(duration: 0.08), opacity: .linear(duration: 0.03).delay(0.055), radius: 6)
+    /// Kompakte Anzeige nach dem Zuklappen: kommt gegen Ende der Bewegung, erst unscharf
+    static let fadeInAfterClose = Fade(blur: .linear(duration: 0.14).delay(0.11), opacity: .easeOut(duration: 0.04).delay(0.11), radius: 6)
+    static let fadeIn = Fade(.easeOut(duration: 0.2).delay(0.06))
     /// Lautstärke/Helligkeit: Alcove lässt den Inhalt länger unscharf und zeigt ihn erst ~0,35 s nach dem
     /// Herauswachsen scharf (Nische war mit `fadeIn` nach ~0,25 s fertig). Gemessen am 10.12.2026.
-    static let fadeInHUD = Animation.easeOut(duration: 0.45).delay(0.12)
-    static let fadeOut = Animation.easeIn(duration: 0.12)
+    static let fadeInHUD = Fade(.easeOut(duration: 0.45).delay(0.12))
+    static let fadeOut = Fade(.easeIn(duration: 0.12))
+}
+
+/// Ein- oder Ausblenden mit Unschärfe (BlurFade): eigene Animation für Unschärfe und für Deckkraft.
+struct Fade {
+    let blur: Animation
+    let opacity: Animation
+    /// Unschärfe im ausgeblendeten Zustand (pt)
+    var radius: CGFloat = 10
+    init(blur: Animation, opacity: Animation, radius: CGFloat = 10) { self.blur = blur; self.opacity = opacity; self.radius = radius }
+    init(_ both: Animation) { blur = both; opacity = both }
+    /// Im Tempo aus Allgemein → Animationen (die Stufe ändert nur die Geschwindigkeit)
+    var imTempo: Fade {
+        let f = Motion.faktor
+        guard f != 1 else { return self }
+        return Fade(blur: blur.speed(1 / f), opacity: opacity.speed(1 / f), radius: radius)
+    }
 }
 
 @MainActor
