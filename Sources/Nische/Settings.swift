@@ -58,6 +58,23 @@ enum Pref {
     static let swipeToDismiss = "swipeToDismiss"
     static let calendarSound = "calendarSound"
     static let hourlyChime = "hourlyChime"
+    // Kalender wie Alcove (Richard 10.12.2026)
+    static let calendarDuringEventsOff = "calendarDuringEventsOff"
+    static let calendarWeather = "calendarWeather"
+    static let calendarIndicators = "calendarIndicators"
+    static let calendarMonthAlways = "calendarMonthAlways"
+    static let leaveNotify = "leaveNotify"
+    static let leaveBuffer = "leaveBuffer"
+    static let leaveDuration = "leaveDuration"
+    static let leaveSound = "leaveSound"
+    static let leaveTransport = "leaveTransport" // drive, walk, transit
+    /// Ausgeschaltete Kalender (Kennungen) und je Kalender „both“, „live“ oder „expanded“
+    static let calendarExcluded = "calendarExcluded"
+    static let calendarModes = "calendarModes"
+    static let peekBefore = "calendarPeekBefore"
+    static let peekStarting = "calendarPeekStarting"
+    static let calendarPeekDuration = "calendarPeekDuration"
+    static let peekColoredIndicator = "calendarPeekColored"
 
     // Now Playing
     static let enableNowPlaying = "enableNowPlaying"
@@ -178,7 +195,7 @@ enum Pref {
             brightnessDuration: 1.5,
             enableCalendar: true,
             calendarPeek: true,
-            timeBeforeEvent: 10.0,
+            timeBeforeEvent: 15.0,
             useCalendarColor: true,
             idleActivity: "calendar",
             hideInMissionControl: true,
@@ -190,6 +207,19 @@ enum Pref {
             swipeToDismiss: true,
             calendarSound: false,
             hourlyChime: false,
+            calendarDuringEventsOff: false,
+            calendarWeather: false,
+            calendarIndicators: false,
+            calendarMonthAlways: false,
+            leaveNotify: false,
+            leaveBuffer: 10.0,
+            leaveDuration: 8.0,
+            leaveSound: true,
+            leaveTransport: "drive",
+            peekBefore: false,
+            peekStarting: true,
+            calendarPeekDuration: 4.0,
+            peekColoredIndicator: true,
             enableNowPlaying: true,
             swipeToPage: true,
             seitenWechsel: "vertikal",

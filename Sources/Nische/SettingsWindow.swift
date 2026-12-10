@@ -167,7 +167,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// Schlichtes Symbol für den Hauptschalter (die eigenen Kacheln haben dort ein SF-Symbol)
     var glyph: String {
         switch self {
-        case .calendar: "calendar"
+        case .calendar: "calendar.badge.clock"
         case .timer: "timer"
         case .downloads: "arrow.down.circle"
         default: symbol
@@ -1054,32 +1054,182 @@ private struct DownloadsPane: View {
     }
 }
 
+/// Kalender 1:1 wie Alcoves Seite „Calendar“ (Richard 10.12.2026): oben Kalender, Zeit vor Termin, Töne, Farbe,
+/// Verhalten und Ansicht; dann „Zeit zu gehen“; die Liste der Kalender je mit „Beide / Live-Aktivität / Große
+/// Ansicht“; unten „Erweiterung“ mit der Vorschau (Quick Peek).
 private struct CalendarPane: View {
+    @ObservedObject private var standort = Standort.shared
     @AppStorage(Pref.enableCalendar) var enabled = true
-    @AppStorage(Pref.calendarPeek) var peek = true
-    @AppStorage(Pref.timeBeforeEvent) var before = 10.0
-    @AppStorage(Pref.useCalendarColor) var color = true
+    @AppStorage(Pref.timeBeforeEvent) var before = 15.0
     @AppStorage(Pref.calendarSound) var sound = false
     @AppStorage(Pref.hourlyChime) var chime = false
+    @AppStorage(Pref.useCalendarColor) var color = true
+    @AppStorage(Pref.calendarDuringEventsOff) var waehrendAus = false
+    @AppStorage(Pref.calendarWeather) var wetter = false
+    @AppStorage(Pref.calendarIndicators) var markierungen = false
+    @AppStorage(Pref.calendarMonthAlways) var monat = false
+    @AppStorage(Pref.leaveNotify) var losgehen = false
+    @AppStorage(Pref.leaveBuffer) var puffer = 10.0
+    @AppStorage(Pref.leaveDuration) var meldeDauer = 8.0
+    @AppStorage(Pref.leaveSound) var losTon = true
+    @AppStorage(Pref.leaveTransport) var verkehr = "drive"
+    @AppStorage(Pref.calendarPeek) var peek = true
+    @AppStorage(Pref.peekBefore) var peekVorher = false
+    @AppStorage(Pref.peekStarting) var peekBeginn = true
+    @AppStorage(Pref.calendarPeekDuration) var peekDauer = 4.0
+    @AppStorage(Pref.peekColoredIndicator) var peekFarbig = true
 
     var body: some View {
         SettingsPage {
             SettingsSection {
                 MasterToggle(pane: .calendar, isOn: $enabled)
                 if enabled {
-                    ToggleRow("Kalenderfarbe", isOn: $color)
-                    ToggleRow("Stündlicher Gong", isOn: $chime)
+                    SliderRow("Zeit vor Termin", value: $before, range: 5...30, step: 5, jederSchritt: true) { "\(Int($0)) m" }
+                    KalenderTonZeile(title: "Ton bei Kalendertermin", isOn: $sound) { KalenderTon.termin() }
+                    KalenderTonZeile(title: "Stündlicher Gong", isOn: $chime) { KalenderTon.gong() }
+                    ToggleRow("Kalenderfarbe verwenden", isOn: $color)
+                    ToggleRow("Aktivität während Terminen aus", isOn: $waehrendAus)
+                    ToggleRow("Wetter an leeren Tagen", isOn: $wetter)
+                    ToggleRow("Terminmarkierungen", isOn: $markierungen)
+                    ToggleRow("Immer Monatsansicht", isOn: $monat)
                 }
             }
             if enabled {
-                SettingsSection("Vor Terminen") {
-                    ToggleRow("Hinweis", isOn: $peek)
+                SettingsSection {
+                    // Pfeil der Ortungsdienste hinter dem Text wie bei Alcove; Klick fragt oder öffnet die Systemeinstellungen
+                    KalenderTonZeile(title: "Melden, wenn du losmusst", isOn: $losgehen,
+                                     symbol: standort.verweigert ? "location.slash.fill" : "location.fill",
+                                     farbe: standort.verweigert ? .orange : Color.secondary.opacity(0.8),
+                                     hilfe: standort.verweigert ? "Ortung ist aus: Systemeinstellungen öffnen" : "Ortungsdienste") {
+                        standort.einstellungenOeffnen()
+                    }
+                    if losgehen {
+                        SliderRow("Puffer", value: $puffer, range: 5...15, step: 1) { "\(Int($0)) m" }
+                        SliderRow("Dauer der Meldung", value: $meldeDauer, range: 2...10, step: 1, jederSchritt: true) { "\(Int($0)) s" }
+                        KalenderTonZeile(title: "Ton bei Meldung", isOn: $losTon) { KalenderTon.losgehen() }
+                        TilePicker(selection: $verkehr, options: [("drive", "Auto"), ("walk", "Zu Fuß"), ("transit", "ÖPNV")],
+                                   dark: false) { v, an in
+                            Image(systemName: Losgehen.symbol(v))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(an ? Color(nsColor: .controlAccentColor) : .secondary)
+                        }
+                    }
+                }
+                KalenderListe()
+                SettingsSection("Erweiterung") {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "eyeglasses")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(SettingsPane.calendar.glyphTint)
+                                .frame(width: 18)
+                            Text("Schnellvorschau").font(.system(size: 13.5))
+                        }
+                        Spacer(minLength: 8)
+                        KlackSwitch(isOn: $peek).accessibilityLabel("Schnellvorschau")
+                    }
+                    .padding(.horizontal, SettingsTheme.rowPadding)
+                    .frame(minHeight: SettingsTheme.rowHeight)
                     if peek {
-                        SliderRow("Vorlauf", value: $before, range: 1...60, step: 1) { "\(Int($0)) Min" }
-                        ToggleRow("Ton", isOn: $sound)
+                        ToggleRow("Vor Beginn", isOn: $peekVorher)
+                        ToggleRow("Bei Beginn", isOn: $peekBeginn)
+                        SliderRow("Vorschau-Dauer", value: $peekDauer, range: 1...6, step: 1, jederSchritt: true) { "\(Int($0)) s" }
+                        ToggleRow("Farbige Kalendermarkierung", isOn: $peekFarbig)
                     }
                 }
             }
         }
+        // Alcoves Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) passend runden
+        .onAppear { if before < 5 || before > 30 || before.truncatingRemainder(dividingBy: 5) != 0 { before = min(30, max(5, (before / 5).rounded() * 5)) } }
+        .onChange(of: wetter) { _, an in if an { Standort.shared.anfordern(); KalenderWetter.shared.auffrischen() } }
+        .onChange(of: losgehen) { _, an in if an { Standort.shared.anfordern() } }
+    }
+
+}
+
+/// Schalter mit kleinem Abspielknopf hinter dem Text (Ton vorhören), wie bei Alcove
+private struct KalenderTonZeile: View {
+    let title: String
+    @Binding var isOn: Bool
+    var symbol = "play.circle.fill"
+    var farbe = Color.secondary.opacity(0.8)
+    var hilfe = "Vorhören"
+    let vorhoeren: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 13.5))
+                Button(action: vorhoeren) {
+                    Image(systemName: symbol)
+                        .font(.system(size: symbol == "play.circle.fill" ? 13 : 11.5, weight: .semibold))
+                        .foregroundStyle(farbe)
+                }
+                .buttonStyle(.plain)
+                .help(hilfe)
+                .accessibilityLabel(hilfe)
+            }
+            Spacer(minLength: 8)
+            KlackSwitch(isOn: $isOn).accessibilityLabel(title)
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .frame(minHeight: SettingsTheme.rowHeight)
+    }
+}
+
+/// „Calendars“: jeder Kalender mit Haken in seiner Farbe, Name (abonniert: Funkwellen, Geburtstage: Geschenk)
+/// und Auswahl, wo seine Termine erscheinen
+private struct KalenderListe: View {
+    @ObservedObject private var dienst: CalendarService
+    @State private var aus = CalendarService.ausgeschaltet()
+    @State private var modi: [String: String] = (UserDefaults.standard.dictionary(forKey: Pref.calendarModes) as? [String: String]) ?? [:]
+
+    init() { _dienst = ObservedObject(wrappedValue: CalendarService.shared ?? CalendarService()) }
+
+    var body: some View {
+        if !dienst.kalender.isEmpty {
+            SettingsSection("Kalender") {
+                ForEach(dienst.kalender) { k in zeile(k) }
+            }
+        }
+    }
+
+    private func zeile(_ k: CalendarService.Kalender) -> some View {
+        let an = !aus.contains(k.id)
+        return HStack(spacing: 10) {
+            Button {
+                CalendarService.setze(!an, fuer: k.id)
+                aus = CalendarService.ausgeschaltet()
+            } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(an ? k.color : Color.primary.opacity(0.12))
+                    if an {
+                        Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(k.title)
+            .accessibilityValue(an ? "An" : "Aus")
+            HStack(spacing: 6) {
+                Text(k.title).font(.system(size: 13.5)).lineLimit(1)
+                if k.abonniert {
+                    Image(systemName: "dot.radiowaves.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                } else if k.geburtstage {
+                    Image(systemName: "gift.fill").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            PopupValue(selection: Binding(get: { modi[k.id] ?? "both" }, set: { m in
+                modi[k.id] = m
+                CalendarService.setzeModus(m, fuer: k.id)
+            }), options: [("both", "Beide"), ("live", "Live-Aktivität"), ("expanded", "Große Ansicht")], trennerNach: 0)
+            .disabled(!an)
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .frame(minHeight: SettingsTheme.rowHeight)
     }
 }

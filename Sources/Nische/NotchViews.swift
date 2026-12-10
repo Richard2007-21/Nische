@@ -114,6 +114,15 @@ struct NotchRootView: View {
             layer(.download) {
                 DownloadCompactView(notch: notch, wing: model.downloadWing)
             }
+            layer(.termin) {
+                TerminCompactView(calendar: model.calendar, notch: notch, wing: model.mediaWing)
+            }
+            // Vorschau eines Termins unter seiner Anzeige (Alcove „Quick Peek“), in der Form des Titelwechsels
+            TerminPeekView(calendar: model.calendar, width: model.restSize(.terminPeek).width)
+                .frame(width: model.restSize(.terminPeek).width, height: model.restSize(.terminPeek).height, alignment: .top)
+                .modifier(BlurFade(active: model.shown != .terminPeek, fade: model.shown == .terminPeek ? Motion.fadeIn : Motion.fadeOut))
+                .modifier(FollowShape(width: width, full: model.restSize(.terminPeek).width, anchor: .top))
+                .allowsHitTesting(false)
             // Zeile eines Plugins unter seiner Anzeige, in der Form des Titelwechsels
             PluginPeekView(width: model.restSize(.pluginPeek).width)
                 .frame(width: model.restSize(.pluginPeek).width, height: model.restSize(.pluginPeek).height, alignment: .top)
@@ -137,6 +146,7 @@ struct NotchRootView: View {
         let track = model.shown.isPeek
         let on = model.shown == activity || (activity == .media && model.shown == .track)
             || (activity == .plugin && model.shown == .pluginPeek)
+            || (activity == .termin && model.shown == .terminPeek)
         let full = model.restSize(activity).width
         // Wie Alcove: Klappt die Notch auf, verschwimmt die kleine Anzeige sofort und wächst kurz mit der Form mit;
         // nach dem Zuklappen kommt sie erst gegen Ende der Bewegung.

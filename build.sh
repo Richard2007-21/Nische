@@ -69,6 +69,8 @@ cat > $APP/Contents/Info.plist <<P
 <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>nische</string></array></dict>
 </dict></array>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocationUsageDescription</key><string>Nische zeigt das Wetter an leeren Tagen und meldet, wann du zu einem Termin losmusst.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Nische zeigt das Wetter an leeren Tagen und meldet, wann du zu einem Termin losmusst.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Nische zeigt deine nächsten Termine in der Notch.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Nische lässt die Wellenform im Takt der Musik schwingen. Der Ton wird nicht gespeichert.</string>
 <key>NSMicrophoneUsageDescription</key><string>Nische nimmt beim Diktat deine Stimme auf und setzt sie auf diesem Mac in Text um.</string>

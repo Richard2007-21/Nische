@@ -62,9 +62,9 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 ### Kalender
 - [x] Kalender-Ruhe-Ansicht (Tag, nächste Termine, „Keine weiteren Termine“)
 - [x] Zeit vor Termin (Hinweis, Ton), Kalenderfarbe, stündlicher Gong
-- [ ] Während Terminen Aktivität aus, Wetter an leeren Tagen, Terminmarkierungen, Monatsansicht
-- [ ] „Zeit zu gehen“ mit Verkehrsmittel und Puffer
-- [ ] Kalender auswählen, Schnellvorschau vor/zu Beginn
+- [x] Während Terminen Aktivität aus, Wetter an leeren Tagen (Open-Meteo), Terminmarkierungen, Monatsansicht
+- [x] „Zeit zu gehen“ mit Verkehrsmittel, Puffer, Dauer und Ton (Apple Karten)
+- [x] Kalender auswählen (Beide / Live-Aktivität / Große Ansicht), Live-Aktivität vor und während Terminen, Schnellvorschau vor/zu Beginn mit Dauer und farbiger Markierung
 ### Timer
 - [-] bei Alcove noch „Soon“
 ### Sperrbildschirm

@@ -745,6 +745,8 @@ private struct SegmentFramesKey: PreferenceKey {
 struct PopupValue<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(Value, String)]
+    /// Linie im Menü nach diesem Eintrag (z. B. Kalender: „Beide“, Linie, dann die einzelnen)
+    var trennerNach: Int? = nil
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
     @State private var frame: CGRect = .zero
@@ -781,13 +783,14 @@ struct PopupValue<Value: Hashable>: View {
     private func showMenu() {
         let menu = NSMenu()
         var selectedItem: NSMenuItem?
-        for (value, title) in options {
+        for (i, (value, title)) in options.enumerated() {
             let item = ClosureMenuItem(title) { selection = value }
             if value == selection {
                 item.state = .on
                 selectedItem = item
             }
             menu.addItem(item)
+            if i == trennerNach { menu.addItem(.separator()) }
         }
         MenuPresenter.show(menu, over: frame, selected: selectedItem)
     }
@@ -868,15 +871,17 @@ struct SliderRow: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0
+    var jederSchritt = false
     var format: (Double) -> String
 
     init(_ title: String, info: String? = nil, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 0,
-         format: @escaping (Double) -> String) {
+         jederSchritt: Bool = false, format: @escaping (Double) -> String) {
         self.title = title
         self.info = info
         self._value = value
         self.range = range
         self.step = step
+        self.jederSchritt = jederSchritt
         self.format = format
     }
 
@@ -896,7 +901,7 @@ struct SliderRow: View {
                     .background(Capsule().fill(Color.primary.opacity(0.03)))
                     .overlay(Capsule().strokeBorder(SettingsTheme.separator, lineWidth: 1))
             }
-            KlackSlider(value: $value, range: range, step: step)
+            KlackSlider(value: $value, range: range, step: step, jederSchritt: jederSchritt)
         }
         .padding(.horizontal, SettingsTheme.rowPadding)
         .padding(.top, 10)
@@ -913,6 +918,8 @@ struct KlackSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0
+    /// Ein Punkt je Schritt statt nur an den Enden (Alcoves Kalender: bis zu neun Schritte)
+    var jederSchritt = false
     @Environment(\.isEnabled) private var isEnabled
 
     private let knobWidth: CGFloat = 22
@@ -933,6 +940,7 @@ struct KlackSlider: View {
         // Punkte rechts)
         let every = max(1, Int((Double(count) / Double(maxTicks)).rounded(.up)))
         let intervals = every == 1 ? count : max(1, Int((Double(count) / Double(every)).rounded()))
+        if jederSchritt, intervals <= 9 { return (0...intervals).map { CGFloat($0) / CGFloat(intervals) } }
         // Nische: wie bei Alcove nur Punkte an den Enden
         return intervals > 0 ? [0, 1] : []
     }

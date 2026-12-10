@@ -11,11 +11,12 @@ enum Activity: Equatable {
     /// `timer`: eigener Timer läuft (links Symbol, rechts Restzeit)
     /// `timerAlarm`: Timer abgelaufen, klingelt (links „Timer“, rechts Neustart und X)
     /// `download`: Browser lädt etwas herunter (links Symbol, rechts Ring, am Ende Haken; Downloads.swift)
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download
+    /// `termin`: Termin bald oder gerade (links Kalender, rechts Minuten oder Ring), `terminPeek`: dazu Titel darunter
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download, termin, terminPeek
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download || self == .termin }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
-    var isPeek: Bool { self == .track || self == .pluginPeek }
+    var isPeek: Bool { self == .track || self == .pluginPeek || self == .terminPeek }
     /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
     var mediaSized: Bool { self == .media || self == .ai || self == .dictation }
 }
@@ -236,6 +237,7 @@ final class NotchModel: ObservableObject {
         case .notice: return notice?.id.uuidString ?? ""
         case .timer: return "\(NischeTimer.shared.dauer)"
         case .download: return DownloadWaechter.shared.eintraege.map(\.id.uuidString).joined()
+        case .termin, .terminPeek: return calendar.aktiv?.id ?? ""
         default: return ""
         }
     }
@@ -265,7 +267,8 @@ final class NotchModel: ObservableObject {
             case .ai: return "ai"
             case .download: return "download"
             case .plugin(let id): return "plugin:" + id
-            case .kalender, .rest: return nil
+            case .kalender: return "kalender"
+            case .rest: return nil
             }
         }
         switch shown {
@@ -273,6 +276,7 @@ final class NotchModel: ObservableObject {
         case .timer: return "timer"
         case .ai: return "ai"
         case .download: return "download"
+        case .termin, .terminPeek: return "kalender"
         case .plugin, .pluginPeek: return PluginHost.shared.gezeigt.map { "plugin:" + $0.id }
         default: return nil
         }
@@ -312,6 +316,11 @@ final class NotchModel: ObservableObject {
         if Pref.bool(Pref.downloadsAn), DownloadWaechter.shared.zeigen, !isDismissed(.download), !aus("download") { return .download }
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
         if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer), !aus("timer") { return .timer }
+        // Termin bald oder gerade wie bei Alcove; die Vorschau darunter kommt vor der Musik
+        if Pref.bool(Pref.enableCalendar), calendar.aktiv != nil, !isDismissed(.termin), !aus("kalender") {
+            if calendar.peek != nil { return .terminPeek }
+            if !showsCompactMedia || calendar.aktiv.map({ $0.start > Date() }) == true { return .termin }
+        }
         if trackPeek, showsCompactMedia, !isDismissed(.media), !aus("media") { return .track }
         if showsCompactMedia, !isDismissed(.media), !aus("media") { return .media }
         // Nur solange eine KI arbeitet (Richard 07.12.2026). Fertig, Fehler und Fragen meldet einmal die kurze Meldung (.peek).
@@ -406,7 +415,8 @@ final class NotchModel: ObservableObject {
         switch a {
         case .expanded: Motion.open
         case .media, .ai, .dictation, .plugin: Motion.growMedia
-        case .track, .pluginPeek: Motion.trackGrow
+        case .track, .pluginPeek, .terminPeek: Motion.trackGrow
+        case .termin: Motion.growMedia
         default: Motion.grow
         }
     }
@@ -468,6 +478,8 @@ final class NotchModel: ObservableObject {
         case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
         case .timerAlarm: return CGSize(width: n.width + Self.timerAlarmWing * 2, height: n.height)
         case .download: return CGSize(width: n.width + downloadWing * 2, height: n.height)
+        case .termin: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        case .terminPeek: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
@@ -506,7 +518,7 @@ final class NotchModel: ObservableObject {
         switch rounded {
         case .closed: hovering ? 7 : 5.63
         case .expanded: openIdle ? 18.5 : 22
-        case .track, .pluginPeek: 11.3
+        case .track, .pluginPeek, .terminPeek: 11.3
         default: hovering ? 10.3 : 9.1
         }
     }
@@ -517,7 +529,7 @@ final class NotchModel: ObservableObject {
         switch rounded {
         case .closed: hovering ? 14.6 : 14.1
         case .expanded: openIdle ? 39.7 : 41.5
-        case .track, .pluginPeek: 25.7
+        case .track, .pluginPeek, .terminPeek: 25.7
         default: hovering ? 16.6 : 16.1
         }
     }
@@ -749,6 +761,7 @@ final class NotchModel: ObservableObject {
         case .media, .track: return .media
         case .timer, .timerAlarm: return .timer
         case .download: return .download
+        case .termin, .terminPeek: return moeglich(.kalender) ? .kalender : .rest
         case .ai, .peek: return agents.relevant.isEmpty ? .rest : .ai
         case .plugin, .pluginPeek:
             if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }

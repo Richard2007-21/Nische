@@ -70,10 +70,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Sperrbildschirm.shared.nachVorn = { [weak self] in self?.controller?.nachVorn() }
         Sperrbildschirm.shared.vollbildPruefen = { [weak self] in self?.controller?.vollbildPruefen() }
         Sperrbildschirm.shared.start(model)
-        model.calendar.onSoon = { [weak self] e in
-            let mins = max(1, Int((e.start.timeIntervalSinceNow / 60).rounded()))
-            self?.model.showNotice(Notice(symbol: "calendar", label: "In \(mins) Min", tint: e.color,
-                                          trailing: .text(e.title.count > 12 ? String(e.title.prefix(11)) + "…" : e.title)), duration: 5)
+        // Zeit zu gehen (Kalender): Verkehrsmittel links, Fahrzeit rechts, Ton auf Wunsch
+        Losgehen.shared.melden = { [weak self] e, sekunden in
+            let art = Pref.string(Pref.leaveTransport)
+            self?.model.showNotice(Notice(symbol: Losgehen.symbol(art), label: art == "drive" ? "Losfahren" : "Losgehen", tint: e.color,
+                                          trailing: .text("\(max(1, Int((sekunden / 60).rounded()))) Min")),
+                                   duration: Pref.double(Pref.leaveDuration))
+            if Pref.bool(Pref.leaveSound) { KalenderTon.losgehen() }
         }
         model.calendar.start()
         if CommandLine.arguments.contains("--probe") { Probe.listen(model, hud) }
@@ -113,6 +116,10 @@ if let i = args.firstIndex(of: "--probe-send"), i + 1 < args.count {
 // Aktivität von außen an die laufende App schicken (siehe Plugins.md): Nische --aktivitaet '<JSON>'
 if let i = args.firstIndex(of: "--aktivitaet"), i + 1 < args.count {
     PluginHost.sende(args[i + 1])
+    exit(0)
+}
+if let i = args.firstIndex(of: "--render-kalender"), i + 1 < args.count {
+    MainActor.assumeIsolated { RenderCheck.kalender(outDir: args[i + 1]) }
     exit(0)
 }
 if let i = args.firstIndex(of: "--render"), i + 1 < args.count {

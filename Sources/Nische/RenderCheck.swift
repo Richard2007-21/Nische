@@ -176,4 +176,23 @@ enum RenderCheck {
             }
         }
     }
+
+    /// Kalender-Ansicht wie Alcove: Monat mit Markierungen und Wetter am leeren Tag (ohne echten Kalender)
+    static func kalender(outDir: String) {
+        Pref.registerDefaults()
+        let farben: [Color] = [.green, .orange, .blue, .purple, .red, .teal]
+        var m: [Int: [Color]] = [:]
+        for t in 1...31 where t % 3 != 0 { m[t] = Array(farben[(t % 4)..<min(farben.count, t % 4 + 1 + t % 3)]) }
+        let view = CalendarIdleView(calendar: CalendarService(), notch: CGSize(width: 185, height: 32), probeMonat: m,
+                                    probeWetter: KalenderWetter.lage(0, tag: false))
+            .frame(width: 345, height: 175)
+            .background(Color.black)
+            .environment(\.colorScheme, .dark)
+        let r = ImageRenderer(content: view)
+        r.scale = 2
+        if let img = r.nsImage, let tiff = img.tiffRepresentation,
+           let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("kalender-monat.png"))
+        }
+    }
 }

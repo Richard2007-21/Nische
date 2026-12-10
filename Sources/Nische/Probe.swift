@@ -81,6 +81,9 @@ enum Probe {
         case "update":
             // „update:suchen“, „update:los“ (Über Nische)
             if p.count > 1, p[1] == "los" { NischeUpdate.shared.aktualisieren() } else { NischeUpdate.shared.suchen() }
+        // Kalender ohne echten Termin: „termin:bald“, „termin:jetzt“, „termin:aus“
+        case "termin":
+            model.calendar.probe(p.count > 1 ? p[1] : "aus")
         case "download":
             // „download:stopp“ bricht den neuesten laufenden Download ab (wie der Stopp-Knopf)
             if let e = DownloadWaechter.shared.eintraege.first(where: { !$0.fertig }) { DownloadWaechter.shared.abbrechen(e.id) }
