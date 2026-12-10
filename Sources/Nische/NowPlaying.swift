@@ -173,6 +173,17 @@ final class NowPlayingService: ObservableObject {
                 t2.preferredRate = (o["kMRMediaRemoteCommandInfoPreferredPlaybackRate"] as? Double).map { ($0 * 100).rounded() / 100 }
             }
         }
+        // Eben selbst Play/Pause gedrückt: Meldungen mit dem alten Zustand, die noch unterwegs waren, ändern das
+        // Symbol nicht mehr. Sonst sprang es kurz zurück und kam erst ~0,4 s später richtig (Richards Aufnahme,
+        // 10.12.2026). Gilt, bis die Quelle den neuen Zustand meldet, höchstens 1,5 s.
+        if let e = erwartet {
+            if Date() > e.bis || t2.identity != e.identity || t2.playing == e.playing {
+                erwartet = nil
+            } else if let alt = track {
+                t2.playing = e.playing
+                t2.elapsed = alt.elapsed(at: Date()); t2.timestamp = Date()
+            }
+        }
         let t = t2
         let changed = t.identity != lastIdentity
         if changed {
@@ -446,6 +457,9 @@ final class NowPlayingService: ObservableObject {
     /// Probelauf: so tun, als liefe nichts (leerer Player)
     func probeLeeren() { track = nil }
 
+    /// Nach Play/Pause der erwartete Zustand, bis die Quelle ihn bestätigt (siehe `apply`)
+    private var erwartet: (playing: Bool, identity: String, bis: Date)?
+
     func togglePlayPause() {
         // Gezielt Abspielen (0) oder Pause (1): Umschalten (2) bieten nicht alle Quellen an (YouTube in Safari)
         guard var t = track else {
@@ -455,7 +469,8 @@ final class NowPlayingService: ObservableObject {
         }
         let wasPlaying = t.playing
         t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.playing.toggle()
-        track = t
+        erwartet = (t.playing, t.identity, Date().addingTimeInterval(1.5))
+        withAnimation(.spring(duration: 0.3, bounce: 0.15)) { track = t }
         if let app = appControl { appCommand(app, wasPlaying ? "pause" : "play"); return }
         if t.commands.contains(wasPlaying ? 1 : 0) || t.commands.isEmpty { send(wasPlaying ? 1 : 0) } else { send(2) }
     }
