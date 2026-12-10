@@ -268,6 +268,9 @@ final class NotchController {
 
     private func mouseMoved(fromUser: Bool = true) {
         guard !Probe.active else { return }
+        let roh = NSEvent.mouseLocation
+        let vorher = letzterZeiger
+        letzterZeiger = roh
         guard !model.hidden, !model.inMissionControl, !model.gesperrt else {
             panel.ignoresMouseEvents = true
             if model.hovering { model.setHovering(false) }
@@ -277,7 +280,7 @@ final class NotchController {
         // Sicherheitsnetz: ohne gedrückte Taste wird nicht mehr gezogen
         if model.festhalten, NSEvent.pressedMouseButtons & 1 == 0 { model.festhalten = false }
         if model.festhalten { collapseTimer?.cancel(); collapseTimer = nil; return }
-        let p = NSEvent.mouseLocation
+        let p = fromUser ? kante(roh, vorher: vorher) : roh
         let inside = activeRect.insetBy(dx: -2, dy: -2).contains(p)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         if wasExpanded && !model.expanded { hoverArmed = !inside; hoverTimer?.cancel(); hoverTimer = nil }
@@ -319,6 +322,44 @@ final class NotchController {
         } else if !inside {
             hoverTimer?.cancel(); hoverTimer = nil
         }
+    }
+
+    /// Kante an der Notch (Richard 10.12.2026: „schnell rein funktioniert nicht immer“). Liegt ein Bildschirm über
+    /// dem mit der Notch (LG über dem MacBook), ist dessen Oberkante keine Wand: Fährt man schnell hoch, schießt der
+    /// Zeiger durch die Notch auf den anderen Bildschirm, und sie öffnet nicht. Darum: Überquert der Zeiger die
+    /// Oberkante innerhalb der Notch, wird er in der Notch aufgefangen, auch der Schwung danach (0,25 s). Wer danach
+    /// noch einmal hochdrückt (bis 1,2 s), kommt durch; geöffnet, ohne Öffnen beim Darüberfahren oder nach dem
+    /// Schließen gilt die Kante nicht.
+    private var letzterZeiger: NSPoint?
+    private var gefangenUm = Date.distantPast
+
+    private func kante(_ p: NSPoint, vorher: NSPoint?) -> NSPoint {
+        guard let s = screen, let alt = vorher else { return p }
+        let seit = Date().timeIntervalSince(gefangenUm)
+        let nachlauf = seit < 0.25
+        guard nachlauf || (!model.expanded && Pref.bool(Pref.expandOnHover) && hoverArmed && model.shown != .timerAlarm)
+        else { return p }
+        let oben = s.frame.maxY
+        // Von diesem Bildschirm aus über seine Oberkante nach oben
+        guard alt.y < oben, alt.y >= s.frame.minY, alt.x >= s.frame.minX, alt.x < s.frame.maxX, p.y >= oben else { return p }
+        let t = (oben - alt.y) / max(p.y - alt.y, 0.001)
+        let x = alt.x + (p.x - alt.x) * t
+        let r = activeRect
+        guard x >= r.minX - 4, x <= r.maxX + 4 else { return p }
+        // Nur wenn dort wirklich ein Bildschirm anschließt (allein stößt der Zeiger ohnehin oben an)
+        guard NSScreen.screens.contains(where: { $0 !== s && abs($0.frame.minY - oben) < 2 && $0.frame.minX <= x && $0.frame.maxX >= x })
+        else { return p }
+        if !nachlauf {
+            if seit < 1.2 { return p }
+            gefangenUm = Date()
+        }
+        let ziel = NSPoint(x: min(max(x, r.minX + 8), r.maxX - 8), y: oben - 4)
+        let hauptHoehe = NSScreen.screens.first?.frame.maxY ?? oben
+        CGWarpMouseCursorPosition(CGPoint(x: ziel.x, y: hauptHoehe - ziel.y))
+        // Sonst stockt der Zeiger nach dem Versetzen kurz
+        CGAssociateMouseAndMouseCursorPosition(1)
+        letzterZeiger = ziel
+        return ziel
     }
 
     private func clickedOutside() {
