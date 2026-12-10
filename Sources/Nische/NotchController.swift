@@ -375,15 +375,24 @@ final class NotchController {
     /// Beginn der Geste und letzter senkrechter Weg: ein schneller kurzer Wisch wechselt auch ohne Schwelle
     private var gestenStart = Date.distantPast
     private var seitenDy: CGFloat = 0
+    /// Diese Geste verstellt das Timer-Lineal (zur Seite wischen auf der Timer-Seite, Richard 10.12.2026)
+    private var linealAktiv = false
 
     private func scrolled(_ e: NSEvent) {
         guard e.hasPreciseScrollingDeltas, !model.gesperrt else { return }
         if e.phase == .began || e.phase == .mayBegin {
             scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; achse = nil; seitenDy = 0
+            if linealAktiv { LinealWisch.ende?(); linealAktiv = false }
             if e.phase == .began { gestenStart = Date() }
         }
         if e.momentumPhase != [] { return }
         if e.phase == .ended || e.phase == .cancelled {
+            if linealAktiv {
+                LinealWisch.ende?()
+                linealAktiv = false; achse = nil
+                scrollAccum = .zero; scrollLocked = false
+                return
+            }
             // Vertikaler Seitenwechsel: erst beim Loslassen, wenn die Schwelle (mit Vibration) erreicht war
             if e.phase == .ended, model.expanded {
                 if seitenZiel != 0 { model.blaettern(seitenZiel) }
@@ -408,6 +417,14 @@ final class NotchController {
         }
         let vertical = achse.map { $0 == .vertikal } ?? (abs(scrollAccum.height) > abs(scrollAccum.width))
         let wechsel = Pref.string(Pref.seitenWechsel)
+
+        // Timer-Seite: zur Seite wischen verstellt das Lineal wie Ziehen. Im horizontalen Modus nur mit dem Zeiger
+        // auf dem Lineal, sonst wechselt es wie überall die Funktion (Richard 10.12.2026)
+        if linealAktiv || (achse == .horizontal && linealWischbar(wechsel)) {
+            linealAktiv = true
+            LinealWisch.bewegen?(dx)
+            return
+        }
 
         if vertical, model.expanded, wechsel == "vertikal", seitenWechselVertikal(dy) { return }
 
@@ -467,6 +484,18 @@ final class NotchController {
             }
             t += 0.03
         }
+    }
+
+    /// Steht die Timer-Seite zum Stellen offen (und bei „horizontal“ der Zeiger auf dem Lineal)?
+    private func linealWischbar(_ wechsel: String) -> Bool {
+        guard model.expanded, model.aktuelleSeite == .timer, !NischeTimer.shared.aktiv, LinealWisch.bewegen != nil else { return false }
+        if wechsel != "horizontal" { return true }
+        guard let r = LinealWisch.rahmen else { return false }
+        // Zeiger in Fensterkoordinaten (unten links) → SwiftUI (oben links). Vom Zeiger aus gerechnet, nicht vom
+        // Ereignis: nachgestellte Gesten (Probelauf) haben kein Fenster
+        let w = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let p = CGPoint(x: w.x, y: hosting.bounds.height - w.y)
+        return r.insetBy(dx: 0, dy: -10).contains(p)
     }
 
     /// Ist gerade Musik zu sehen (offen auf der Musik-Seite oder klein in der Notch)?

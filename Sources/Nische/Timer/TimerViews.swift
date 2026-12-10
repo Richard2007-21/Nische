@@ -50,6 +50,8 @@ struct TimerStellenView: View {
                 LinealBild(wert: wert, zoom: zoom, glanz: ziehen ? 1 : 0, spur: spur, ziel: start != nil ? gerastert : nil)
                     .contentShape(Rectangle())
                     .gesture(ziehGeste(breite: g.size.width))
+                    .onAppear { linealAnmelden(g.frame(in: .global)) }
+                    .onChange(of: g.frame(in: .global)) { _, r in LinealWisch.rahmen = r }
             }
             .frame(height: 56)
             HStack(alignment: .center) {
@@ -75,7 +77,18 @@ struct TimerStellenView: View {
         .onAppear { wert = timer.entwurf ?? timer.letzteDauer; versatz = wert.truncatingRemainder(dividingBy: 60) }
         // Abgebrochenes Ziehen sauber beenden, sonst bliebe die Notch festgehalten
         .onChange(of: gedrueckt) { _, an in if !an, start != nil { beenden(schwung: 0) } }
-        .onDisappear { if start != nil { beenden(schwung: 0) } }
+        .onDisappear {
+            if start != nil { beenden(schwung: 0) }
+            LinealWisch.abmelden()
+        }
+    }
+
+    /// Wischen mit zwei Fingern auf dem Trackpad (NotchController) verstellt das Lineal wie Ziehen
+    /// (Richard 10.12.2026)
+    private func linealAnmelden(_ rahmen: CGRect) {
+        LinealWisch.rahmen = rahmen
+        LinealWisch.bewegen = { dx in bewegen(dx, breite: LinealWisch.rahmen?.width ?? 300) }
+        LinealWisch.ende = { if start != nil { beenden(schwung: 0) } }
     }
 
     /// Punkte je Sekunde: normal etwa 32 Minuten über die Breite, gezoomt etwa 10
@@ -87,45 +100,47 @@ struct TimerStellenView: View {
     private func ziehGeste(breite: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($gedrueckt) { _, s, _ in s = true }
-            .onChanged { g in
-                let dx = g.translation.width
-                if start == nil {
-                    start = wert; anker = dx; zuletzt = dx
-                    versatz = ((wert / 15).rounded() * 15).truncatingRemainder(dividingBy: 60)
-                    schritt = Int(((wert - versatz) / raster).rounded())
-                    letzteZeit = Date(); letzterWert = wert; spur = 0
-                    withAnimation(.easeOut(duration: 0.15)) { ziehen = true }
-                    model.festhalten = true
-                    druckBeobachten(true)
-                    haltenPlanen()
-                }
-                // Steht der Finger kurz still, läuft die Leuchtspur aus
-                if abs(dx - zuletzt) > 2.5 { zuletzt = dx; haltenPlanen() }
-                // Grobes Ziehen rastet wieder auf volle Minuten ein: eingestellte Sekunden (z. B. 5:15)
-                // verschwinden, sobald man weiter vor oder zurück zieht (Richard 09.12.2026). Nur Antippen
-                // behält sie; fein (Force Touch) gibt es wieder 15-Sekunden-Schritte.
-                if versatz != 0, zoom < 0.5, abs(dx - anker) > 3 {
-                    versatz = 0
-                    schritt = Int((wert / raster).rounded())
-                }
-                let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
-                wert = min(Self.hoechstens, max(0, (start ?? wert) - Double(dx - anker) / px))
-                let s = Int(((wert - versatz) / raster).rounded())
-                if s != schritt { schritt = s; Haptics.tick() }
-                // Tempo in Strichen je Sekunde → Länge der Leuchtspur (wie beim iPhone: schnell = mehrere Striche)
-                let jetzt = Date(), dt = jetzt.timeIntervalSince(letzteZeit)
-                if dt > 0.012 {
-                    let tempo = (wert - letzterWert) / raster / dt
-                    let neu = max(-2.6, min(2.6, tempo / 9))
-                    spur = spur * 0.55 + neu * 0.45
-                    letzteZeit = jetzt; letzterWert = wert
-                }
-            }
+            .onChanged { g in bewegen(g.translation.width, breite: breite) }
             .onEnded { g in
                 // Etwas Schwung wie auf dem iPhone, dann auf den nächsten Schritt einrasten
                 let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
                 beenden(schwung: Double(g.predictedEndTranslation.width - g.translation.width) * 0.35 / px)
             }
+    }
+
+    /// Lineal um `dx` Punkte seit Beginn des Ziehens (oder Wischens) verschieben; > 0 = nach rechts
+    private func bewegen(_ dx: CGFloat, breite: CGFloat) {
+        if start == nil {
+            start = wert; anker = dx; zuletzt = dx
+            versatz = ((wert / 15).rounded() * 15).truncatingRemainder(dividingBy: 60)
+            schritt = Int(((wert - versatz) / raster).rounded())
+            letzteZeit = Date(); letzterWert = wert; spur = 0
+            withAnimation(.easeOut(duration: 0.15)) { ziehen = true }
+            model.festhalten = true
+            druckBeobachten(true)
+            haltenPlanen()
+        }
+        // Steht der Finger kurz still, läuft die Leuchtspur aus
+        if abs(dx - zuletzt) > 2.5 { zuletzt = dx; haltenPlanen() }
+        // Grobes Ziehen rastet wieder auf volle Minuten ein: eingestellte Sekunden (z. B. 5:15)
+        // verschwinden, sobald man weiter vor oder zurück zieht (Richard 09.12.2026). Nur Antippen
+        // behält sie; fein (Force Touch) gibt es wieder 15-Sekunden-Schritte.
+        if versatz != 0, zoom < 0.5, abs(dx - anker) > 3 {
+            versatz = 0
+            schritt = Int((wert / raster).rounded())
+        }
+        let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)
+        wert = min(Self.hoechstens, max(0, (start ?? wert) - Double(dx - anker) / px))
+        let s = Int(((wert - versatz) / raster).rounded())
+        if s != schritt { schritt = s; Haptics.tick() }
+        // Tempo in Strichen je Sekunde → Länge der Leuchtspur (wie beim iPhone: schnell = mehrere Striche)
+        let jetzt = Date(), dt = jetzt.timeIntervalSince(letzteZeit)
+        if dt > 0.012 {
+            let tempo = (wert - letzterWert) / raster / dt
+            let neu = max(-2.6, min(2.6, tempo / 9))
+            spur = spur * 0.55 + neu * 0.45
+            letzteZeit = jetzt; letzterWert = wert
+        }
     }
 
     /// Ziehen vorbei: einrasten, herauszoomen, Notch wieder freigeben
@@ -137,6 +152,7 @@ struct TimerStellenView: View {
         versatz = ziel.truncatingRemainder(dividingBy: 60)
         start = nil
         timer.entwurf = ziel
+        Probe.log("Lineal: \(Int(ziel)) s")
         withAnimation(.spring(duration: 0.5, bounce: 0)) { wert = ziel }
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { zoom = 0; ziehen = false; spur = 0 }
     }
@@ -440,4 +456,16 @@ struct TimerAlarmView: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// Verbindung zwischen dem Timer-Lineal und den Wischgesten im NotchController: Solange die Stellen-Ansicht da ist,
+/// meldet sie hier ihren Bereich (Fensterkoordinaten, oben links = 0) und wie sie verschoben wird.
+@MainActor
+enum LinealWisch {
+    static var rahmen: CGRect?
+    /// Weg der Finger seit Beginn der Geste (> 0 = nach rechts)
+    static var bewegen: ((CGFloat) -> Void)?
+    static var ende: (() -> Void)?
+
+    static func abmelden() { rahmen = nil; bewegen = nil; ende = nil }
 }
