@@ -20,22 +20,22 @@ enum Activity: Equatable {
 }
 
 enum Motion {
-    /// Tempo aus Allgemein → Animationen (Richard 09.12.2026): weich = langsamer, schnell = wie Alcove, sofort = ohne
+    /// Tempo aus Allgemein → Animationen. Richard 10.12.2026: Die Stufe bestimmt nur das Tempo, die Bewegung bleibt
+    /// in allen Stufen gleich weich wie bei Alcove. Weich = langsamer, Schnell = wie Alcove, Sofort = sehr flott
+    /// (vorher ganz ohne Animation, das sprang).
     static var faktor: Double {
         switch Pref.string(Pref.animationTempo) {
         case "smooth": 1.4
-        case "instant": 0.01
+        case "instant": 0.45
         default: 1
         }
     }
 
     /// Für `.transaction` an der Wurzel der Notch: gilt so für jede Animation darunter (nicht für die Einstellungen)
     static func tempo(_ t: inout Transaction) {
-        switch Pref.string(Pref.animationTempo) {
-        case "smooth": t.animation = t.animation?.speed(1 / 1.4)
-        case "instant": t.animation = nil; t.disablesAnimations = true
-        default: break
-        }
+        let f = faktor
+        guard f != 1 else { return }
+        t.animation = t.animation?.speed(1 / f)
     }
 
     // Federn wie in Alcove. Am 03.12.2026 Bild für Bild an einer Aufnahme von Alcove gemessen
@@ -81,8 +81,16 @@ enum Motion {
     static let haloOut = Animation.linear(duration: 0.22)
 
     // Inhalt: wird mit Unschärfe ein- und ausgeblendet, während er mit der Form mitwächst.
-    static let fadeInOpen = Animation.easeOut(duration: 0.17).delay(0.035)
-    static let fadeOutOpen = Animation.easeIn(duration: 0.1)
+    // Öffnen und Schließen mit Musik, am 10.12.2026 Bild für Bild an Alcove nachgestellt (Richard: „das Verhalten
+    // vom Cover“): Beim Öffnen bleibt das kleine Cover ~0,1 s scharf an seinem Platz und wächst nicht mit, erst dann
+    // verschwimmt es; die große Ansicht kommt etwas später und ist nach ~0,24 s scharf. Beim Schließen verschwimmt
+    // die große Ansicht sofort, das kleine Cover kommt erst gegen Ende (~0,2 s) wieder.
+    static let fadeInOpen = Animation.easeOut(duration: 0.2).delay(0.1)
+    static let fadeOutOpen = Animation.easeOut(duration: 0.14)
+    /// Kompakte Anzeige, während die Notch aufklappt: erst stehen lassen, dann ausblenden
+    static let fadeOutForOpen = Animation.easeIn(duration: 0.08).delay(0.07)
+    /// Kompakte Anzeige nach dem Zuklappen: kommt erst gegen Ende der Bewegung
+    static let fadeInAfterClose = Animation.easeOut(duration: 0.16).delay(0.08)
     static let fadeIn = Animation.easeOut(duration: 0.2).delay(0.06)
     /// Lautstärke/Helligkeit: Alcove lässt den Inhalt länger unscharf und zeigt ihn erst ~0,35 s nach dem
     /// Herauswachsen scharf (Nische war mit `fadeIn` nach ~0,25 s fertig). Gemessen am 10.12.2026.
@@ -96,6 +104,8 @@ final class NotchModel: ObservableObject {
         didSet { if shown == .media || shown == .ai { compactKind = shown } }
     }
     @Published var hovering = false
+    /// Wann zuletzt zugeklappt wurde: Die kompakte Anzeige blendet danach später ein (Motion.fadeInAfterClose)
+    private(set) var zugeklapptUm = Date.distantPast
     /// Der Zeiger steht auf der Notch, sie öffnet aber nicht (nach dem Schließen, bis er sie einmal verlässt).
     /// Dann schwillt sie bei Alcove stärker an als kurz vor dem Öffnen.
     @Published var hoverStays = false
@@ -727,6 +737,7 @@ final class NotchModel: ObservableObject {
             if expanded, let id = Funktionen.id(aktuelleSeite) { Funktionen.benutzt(id) }
             erzwungen = nil
         }
+        if !on, wantsExpanded { zugeklapptUm = Date() }
         wantsExpanded = on
         if on {
             openIdle = !mediaLive

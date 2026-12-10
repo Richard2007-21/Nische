@@ -21,10 +21,16 @@ final class LiveAudio: @unchecked Sendable {
     private var geraetID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
     private let queue = DispatchQueue(label: "nische.liveaudio", qos: .userInteractive)
-    private var nutzer = 0
+    /// Nur auf dem Hauptfaden: Zahl der sichtbaren Wellenformen und geplantes Stoppen
+    @MainActor private var nutzer = 0
+    @MainActor private var stoppPlan: DispatchWorkItem?
+    /// Starten und Stoppen des Taps dauert 20–50 ms (Core Audio legt ein Gerät an). Auf dem Hauptfaden kostete das
+    /// beim Öffnen und Schließen der Notch Bilder (gemessen am 10.12.2026), darum auf einer eigenen Reihe.
+    private let steuerung = DispatchQueue(label: "nische.liveaudio.steuerung", qos: .userInitiated)
+    // Nur auf `steuerung`:
     private var fehlgeschlagen = false
     private var fehlerZeit = Date.distantPast
-    @MainActor private func fehler() { fehlgeschlagen = true; fehlerZeit = Date() }
+    private func fehler() { fehlgeschlagen = true; fehlerZeit = Date() }
 
     // FFT über 1024 Werte (bei 48 kHz etwa 21 ms)
     private let n = 1024
@@ -33,21 +39,37 @@ final class LiveAudio: @unchecked Sendable {
     private var puffer = [Float]()
     private var abtastrate: Double = 48_000
 
-    /// Eine sichtbare Wellenform meldet sich an und ab; der Tap läuft nur, solange jemand zusieht
+    /// Eine sichtbare Wellenform meldet sich an und ab; der Tap läuft nur, solange jemand zusieht.
+    /// Beim Öffnen und Schließen wechselt die Wellenform von der kleinen zur großen Anzeige: Damit der Tap dabei nicht
+    /// neu startet, stoppt er erst 3 s nach der letzten Abmeldung.
     @MainActor func anmelden() {
         nutzer += 1
-        if nutzer == 1 { starten() }
+        stoppPlan?.cancel(); stoppPlan = nil
+        if nutzer == 1 {
+            let erlaubt = Pref.bool(Pref.liveWaveform)
+            steuerung.async { self.starten(erlaubt: erlaubt) }
+        }
     }
 
     @MainActor func abmelden() {
         nutzer = max(0, nutzer - 1)
-        if nutzer == 0 { stoppen() }
+        guard nutzer == 0 else { return }
+        stoppPlan?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.nutzer == 0 else { return }
+                self.stoppPlan = nil
+                self.steuerung.async { self.stoppen() }
+            }
+        }
+        stoppPlan = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: w)
     }
 
-    @MainActor private func starten() {
+    private func starten(erlaubt: Bool) {
         // Nach einem Fehler (z. B. Wechsel des Ausgabegeräts) nach 20 s wieder versuchen, statt für immer aus
         if fehlgeschlagen, Date().timeIntervalSince(fehlerZeit) > 20 { fehlgeschlagen = false }
-        guard procID == nil, !fehlgeschlagen, Pref.bool(Pref.liveWaveform) else { return }
+        guard procID == nil, !fehlgeschlagen, erlaubt else { return }
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         desc.uuid = UUID()
         desc.isPrivate = true
@@ -56,7 +78,7 @@ final class LiveAudio: @unchecked Sendable {
         var tap = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateProcessTap(desc, &tap) == noErr, tap != kAudioObjectUnknown else {
             fehler()
-            Probe.log("Live-Wellenform: kein Tap (keine Erlaubnis?)")
+            Probe.logAnywhere("Live-Wellenform: kein Tap (keine Erlaubnis?)")
             return
         }
         tapID = tap
@@ -85,7 +107,7 @@ final class LiveAudio: @unchecked Sendable {
         if AudioDeviceStart(dev, proc) != noErr { stoppen(); fehler() }
     }
 
-    @MainActor private func stoppen() {
+    private func stoppen() {
         if let p = procID {
             AudioDeviceStop(geraetID, p)
             AudioDeviceDestroyIOProcID(geraetID, p)
@@ -98,9 +120,12 @@ final class LiveAudio: @unchecked Sendable {
 
     /// Einstellung umgeschaltet: neu versuchen (z. B. nach erteilter Erlaubnis)
     @MainActor func neuStarten() {
-        fehlgeschlagen = false
-        stoppen()
-        if nutzer > 0 { starten() }
+        let weiter = nutzer > 0, erlaubt = Pref.bool(Pref.liveWaveform)
+        steuerung.async {
+            self.fehlgeschlagen = false
+            self.stoppen()
+            if weiter { self.starten(erlaubt: erlaubt) }
+        }
     }
 
     private static func rate(_ dev: AudioObjectID) -> Double? {

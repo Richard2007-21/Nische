@@ -138,11 +138,16 @@ struct NotchRootView: View {
         let on = model.shown == activity || (activity == .media && model.shown == .track)
             || (activity == .plugin && model.shown == .pluginPeek)
         let full = model.restSize(activity).width
+        // Wie Alcove: Klappt die Notch auf, bleibt die kleine Anzeige kurz stehen und wächst nicht mit (höchstens
+        // Maßstab 1); nach dem Zuklappen kommt sie erst gegen Ende der Bewegung.
+        let einblenden = activity == .hud ? Motion.fadeInHUD
+            : (Date().timeIntervalSince(model.zugeklapptUm) < 0.15 ? Motion.fadeInAfterClose : Motion.fadeIn)
+        let ausblenden = model.expanded ? Motion.fadeOutForOpen : Motion.fadeOut
         return view()
             .frame(width: full, height: model.notchSize.height)
             .modifier(BlurFade(active: !on))
-            .animation(on ? (activity == .hud ? Motion.fadeInHUD : Motion.fadeIn) : Motion.fadeOut, value: on)
-            .modifier(FollowShape(width: model.contentWidth, full: full, anchor: .center))
+            .animation(on ? einblenden : ausblenden, value: on)
+            .modifier(FollowShape(width: min(model.contentWidth, full), full: full, anchor: .center))
             // Schwillt die Form unter dem Zeiger an, bleibt der Inhalt in ihrer Mitte
             .offset(y: track ? 0 : (model.bodySize.height - model.notchSize.height) / 2)
             .allowsHitTesting(on)
@@ -228,9 +233,14 @@ struct FollowShape: ViewModifier, Animatable {
 
 struct BlurFade: ViewModifier {
     let active: Bool
+    /// Unschärfe nie ganz 0: Springt sie von 0 auf einen Wert, legt SwiftUI im selben Moment eine neue Zeichenfläche
+    /// an und wartet auf dem Hauptfaden darauf. Beim Öffnen und Schließen kostete das Bilder (gemessen am 10.12.2026
+    /// mit `sample`: Wartezeit halbiert). Die Deckkraft bleibt bei 0: Ein Rest hielt alle verborgenen Anzeigen am
+    /// Zeichnen und machte es deutlich schlechter.
+    static let rest: CGFloat = 0.01
     func body(content: Content) -> some View {
         content
-            .blur(radius: active && !NotchRootView.noBlur ? 10 : 0)
+            .blur(radius: NotchRootView.noBlur ? 0 : (active ? 10 : Self.rest))
             .opacity(active ? 0 : 1)
     }
 }

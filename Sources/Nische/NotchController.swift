@@ -154,30 +154,46 @@ final class NotchController {
     /// macOS meldet Mission Control nicht. Erkennbar ist es an der Leiste mit den Schreibtischen, die der
     /// WindowManager dann oben über die ganze Breite legt. Geprüft wird nur, solange die Notch etwas zeigt:
     /// Geschlossen deckt sie sich mit der Kamera-Aussparung, da gibt es nichts auszublenden.
+    private var mcPruefung = false
+
     private func watchMissionControl() {
         let t = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, !self.mcPruefung else { return }
                 // Schalter entfernt (09.12.2026): immer ausblenden, alte gespeicherte Werte zählen nicht
                 let check = self.model.shown != .closed && !self.model.hidden && !self.model.gesperrt
-                let active = check && self.missionControlActive()
-                if self.model.inMissionControl != active {
-                    withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = active }
+                guard check, let s = self.screen else {
+                    if self.model.inMissionControl { withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = false } }
+                    return
+                }
+                // Die Fensterliste abzufragen dauert einige Millisekunden. Auf dem Hauptfaden kostete das
+                // während einer Animation Bilder (10.12.2026), darum im Hintergrund.
+                self.mcPruefung = true
+                let breite = s.frame.width, hoehe = s.frame.height
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let active = Self.missionControlActive(breite: breite, hoehe: hoehe)
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            self.mcPruefung = false
+                            if self.model.inMissionControl != active {
+                                withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = active }
+                            }
+                        }
+                    }
                 }
             }
         }
         RunLoop.main.add(t, forMode: .common)
     }
 
-    private func missionControlActive() -> Bool {
-        guard let s = screen else { return false }
+    nonisolated private static func missionControlActive(breite: CGFloat, hoehe: CGFloat) -> Bool {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return list.contains { w in
             guard (w[kCGWindowOwnerName as String] as? String) == "WindowManager",
                   let layer = w[kCGWindowLayer as String] as? Int, layer > 0,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
                   let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
-            return r.width >= s.frame.width * 0.9 && r.height < s.frame.height * 0.5
+            return r.width >= breite * 0.9 && r.height < hoehe * 0.5
         }
     }
 
