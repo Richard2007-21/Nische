@@ -1,0 +1,470 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import QuickLookThumbnailing
+
+/// Blau wie AirDrop und die Fortschrittsringe auf dem iPhone
+let downloadBlau = Color(red: 0.04, green: 0.52, blue: 1)
+
+// MARK: - Wächter
+
+/// Downloads aus dem Browser in der Notch, wie AirDrop in der Dynamic Island (Richard 10.12.2026, nach einem
+/// iPhone-Video): klein links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein Haken.
+///
+/// Browser melden laufende Downloads über `NSProgress` (so zeigt auch der Finder den Balken an der Datei):
+/// Safari, Chrome, Arc, Ardia, Helium, Edge, Brave … Nische abonniert diese Meldungen für den Ordner Downloads.
+/// Die Werte werden 10-mal je Sekunde abgefragt, solange etwas lädt; die Notch selbst hört nur auf `kennung`.
+@MainActor
+final class DownloadWaechter: ObservableObject {
+    static let shared = DownloadWaechter()
+
+    struct Eintrag: Identifiable, Equatable {
+        let id: UUID
+        /// Dateiname ohne Endung des Browsers (.crdownload, .download, .part)
+        var name: String
+        var datei: URL?
+        var anteil: Double = 0
+        var geladen: Int64 = 0
+        var gesamt: Int64 = 0
+        var unbestimmt = false
+        var abbrechbar = false
+        /// Bytes je Sekunde (geglättet)
+        var tempo: Double = 0
+        var fertigUm: Date?
+        var fertig: Bool { fertigUm != nil }
+    }
+
+    /// Laufende und eben fertige Downloads, neueste zuerst
+    @Published private(set) var eintraege: [Eintrag] = []
+    /// Ändert sich nur, wenn die Notch etwas anderes zeigen muss (neuer Download, fertig, weg)
+    @Published private(set) var kennung = ""
+
+    /// So lange bleibt die kleine Anzeige mit dem Haken nach dem Ende stehen
+    static let hakenDauer: TimeInterval = 2.5
+    /// So lange steht ein fertiger Download noch auf der Seite (zum Anklicken)
+    static let seitenDauer: TimeInterval = 60
+
+    private var abos: [Any] = []
+    private var laufend: [UUID: Progress] = [:]
+    private var zuletzt: [UUID: (Date, Int64)] = [:]
+    private var takt: Timer?
+
+    private init() {}
+
+    /// Kleine Anzeige gerade sinnvoll: etwas lädt, oder etwas ist eben fertig geworden
+    var zeigen: Bool {
+        eintraege.contains { e in !e.fertig || Date().timeIntervalSince(e.fertigUm!) < Self.hakenDauer }
+    }
+
+    /// Alle laufenden zusammen (0…1), für den Ring in der kleinen Anzeige
+    var gesamtAnteil: Double {
+        let l = eintraege.filter { !$0.fertig }
+        guard !l.isEmpty else { return 1 }
+        let g = l.reduce(Int64(0)) { $0 + max(0, $1.gesamt) }
+        if g > 0, l.allSatisfy({ $0.gesamt > 0 }) { return Double(l.reduce(Int64(0)) { $0 + $1.geladen }) / Double(g) }
+        return l.map(\.anteil).reduce(0, +) / Double(l.count)
+    }
+    var allesFertig: Bool { !eintraege.isEmpty && eintraege.allSatisfy(\.fertig) }
+    var unbestimmt: Bool { eintraege.contains { !$0.fertig && $0.unbestimmt } }
+
+    func start() {
+        guard abos.isEmpty else { return }
+        for ordner in Self.ordner() {
+            let abo = Progress.addSubscriber(forFileURL: ordner) { [weak self] p in
+                // Kommt nicht auf dem Hauptfaden an
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.neu(p) } }
+                return { DispatchQueue.main.async { MainActor.assumeIsolated { self?.weg(p) } } }
+            }
+            abos.append(abo)
+        }
+    }
+
+    /// Ordner Downloads (und der eingestellte Ordner des Systems, falls er woanders liegt)
+    private static func ordner() -> [URL] {
+        var l = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)
+        let standard = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
+        if !l.contains(where: { $0.standardizedFileURL == standard.standardizedFileURL }) { l.append(standard) }
+        return l
+    }
+
+    static let browserEndungen = ["crdownload", "download", "part", "partial", "opdownload"]
+
+    private static func dateiURL(_ p: Progress) -> URL? {
+        p.fileURL ?? (p.userInfo[.fileURLKey] as? URL)
+    }
+
+    private static func anzeigeName(_ url: URL?) -> String {
+        guard var u = url else { return "Download" }
+        if browserEndungen.contains(u.pathExtension.lowercased()) { u.deletePathExtension() }
+        let n = u.lastPathComponent
+        return n.isEmpty ? "Download" : n
+    }
+
+    private func neu(_ p: Progress) {
+        let op = p.fileOperationKind ?? (p.userInfo[.fileOperationKindKey] as? Progress.FileOperationKind)
+        let url = Self.dateiURL(p)
+        // Nur Downloads: Kopieren, Entpacken und Ähnliches meldet der Finder genauso, das gehört nicht hierher
+        let browserDatei = url.map { Self.browserEndungen.contains($0.pathExtension.lowercased()) } ?? false
+        guard op == .downloading || (op == nil && browserDatei) else { return }
+        // Dieselbe Datei neu gemeldet (Chrome meldet nach dem Umbenennen neu): den alten Eintrag ersetzen
+        if let url, let alt = eintraege.first(where: { $0.datei == url && !$0.fertig }) { entfernen(alt.id) }
+        let id = UUID()
+        laufend[id] = p
+        objc_setAssociatedObject(p, &Self.schluessel, id, .OBJC_ASSOCIATION_RETAIN)
+        var e = Eintrag(id: id, name: Self.anzeigeName(url), datei: url)
+        lesen(p, in: &e)
+        eintraege.insert(e, at: 0)
+        Diagnose.notiz("download", "neu: \(e.name)")
+        Probe.log("Download neu: \(e.name)")
+        taktStarten()
+        kennungSetzen()
+    }
+
+    nonisolated(unsafe) private static var schluessel: UInt8 = 0
+
+    private func weg(_ p: Progress) {
+        guard let id = objc_getAssociatedObject(p, &Self.schluessel) as? UUID,
+              let i = eintraege.firstIndex(where: { $0.id == id }) else { return }
+        laufend[id] = nil
+        zuletzt[id] = nil
+        var e = eintraege[i]
+        lesen(p, in: &e)
+        // Fertig, wenn alles geladen ist oder die fertige Datei (ohne Endung des Browsers) jetzt da liegt.
+        // Abgebrochen oder umbenannt (Chrome meldet die Datei dann neu): still entfernen.
+        let fertigeDatei = e.datei.map { u -> URL in
+            var f = u
+            if Self.browserEndungen.contains(f.pathExtension.lowercased()) { f.deletePathExtension() }
+            return f
+        }
+        let liegtDa = fertigeDatei.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        let alles = e.anteil >= 0.98 || (e.gesamt > 0 && e.geladen >= e.gesamt)
+        if !p.isCancelled, alles || (liegtDa && e.anteil > 0.5) {
+            e.anteil = 1
+            e.fertigUm = Date()
+            if liegtDa { e.datei = fertigeDatei }
+            eintraege[i] = e
+            Probe.log("Download fertig: \(e.name)")
+            Diagnose.notiz("download", "fertig: \(e.name)")
+            // Haken stehen lassen, dann klein ausblenden; auf der Seite bleibt er noch eine Weile
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hakenDauer + 0.05) { [weak self] in self?.kennungSetzen() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.seitenDauer) { [weak self] in self?.entfernen(id) }
+        } else {
+            Probe.log("Download weg: \(e.name) abgebrochen=\(p.isCancelled)")
+            eintraege.remove(at: i)
+        }
+        kennungSetzen()
+    }
+
+    private func entfernen(_ id: UUID) {
+        laufend[id] = nil
+        zuletzt[id] = nil
+        eintraege.removeAll { $0.id == id }
+        kennungSetzen()
+    }
+
+    private func lesen(_ p: Progress, in e: inout Eintrag) {
+        e.gesamt = p.totalUnitCount
+        e.geladen = p.completedUnitCount
+        e.unbestimmt = p.isIndeterminate || p.totalUnitCount <= 0
+        e.anteil = max(e.anteil, min(1, max(0, p.fractionCompleted)))
+        e.abbrechbar = p.isCancellable
+        if let u = Self.dateiURL(p), u != e.datei { e.datei = u; e.name = Self.anzeigeName(u) }
+    }
+
+    private func taktStarten() {
+        guard takt == nil else { return }
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ticken() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        takt = t
+    }
+
+    private func ticken() {
+        guard !laufend.isEmpty else { takt?.invalidate(); takt = nil; return }
+        var neu = eintraege
+        let jetzt = Date()
+        for i in neu.indices {
+            guard let p = laufend[neu[i].id] else { continue }
+            lesen(p, in: &neu[i])
+            // Tempo über die letzte halbe Sekunde, geglättet
+            if let (t, b) = zuletzt[neu[i].id] {
+                let dt = jetzt.timeIntervalSince(t)
+                if dt >= 0.5 {
+                    let v = Double(max(0, neu[i].geladen - b)) / dt
+                    neu[i].tempo = neu[i].tempo == 0 ? v : neu[i].tempo * 0.6 + v * 0.4
+                    zuletzt[neu[i].id] = (jetzt, neu[i].geladen)
+                }
+            } else {
+                zuletzt[neu[i].id] = (jetzt, neu[i].geladen)
+            }
+        }
+        if neu != eintraege { eintraege = neu }
+    }
+
+    private func kennungSetzen() {
+        let k = (zeigen ? "z|" : "-|") + eintraege.map { $0.id.uuidString.prefix(8) + ($0.fertig ? "f" : "l") }.joined(separator: ",")
+        if k != kennung { kennung = k }
+    }
+
+    // MARK: Aktionen
+
+    func abbrechen(_ id: UUID) {
+        guard let p = laufend[id], p.isCancellable else { return }
+        p.cancel()
+        Haptics.tap()
+    }
+
+    /// Fertige Datei im Finder zeigen, laufende: den Ordner
+    func imFinder(_ e: Eintrag) {
+        guard let u = e.datei else { return }
+        if e.fertig, FileManager.default.fileExists(atPath: u.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([u])
+        } else {
+            NSWorkspace.shared.open(u.deletingLastPathComponent())
+        }
+    }
+
+    func oeffnen(_ e: Eintrag) {
+        guard e.fertig, let u = e.datei, FileManager.default.fileExists(atPath: u.path) else { return }
+        NSWorkspace.shared.open(u)
+    }
+
+    // MARK: Text
+
+    static func groesse(_ b: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
+    }
+
+    /// „12,3 MB von 45 MB · 2,1 MB/s“, fertig: „Fertig · 45 MB“
+    static func zeile(_ e: Eintrag) -> String {
+        if e.fertig { return e.gesamt > 0 ? "Fertig · \(groesse(e.gesamt))" : "Fertig" }
+        var s = e.gesamt > 0 ? "\(groesse(e.geladen)) von \(groesse(e.gesamt))" : (e.geladen > 0 ? groesse(e.geladen) : "Lädt …")
+        if e.tempo > 1024 { s += " · \(groesse(Int64(e.tempo)))/s" }
+        return s
+    }
+
+    /// Symbol der Dateiart (nach der Endung des fertigen Namens)
+    static func symbol(_ name: String) -> NSImage {
+        let ext = (name as NSString).pathExtension
+        let typ = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? .data)
+        return NSWorkspace.shared.icon(for: typ)
+    }
+}
+
+// MARK: - Ring
+
+/// Fortschrittsring wie bei AirDrop: dunkle Spur, Blau füllt sich ab 12 Uhr. Fertig: voller Ring mit Haken.
+/// Ohne bekannte Größe dreht sich ein kurzes Stück.
+struct DownloadRing: View {
+    var anteil: Double
+    var fertig = false
+    var unbestimmt = false
+    var strich: CGFloat = 2.4
+    /// Stopp-Quadrat in der Mitte (große Ansicht, abbrechbar)
+    var stopp = false
+
+    @State private var drehung = 0.0
+
+    var body: some View {
+        GeometryReader { g in
+            let d = min(g.size.width, g.size.height)
+            ZStack {
+                Circle().stroke(downloadBlau.opacity(0.28), lineWidth: strich)
+                if unbestimmt && !fertig {
+                    Circle()
+                        .trim(from: 0, to: 0.28)
+                        .stroke(downloadBlau, style: StrokeStyle(lineWidth: strich, lineCap: .round))
+                        .rotationEffect(.degrees(drehung))
+                        .onAppear {
+                            withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { drehung = 360 }
+                        }
+                } else {
+                    Circle()
+                        .trim(from: 0, to: fertig ? 1 : max(0.02, anteil))
+                        .stroke(downloadBlau, style: StrokeStyle(lineWidth: strich, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 0.12), value: anteil)
+                }
+                if fertig {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: d * 0.42, weight: .bold))
+                        .foregroundStyle(.white)
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                } else if stopp {
+                    RoundedRectangle(cornerRadius: d * 0.07, style: .continuous)
+                        .fill(downloadBlau)
+                        .frame(width: d * 0.32, height: d * 0.32)
+                        .transition(.opacity)
+                }
+            }
+            .padding(strich / 2)
+            .frame(width: g.size.width, height: g.size.height)
+            .animation(.spring(duration: 0.35, bounce: 0.3), value: fertig)
+        }
+    }
+}
+
+// MARK: - Kompakt
+
+/// Klein in der Notch (wie AirDrop in der Dynamic Island): links das Download-Symbol, rechts der Ring
+struct DownloadCompactView: View {
+    @ObservedObject var dl = DownloadWaechter.shared
+    let notch: CGSize
+    let wing: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(downloadBlau)
+                .symbolEffect(.bounce, value: dl.allesFertig)
+                .padding(.leading, 9)
+                .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 2.2)
+                .frame(width: 17, height: 17)
+                .padding(.trailing, 9.5)
+                .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+    }
+}
+
+// MARK: - Geöffnet
+
+/// Seite in der geöffneten Notch: wie AirDrop auf dem iPhone. Ein Download groß (Dateisymbol mit Abzeichen,
+/// „Download“ und Name, rechts Ring mit Stopp), mehrere als Liste. Klick auf einen fertigen zeigt ihn im Finder.
+struct DownloadSeite: View {
+    @ObservedObject var dl = DownloadWaechter.shared
+    let notch: CGSize
+
+    /// Was die Seite zeigt: Läuft genau ein Download, nur ihn groß (wie AirDrop), auch wenn eben fertige noch da
+    /// sind. Laufen mehrere, alle laufenden als Liste; läuft nichts, die eben fertigen.
+    private var gezeigt: [DownloadWaechter.Eintrag] {
+        let laufend = dl.eintraege.filter { !$0.fertig }
+        return Array((laufend.isEmpty ? dl.eintraege : laufend).prefix(3))
+    }
+
+    var body: some View {
+        let l = gezeigt
+        VStack(spacing: 0) {
+            Color.clear.frame(height: notch.height)
+            if l.isEmpty {
+                Spacer(minLength: 0)
+                VStack(spacing: 7) {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 20, weight: .semibold))
+                    Text("Keine Downloads")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(Palette.secondary)
+                Spacer(minLength: 0)
+            } else if l.count == 1, let e = l.first {
+                Spacer(minLength: 0)
+                DownloadZeile(e: e, gross: true)
+                Spacer(minLength: 0)
+            } else {
+                VStack(spacing: 4) {
+                    ForEach(l) { e in DownloadZeile(e: e, gross: false) }
+                }
+                .padding(.top, 8)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 18)
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: l.map(\.id))
+    }
+}
+
+private struct DownloadZeile: View {
+    let e: DownloadWaechter.Eintrag
+    let gross: Bool
+    @State private var ueber = false
+
+    var body: some View {
+        let bild: CGFloat = gross ? 46 : 32
+        HStack(spacing: gross ? 12 : 10) {
+            DownloadBild(e: e, groesse: bild)
+                .overlay(alignment: .bottomTrailing) {
+                    // Abzeichen wie bei AirDrop: kleines Download-Symbol unten rechts
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: gross ? 15 : 11, weight: .semibold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, downloadBlau)
+                        .background(Circle().fill(.black).padding(-1.5))
+                        .offset(x: 3, y: 3)
+                }
+            VStack(alignment: .leading, spacing: gross ? 2 : 1) {
+                Text(gross ? "Download" : e.name)
+                    .font(.system(size: gross ? 15 : 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(gross ? e.name : DownloadWaechter.zeile(e))
+                    .font(.system(size: gross ? 13 : 11.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Palette.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if gross {
+                    Text(DownloadWaechter.zeile(e))
+                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Palette.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 6)
+            Button {
+                if e.fertig { DownloadWaechter.shared.imFinder(e) } else { DownloadWaechter.shared.abbrechen(e.id) }
+            } label: {
+                DownloadRing(anteil: e.anteil, fertig: e.fertig, unbestimmt: e.unbestimmt,
+                             strich: gross ? 3.4 : 2.4, stopp: e.abbrechbar)
+                    .frame(width: gross ? 40 : 26, height: gross ? 40 : 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(e.fertig ? "Im Finder zeigen" : "Download stoppen")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, gross ? 6 : 4)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ueber && e.fertig ? Palette.hover : .clear))
+        .contentShape(Rectangle())
+        .onHover { ueber = $0 }
+        .onTapGesture(count: 2) { DownloadWaechter.shared.oeffnen(e) }
+        .onTapGesture { DownloadWaechter.shared.imFinder(e) }
+    }
+}
+
+/// Links in der Zeile: Vorschau der fertigen Datei (Quick Look, wie das Foto bei AirDrop), sonst das Symbol der Dateiart
+private struct DownloadBild: View {
+    let e: DownloadWaechter.Eintrag
+    let groesse: CGFloat
+    @State private var vorschau: NSImage?
+
+    var body: some View {
+        Group {
+            if let v = vorschau {
+                Image(nsImage: v)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: groesse, height: groesse)
+                    .clipShape(RoundedRectangle(cornerRadius: groesse * 0.2, style: .continuous))
+            } else {
+                Image(nsImage: DownloadWaechter.symbol(e.name))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: groesse, height: groesse)
+            }
+        }
+        .task(id: e.fertig ? e.datei : nil) { await laden() }
+    }
+
+    private func laden() async {
+        guard e.fertig, let u = e.datei, FileManager.default.fileExists(atPath: u.path) else { return }
+        let skala = NSScreen.main?.backingScaleFactor ?? 2
+        let anfrage = QLThumbnailGenerator.Request(fileAt: u, size: CGSize(width: groesse, height: groesse), scale: skala,
+                                                   representationTypes: .thumbnail)
+        guard let t = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: anfrage) else { return }
+        withAnimation(.easeOut(duration: 0.2)) { vorschau = t.nsImage }
+    }
+}

@@ -57,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.model.showNotice(n, duration: 4)
         }
         battery.start()
+        // Downloads aus dem Browser (Downloads.swift): Fortschritt der Dateien im Ordner Downloads abonnieren
+        DownloadWaechter.shared.start()
         output.onNotice = { [weak self] n in
             guard FokusWaechter.shared.erlaubt("connectivity") else { return }
             self?.model.showNotice(n, duration: Pref.double(Pref.connectivityDuration))

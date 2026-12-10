@@ -10,9 +10,10 @@ enum Activity: Equatable {
     /// in derselben Form wie der Titelwechsel. Plugins liefern nur Inhalt, Form und Bewegung stehen hier fest.
     /// `timer`: eigener Timer läuft (links Symbol, rechts Restzeit)
     /// `timerAlarm`: Timer abgelaufen, klingelt (links „Timer“, rechts Neustart und X)
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm
+    /// `download`: Browser lädt etwas herunter (links Symbol, rechts Ring, am Ende Haken; Downloads.swift)
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
     var isPeek: Bool { self == .track || self == .pluginPeek }
     /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
@@ -204,6 +205,8 @@ final class NotchModel: ObservableObject {
         Diktat.shared.$zustand.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         PluginHost.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         NischeTimer.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        // Nur, wenn sich ändert, was zu zeigen ist (nicht bei jedem Fortschritt)
+        DownloadWaechter.shared.$kennung.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         media.$trackChange.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.trackChanged() }
         }.store(in: &bag)
@@ -232,6 +235,7 @@ final class NotchModel: ObservableObject {
         case .peek: return agents.alert?.id ?? ""
         case .notice: return notice?.id.uuidString ?? ""
         case .timer: return "\(NischeTimer.shared.dauer)"
+        case .download: return DownloadWaechter.shared.eintraege.map(\.id.uuidString).joined()
         default: return ""
         }
     }
@@ -259,6 +263,7 @@ final class NotchModel: ObservableObject {
             case .media: return "media"
             case .timer: return "timer"
             case .ai: return "ai"
+            case .download: return "download"
             case .plugin(let id): return "plugin:" + id
             case .kalender, .rest: return nil
             }
@@ -267,6 +272,7 @@ final class NotchModel: ObservableObject {
         case .media, .track: return "media"
         case .timer: return "timer"
         case .ai: return "ai"
+        case .download: return "download"
         case .plugin, .pluginPeek: return PluginHost.shared.gezeigt.map { "plugin:" + $0.id }
         default: return nil
         }
@@ -302,6 +308,8 @@ final class NotchModel: ObservableObject {
         let plugins = PluginHost.shared
         if plugins.peek != nil, plugins.gezeigt != nil, !pluginAus { return .pluginPeek }
         if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin), !pluginAus { return .plugin }
+        // Downloads wie AirDrop beim iPhone: sofort zu sehen, auch vor Timer und Musik (Richard 10.12.2026)
+        if Pref.bool(Pref.downloadsAn), DownloadWaechter.shared.zeigen, !isDismissed(.download), !aus("download") { return .download }
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
         if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer), !aus("timer") { return .timer }
         if trackPeek, showsCompactMedia, !isDismissed(.media), !aus("media") { return .track }
@@ -441,6 +449,8 @@ final class NotchModel: ObservableObject {
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
     var timerWing: CGFloat { NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    /// Download: links Symbol, rechts Ring (so breit wie die Musik-Anzeige)
+    var downloadWing: CGFloat { mediaWing }
     /// Abgelaufener Timer: links „Timer“, rechts zwei runde Knöpfe
     static let timerAlarmWing: CGFloat = 84
     /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
@@ -457,6 +467,7 @@ final class NotchModel: ObservableObject {
         case .ai: return CGSize(width: n.width + aiWing * 2, height: n.height)
         case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
         case .timerAlarm: return CGSize(width: n.width + Self.timerAlarmWing * 2, height: n.height)
+        case .download: return CGSize(width: n.width + downloadWing * 2, height: n.height)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
@@ -636,7 +647,7 @@ final class NotchModel: ObservableObject {
     }
 
     /// Was die geöffnete Notch zeigt. Beim Öffnen festgelegt: das, was gerade kompakt zu sehen war.
-    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, rest }
+    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, download, rest }
     /// Während auf dem Timer-Lineal gezogen wird: Notch nicht schließen, auch wenn der Zeiger sie verlässt
     var festhalten = false
     @Published private(set) var openSource = OpenSource.rest
@@ -669,6 +680,7 @@ final class NotchModel: ObservableObject {
         case .media: Pref.bool(Pref.enableNowPlaying)
         case .kalender: Pref.bool(Pref.enableCalendar) && calendar.authorized
         case .timer: Pref.bool(Pref.timerAn)
+        case .download: Pref.bool(Pref.downloadsAn)
         case .ai, .plugin: true
         case .rest: false
         }
@@ -681,6 +693,7 @@ final class NotchModel: ObservableObject {
         case .ai: !agents.relevant.isEmpty
         case .kalender: !calendar.today.isEmpty || !calendar.tomorrow.isEmpty
         case .timer: NischeTimer.shared.aktiv
+        case .download: !DownloadWaechter.shared.eintraege.isEmpty
         case .plugin(let id): PluginHost.shared.aktivitaeten[id]?.expanded != nil
         case .rest: false
         }
@@ -735,6 +748,7 @@ final class NotchModel: ObservableObject {
         switch shown {
         case .media, .track: return .media
         case .timer, .timerAlarm: return .timer
+        case .download: return .download
         case .ai, .peek: return agents.relevant.isEmpty ? .rest : .ai
         case .plugin, .pluginPeek:
             if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }

@@ -24,6 +24,7 @@ enum Funktionen {
     /// wie der Schalter auf ihrer eigenen Seite (Jetzt läuft, KI-Status, Kalender, Timer).
     static let schalter: [(id: String, pref: String)] = [
         ("media", Pref.enableNowPlaying), ("ai", Pref.aiEnabled), ("kalender", Pref.enableCalendar), ("timer", Pref.timerAn),
+        ("download", Pref.downloadsAn),
     ]
 
     static func liste() -> [FunktionEintrag] {
@@ -109,7 +110,7 @@ enum Funktionen {
     /// Eingebaute Funktionen und eingeschaltete Plugins
     static func verfuegbareIDs() -> [String] {
         let host = PluginHost.shared
-        return ["media", "ai", "kalender", "timer"] + host.plugins.filter { host.istAn($0) }.map { "plugin:" + $0.id }
+        return ["media", "ai", "kalender", "timer", "download"] + host.plugins.filter { host.istAn($0) }.map { "plugin:" + $0.id }
     }
 
     /// Wie Nische sich bisher verhielt: Musik, KI und Plugins nur wenn aktiv, Kalender und Timer immer
@@ -128,6 +129,7 @@ enum Funktionen {
         case "ai": return .ai
         case "kalender": return .kalender
         case "timer": return .timer
+        case "download": return .download
         default:
             guard id.hasPrefix("plugin:") else { return nil }
             return .plugin(String(id.dropFirst(7)))
@@ -140,6 +142,7 @@ enum Funktionen {
         case .ai: "ai"
         case .kalender: "kalender"
         case .timer: "timer"
+        case .download: "download"
         case .plugin(let p): "plugin:" + p
         case .rest: nil
         }
@@ -151,6 +154,7 @@ enum Funktionen {
         case "ai": return "KI"
         case "kalender": return "Kalender"
         case "timer": return "Timer"
+        case "download": return "Downloads"
         default:
             let p = String(id.dropFirst(7))
             return PluginHost.shared.plugins.first { $0.id == p }?.manifest.name ?? p
@@ -163,6 +167,7 @@ enum Funktionen {
         case "ai": return "text.bubble.fill"
         case "kalender": return KalenderIcon.name
         case "timer": return UhrIcon.name
+        case "download": return SettingsPane.downloads.symbol
         default:
             let p = String(id.dropFirst(7))
             return PluginHost.shared.plugins.first { $0.id == p }?.manifest.symbol ?? "puzzlepiece.extension.fill"
@@ -175,6 +180,7 @@ enum Funktionen {
         case "ai": return SettingsPane.ai.tint
         case "kalender": return SettingsPane.calendar.tint
         case "timer": return Color(red: 0.98, green: 0.62, blue: 0.2)
+        case "download": return SettingsPane.downloads.tint
         default:
             let p = String(id.dropFirst(7))
             return PluginHost.shared.plugins.first { $0.id == p }?.manifest.farbe ?? SettingsPane.plugins.tint

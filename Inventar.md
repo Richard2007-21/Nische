@@ -72,6 +72,8 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [ ] Ton beim Sperren/Entsperren, Wach halten, auf Bildschirmschoner zeigen, Now-Playing-Stil
 
 ## Eigene Ergänzung
+- [x] Downloads aus dem Browser (Nische, `Downloads.swift`): wie AirDrop in der Dynamic Island. Klein links das Download-Symbol, rechts ein blauer Ring, der sich füllt, am Ende ein Haken. Offen eine eigene Funktion „Downloads“: ein Download groß (Vorschau oder Dateisymbol mit Abzeichen, Name, Größe und Tempo, Ring mit Stopp), mehrere als Liste. Klick zeigt die fertige Datei im Finder, Doppelklick öffnet sie. Erkennung über `NSProgress` im Ordner Downloads (Safari, Chromium-Browser). Einstellungen → Downloads.
+- [x] Timer: mit zwei Fingern zur Seite wischen verstellt das Lineal (horizontaler Seitenwechsel: nur mit dem Zeiger auf dem Lineal)
 - [x] KI-Status (Nische)
   - [x] Punkte-Animationen 1:1 aus Threepoint 0.2.0 (github.com/zzuuuiii/Threepoint): `KI/Punkte.swift` enthält Threepoints `Morph` unverändert (Schimmer beim Denken, Karussell bei Werkzeugen, Verschmelzen bei Fertig, Figuren für Wartet, Fehler, Limit, Anstupsen alle 5 Minuten), gezeichnet in Weiß in der Notch, in der Liste und in der Meldung
   - [x] Claude Code außerhalb von T3 über seine Sitzungsprotokolle (`KI/ClaudeCode.swift`, aus Threepoint)

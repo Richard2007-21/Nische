@@ -70,6 +70,8 @@ enum Pref {
     static let swipeToSkip = "swipeToSkip"
     /// Eigener Timer in der Notch (Seite zum Stellen, Live-Aktivität beim Laufen)
     static let timerAn = "timerAn"
+    /// Downloads aus dem Browser in der Notch (wie AirDrop beim iPhone, Downloads.swift)
+    static let downloadsAn = "downloadsAn"
     /// Diagnoseprotokoll (Über Nische), standardmäßig aus
     static let diagnoseAn = "diagnoseAn"
     static let timerLetzteDauer = "timerLetzteDauer"
@@ -193,6 +195,7 @@ enum Pref {
             seitenWechsel: "vertikal",
             swipeToSkip: true,
             timerAn: true,
+            downloadsAn: true,
             timerTon: "Glass",
             timerLautstaerke: 1.0,
             timerWiederholen: true,

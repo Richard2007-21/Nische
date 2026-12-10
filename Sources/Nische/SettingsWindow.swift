@@ -82,7 +82,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, ai, lockScreen, dictation, plugins, erweitert, ueber
+    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, downloads, ai, lockScreen, dictation, plugins, erweitert, ueber
     var id: String { rawValue }
 
     var title: String {
@@ -94,6 +94,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .focus: "Fokus"
         case .calendar: "Kalender"
         case .timer: "Timer"
+        case .downloads: "Downloads"
         case .display: "Display"
         case .sound: "Ton"
         case .nowPlaying: "Jetzt läuft"
@@ -115,6 +116,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .focus: "moon.fill"
         case .calendar: KalenderIcon.name
         case .timer: UhrIcon.name
+        case .downloads: "arrow.down.circle.fill"
         case .display: "sun.max.fill"
         case .sound: "speaker.wave.3.fill"
         case .nowPlaying: JetztLaeuftIcon.name
@@ -136,6 +138,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .focus: Color(red: 0.37, green: 0.36, blue: 0.92)
         case .calendar: Color(red: 0.95, green: 0.3, blue: 0.3)
         case .timer: Color(red: 0.98, green: 0.62, blue: 0.2)
+        case .downloads: Color(red: 0.1, green: 0.55, blue: 1)
         case .display: Color(red: 0.04, green: 0.52, blue: 1)
         case .sound: Color(red: 0.98, green: 0.2, blue: 0.36)
         case .nowPlaying: Color(red: 0.96, green: 0.3, blue: 0.36)
@@ -151,7 +154,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// Seiten in der Seitenleiste, von oben nach unten
     static let seitenleiste: [SettingsPane] = [
         .general, .funktionen, .battery, .connectivity, .display, .sound, .focus,
-        .nowPlaying, .calendar, .timer, .ai, .dictation, .plugins, .lockScreen,
+        .nowPlaying, .calendar, .timer, .downloads, .ai, .dictation, .plugins, .lockScreen,
     ]
 
     /// Eintrag in der Seitenleiste: „Erweitert“ gibt es nicht mehr, dort lag nur noch der Sperrbildschirm
@@ -166,6 +169,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .calendar: "calendar"
         case .timer: "timer"
+        case .downloads: "arrow.down.circle"
         default: symbol
         }
     }
@@ -381,6 +385,7 @@ struct SettingsRoot: View {
             case .lockScreen, .erweitert: ErweitertPane()
             case .calendar: CalendarPane()
             case .timer: TimerPane()
+            case .downloads: DownloadsPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
@@ -1031,6 +1036,19 @@ private struct TimerPane: View {
                         SliderRow("Höchstens", value: $klingelDauer, range: 10...120, step: 5) { "\(Int($0)) s" }
                     }
                 }
+            }
+        }
+    }
+}
+
+private struct DownloadsPane: View {
+    @AppStorage(Pref.downloadsAn) var enabled = true
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .downloads, isOn: $enabled,
+                             info: "Lädt der Browser etwas in den Ordner Downloads (Safari, Chrome, Arc, Ardia, Helium …), zeigt die Notch es wie AirDrop beim iPhone: links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein Haken. Offen: Name, Größe und Tempo, Stopp bricht ab, Klick zeigt die fertige Datei im Finder.")
             }
         }
     }
