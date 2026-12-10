@@ -44,8 +44,10 @@ enum Motion {
     static let open = Animation.spring(duration: 0.45, bounce: 0.37)
     /// Schließen aus der geöffneten Form (~0,5 s, ohne Überschwingen).
     static let close = Animation.spring(duration: 0.39, bounce: -0.02)
-    /// HUD und Mitteilungen wachsen seitlich heraus (ohne Überschwingen, ~0,4 s).
-    static let grow = Animation.spring(duration: 0.41, bounce: -0.04)
+    /// HUD und Mitteilungen wachsen seitlich heraus (ohne Überschwingen, ~0,45 s).
+    /// 10.12.2026 an Richards Alcove-Aufnahme und neuen Aufnahmen nachgemessen: Alcove ist nach ~0,24 s bei 92 %,
+    /// nach ~0,5 s bei 99 % (vorher 0,41: ~0,04 s zu schnell).
+    static let grow = Animation.spring(duration: 0.46, bounce: -0.04)
     /// Musik und KI wachsen etwas ruhiger heraus (~0,5 s).
     static let growMedia = Animation.spring(duration: 0.48, bounce: -0.03)
     /// In die Notch zurückziehen: am Ende einer Anzeige und bevor eine andere kommt.
@@ -82,6 +84,9 @@ enum Motion {
     static let fadeInOpen = Animation.easeOut(duration: 0.17).delay(0.035)
     static let fadeOutOpen = Animation.easeIn(duration: 0.1)
     static let fadeIn = Animation.easeOut(duration: 0.2).delay(0.06)
+    /// Lautstärke/Helligkeit: Alcove lässt den Inhalt länger unscharf und zeigt ihn erst ~0,35 s nach dem
+    /// Herauswachsen scharf (Nische war mit `fadeIn` nach ~0,25 s fertig). Gemessen am 10.12.2026.
+    static let fadeInHUD = Animation.easeOut(duration: 0.45).delay(0.12)
     static let fadeOut = Animation.easeIn(duration: 0.12)
 }
 

@@ -141,7 +141,7 @@ struct NotchRootView: View {
         return view()
             .frame(width: full, height: model.notchSize.height)
             .modifier(BlurFade(active: !on))
-            .animation(on ? Motion.fadeIn : Motion.fadeOut, value: on)
+            .animation(on ? (activity == .hud ? Motion.fadeInHUD : Motion.fadeIn) : Motion.fadeOut, value: on)
             .modifier(FollowShape(width: model.contentWidth, full: full, anchor: .center))
             // Schwillt die Form unter dem Zeiger an, bleibt der Inhalt in ihrer Mitte
             .offset(y: track ? 0 : (model.bodySize.height - model.notchSize.height) / 2)
