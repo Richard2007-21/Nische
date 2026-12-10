@@ -431,6 +431,8 @@ final class NotchController {
                 model.setExpanded(dy > 0)
             }
         } else if !vertical, abs(scrollAccum.width) > 40 {
+            // Die Funktion wechselt nur in der eingestellten Richtung (Richard 10.12.2026): im vertikalen Modus
+            // nie über Wischen zur Seite, im horizontalen nie über Wischen nach unten/oben (das öffnet/schließt nur)
             if wechsel == "horizontal", model.expanded {
                 // Zur Seite wischen wechselt die Funktion
                 scrollLocked = true
@@ -440,11 +442,6 @@ final class NotchController {
                 scrollLocked = true
                 dx < 0 ? model.media.next() : model.media.previous()
                 Haptics.tap()
-            } else if wechsel == "vertikal", model.expanded {
-                // Ohne Song zum Wechseln (Timer, Kalender, KI …) wechselt zur Seite wischen auch die Funktion
-                // (Richard 09.12.2026): nach links = nächste, wie im horizontalen Modus
-                scrollLocked = true
-                model.blaettern(dx > 0 ? -1 : 1)
             }
         }
     }
