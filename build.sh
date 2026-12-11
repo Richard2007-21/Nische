@@ -1,7 +1,15 @@
 #!/bin/zsh
-# Baut Nische.app nach ~/Applications (privat, nicht notarisiert).
+# Baut Nische.app nach ~/Applications (nicht notarisiert).
+#
+#     ./build.sh                          # für den eigenen Mac: ~/Applications/Nische.app
+#     NISCHE_DMG=<Ordner> ./build.sh      # für ein Release: <Ordner>/Nische.app und <Ordner>/Nische.dmg,
+#                                         # ohne die installierte App anzufassen (macht GitHub Actions bei jedem Push)
 set -e
 cd "${0:A:h}"
+# Version steht in Resources/VERSION. Die laufende Nummer vergibt GitHub Actions: Sie unterscheidet zwei
+# Fassungen derselben Version (danach entscheidet das Update aus der DMG, was neuer ist).
+VERSION=$(tr -d '[:space:]' < Resources/VERSION)
+BUILD=${GITHUB_RUN_NUMBER:-0}
 CACHE=~/Library/Caches/Claude/alcove-nachbau
 swift build -c release --scratch-path $CACHE/build
 BIN=$(swift build -c release --scratch-path $CACHE/build --show-bin-path)
@@ -39,6 +47,10 @@ cp -R Plugins $APP/Contents/Resources/Plugins
 # sonst findet „Aktualisieren“ das Projekt nicht.
 QUELLE="${NISCHE_QUELLE:-$PWD}"
 COMMIT=$(git -C "$QUELLE" rev-parse --short HEAD 2>/dev/null || true)
+# Release: Die App kommt aus der DMG, einen Projektordner gibt es beim Nutzer nicht. Updates lädt sie dann als
+# fertige DMG von GitHub (NischeKanal „release“, siehe Aktualisieren.swift).
+KANAL=lokal
+if [[ -n "$NISCHE_DMG" ]]; then KANAL=release; fi
 if [[ -n "$COMMIT" ]] && ! git -C "$QUELLE" diff --quiet HEAD -- Sources Package.swift build.sh 2>/dev/null; then COMMIT="$COMMIT+"; fi
 cat > $APP/Contents/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -49,10 +61,11 @@ cat > $APP/Contents/Info.plist <<P
 <key>CFBundleExecutable</key><string>Nische</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
+<key>CFBundleVersion</key><string>$BUILD</string>
 <key>NischeCommit</key><string>$COMMIT</string>
-<key>NischeQuelle</key><string>$QUELLE</string>
+<key>NischeQuelle</key><string>$([[ $KANAL == release ]] || print -r -- "$QUELLE")</string>
+<key>NischeKanal</key><string>$KANAL</string>
 <key>NischeGebaut</key><string>$(date "+%d.%m.%Y %H:%M")</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
@@ -79,13 +92,36 @@ cat > $APP/Contents/Info.plist <<P
 </dict></plist>
 P
 
-# Eigene lokale Signatur (Zertifikat „BarDrop Signatur“ aus dem Schlüsselbund): Die Freigaben
-# für Bedienungshilfen bleiben dann auch nach dem Neubauen gültig. Fehlt es, ad hoc.
-ID="${NISCHE_SIGN_ID:-BarDrop Signatur}"
-if security find-identity -p codesigning | grep -q "$ID"; then
-  codesign --force --deep --sign "$ID" $APP
-else
-  codesign --force --deep --sign - $APP
+# Signatur, der Reihe nach: Zertifikat aus den GitHub-Geheimnissen (Release), eigenes lokales Zertifikat aus dem
+# Schlüsselbund, sonst ad hoc. Mit festem Zertifikat bleiben die Freigaben (Bedienungshilfen, Kalender, Mikrofon)
+# nach dem Neubauen und nach Updates gültig.
+werkzeug/signieren.sh $APP
+
+if [[ -n "$NISCHE_DMG" ]]; then
+  # Release: App und DMG in den genannten Ordner, die installierte App bleibt, wie sie ist
+  mkdir -p "$NISCHE_DMG"
+  AUS=${NISCHE_DMG:A}
+  rm -rf $AUS/Nische.app $AUS/Nische.dmg
+  cp -R $APP $AUS/Nische.app
+  # Installationsfenster mit Pfeil und Hinweis zum ersten Start (dmg/). dmgbuild schreibt die Anordnung direkt,
+  # ohne den Finder fernzusteuern. Fällt das aus, gibt es die schlichte Variante.
+  DMGBUILD=$(command -v dmgbuild || true)
+  if [[ -z "$DMGBUILD" ]] && python3 -m venv $CACHE/venv && $CACHE/venv/bin/pip install --quiet dmgbuild; then
+    DMGBUILD=$CACHE/venv/bin/dmgbuild
+  fi
+  if [[ -n "$DMGBUILD" ]]; then
+    $DMGBUILD -s dmg/settings.py -D app=$AUS/Nische.app Nische $AUS/Nische.dmg
+  else
+    echo "::warning::dmgbuild nicht verfügbar, schlichtes DMG"
+    STUFE=$CACHE/dmg-stufe
+    rm -rf $STUFE; mkdir -p $STUFE
+    cp -R $AUS/Nische.app $STUFE/
+    ln -s /Applications $STUFE/Applications
+    hdiutil create -volname Nische -srcfolder $STUFE -ov -format UDZO $AUS/Nische.dmg
+    rm -rf $STUFE
+  fi
+  echo "Fertig: $AUS/Nische.dmg (Nische $VERSION, Bau $BUILD, Commit $COMMIT)"
+  exit 0
 fi
 
 mkdir -p ~/Applications

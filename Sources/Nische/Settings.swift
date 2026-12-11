@@ -82,6 +82,8 @@ enum Pref {
     static let downloadOrdner = "downloadOrdner"
     /// Diagnoseprotokoll (Über Nische), standardmäßig aus
     static let diagnoseAn = "diagnoseAn"
+    /// Nur bei Installation aus der DMG: neue Versionen von GitHub von selbst installieren (Über Nische)
+    static let autoUpdate = "autoUpdate"
     static let timerLetzteDauer = "timerLetzteDauer"
     /// Klingeln, wenn der Timer abläuft (Richard 09.12.2026): Ton ("" = stumm), Lautstärke 0…1,
     /// wiederholen bis gestoppt und wie lange höchstens (Sekunden)
@@ -146,6 +148,7 @@ enum Pref {
         // Vor dem Anmelden der Voreinstellungen fragen: danach liefert `object(forKey:)` immer einen Wert
         let wellenfarbeFehlt = UserDefaults.standard.object(forKey: waveformColor) == nil
         UserDefaults.standard.register(defaults: [
+            autoUpdate: true,
             expandOnHover: true,
             hoverDuration: 0.1,
             haptics: true,

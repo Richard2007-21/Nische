@@ -1,17 +1,24 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
-/// Updates für Nische (Richard 10.12.2026: „muss mit GitHub wirklich gut funktionieren“).
-/// Quelle ist das private Projekt auf GitHub (`origin`, Zweig `main`). `build.sh` schreibt beim Bauen den Commit
-/// und den Projektordner in die Info.plist. „Nach Updates suchen“ holt `origin/main` (git fetch) und prüft, ob dieser
-/// Stand schon in der App steckt. „Aktualisieren“ spult den Projektordner auf den GitHub-Stand vor (nur fast-forward,
-/// nie mit Gewalt), baut mit build.sh neu und startet die neue App.
+/// Updates für Nische (Richard 10.12.2026: „muss mit GitHub wirklich gut funktionieren“). Es gibt zwei Wege:
+///
+/// 1. Selbst gebaut (wir beide): Quelle ist das Projekt auf GitHub (`origin`, Zweig `main`). `build.sh` schreibt beim
+///    Bauen den Commit und den Projektordner in die Info.plist. „Nach Updates suchen“ holt `origin/main` (git fetch) und
+///    prüft, ob dieser Stand schon in der App steckt. „Aktualisieren“ spult den Projektordner auf den GitHub-Stand vor
+///    (nur fast-forward, nie mit Gewalt), baut mit build.sh neu und startet die neue App.
+/// 2. Aus der DMG installiert (`NischeKanal` = „release“, Richard 11.12.2026: „wie bei BarDrop“): Nische fragt GitHub
+///    nach dem neuesten Release, lädt `Nische.dmg`, prüft Prüfsumme, Kennung und Signatur, ersetzt die App und startet
+///    neu. Mit „Automatisch aktualisieren“ passiert das von selbst, sobald der Mac ein paar Minuten unbenutzt ist.
 @MainActor
 final class NischeUpdate: ObservableObject {
     static let shared = NischeUpdate()
 
     enum Zustand: Equatable {
         case unbekannt, sucht, aktuell, baut
+        /// Neueres Release auf GitHub (nur bei Installation aus der DMG): Version zum Anzeigen, z. B. „0.2 (57)“
+        case neueVersion(String)
         /// Neuere Commits auf GitHub: Anzahl und der neueste (Kurzname, Betreff, Autor)
         case neu(anzahl: Int, commit: String, betreff: String, autor: String)
         case fehler(String)
@@ -30,11 +37,17 @@ final class NischeUpdate: ObservableObject {
     /// Ordner mit `build.sh` (Git-Arbeitskopie des Projekts)
     let quelle: URL? = (Bundle.main.object(forInfoDictionaryKey: "NischeQuelle") as? String).map { URL(fileURLWithPath: $0) }
 
+    /// Aus der DMG von GitHub installiert: Updates kommen als fertige DMG, es gibt keinen Projektordner
+    let ausRelease = (Bundle.main.object(forInfoDictionaryKey: "NischeKanal") as? String) == "release"
+    /// Laufende Nummer des Baus auf GitHub (unterscheidet zwei Fassungen derselben Version)
+    let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+
     nonisolated static let zweig = "main"
     private var basis: String { commit.hasSuffix("+") ? String(commit.dropLast()) : commit }
 
     func suchen() {
         guard zustand != .sucht, zustand != .baut else { return }
+        if ausRelease { return releaseSuchen(still: false) }
         guard let quelle, !basis.isEmpty else {
             zustand = .fehler("Diese Version weiß nicht, woher sie stammt. Einmal mit build.sh neu bauen.")
             return
@@ -90,6 +103,7 @@ final class NischeUpdate: ObservableObject {
 
     /// GitHub-Stand holen, neu bauen (build.sh, etwa eine Minute) und die neue App starten
     func aktualisieren() {
+        if ausRelease { return releaseInstallieren(still: false) }
         guard let quelle, zustand != .baut else { return }
         zustand = .baut
         schritt = "Lädt von GitHub"
@@ -152,6 +166,247 @@ final class NischeUpdate: ObservableObject {
         return nil
     }
 
+    // MARK: Release (Installation aus der DMG)
+
+    private struct Ausgabe: Sendable {
+        let version: String
+        let build: Int
+        let dmg: URL
+        let sha256: String
+    }
+
+    private var ausgabe: Ausgabe?
+    private var takt: Timer?
+    private var ruheTakt: Timer?
+    nonisolated private static let neuestes = URL(string: "https://api.github.com/repos/Richard2007-21/Nische/releases/latest")!
+    nonisolated static let alteFassung = ".Nische-Alt.app"
+    nonisolated static let neueFassung = ".Nische-Update.app"
+
+    /// Beim Start (nur aus der DMG): Reste eines Updates wegräumen, kurz danach und alle sechs Stunden suchen
+    func start() {
+        guard ausRelease, takt == nil else { return }
+        let ordner = Bundle.main.bundleURL.deletingLastPathComponent()
+        // Erst nach einer Minute: Stürzt die neue Fassung gleich ab, liegt die alte noch daneben
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 60) {
+            for name in [Self.alteFassung, Self.neueFassung] {
+                try? FileManager.default.removeItem(at: ordner.appendingPathComponent(name))
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.vonSelbstSuchen() }
+        let t = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.vonSelbstSuchen() }
+        }
+        t.tolerance = 600
+        RunLoop.main.add(t, forMode: .common)
+        takt = t
+    }
+
+    private func vonSelbstSuchen() {
+        guard Pref.bool(Pref.autoUpdate), zustand != .sucht, zustand != .baut else { return }
+        releaseSuchen(still: true)
+    }
+
+    /// `still`: ohne Zutun gesucht; ein Fehler (kein Netz) wird dann nicht gezeigt
+    private func releaseSuchen(still: Bool) {
+        let vorher = zustand
+        zustand = .sucht
+        var anfrage = URLRequest(url: Self.neuestes)
+        anfrage.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        anfrage.timeoutInterval = 20
+        URLSession.shared.dataTask(with: anfrage) { daten, _, _ in
+            let gefunden = daten.flatMap(Self.lesen)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let gefunden else {
+                        Probe.log("update: Release-Suche ohne Ergebnis")
+                        self.zustand = still ? vorher : .fehler("GitHub ist nicht erreichbar. Später noch einmal versuchen.")
+                        return
+                    }
+                    let neuer = Self.istNeuer(gefunden.version, gefunden.build, als: self.version, self.build)
+                    Probe.log("update: Release \(gefunden.version) (\(gefunden.build)), installiert \(self.version) (\(self.build)), neuer=\(neuer)")
+                    guard neuer else { self.ausgabe = nil; self.zustand = .aktuell; return }
+                    self.ausgabe = gefunden
+                    self.zustand = .neueVersion(gefunden.build > 0 ? "\(gefunden.version) (\(gefunden.build))" : gefunden.version)
+                    if still { self.beiRuheInstallieren() }
+                }
+            }
+        }.resume()
+    }
+
+    /// Antwort von GitHub auswerten. Die laufende Nummer des Baus steht unsichtbar am Ende der Release-Notizen
+    /// („<!-- build:57 … -->“, schreibt `.github/workflows/release.yml`).
+    nonisolated private static func lesen(_ daten: Data) -> Ausgabe? {
+        guard let j = (try? JSONSerialization.jsonObject(with: daten)) as? [String: Any],
+              let tag = j["tag_name"] as? String,
+              let dateien = j["assets"] as? [[String: Any]],
+              let datei = dateien.first(where: { ($0["name"] as? String) == "Nische.dmg" }),
+              let link = (datei["browser_download_url"] as? String).flatMap(URL.init(string:)),
+              // Nur der Download-Ort der Releases, nur verschlüsselt
+              link.scheme == "https", link.host == "github.com",
+              // Ohne Prüfsumme lässt sich die DMG nicht prüfen: dann gibt es kein Update
+              let summe = datei["digest"] as? String, summe.hasPrefix("sha256:") else { return nil }
+        var build = 0
+        if let text = j["body"] as? String, let r = text.range(of: #"<!-- build:(\d+)"#, options: .regularExpression) {
+            build = Int(text[r].filter(\.isNumber)) ?? 0
+        }
+        return Ausgabe(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, build: build,
+                       dmg: link, sha256: String(summe.dropFirst(7)).lowercased())
+    }
+
+    /// 0.3 > 0.2.1 > 0.2; bei gleicher Version entscheidet die laufende Nummer des Baus
+    nonisolated static func istNeuer(_ v: String, _ b: Int, als w: String, _ c: Int) -> Bool {
+        let x = v.split(separator: ".").map { Int($0) ?? 0 }, y = w.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l > r }
+        }
+        return b > c
+    }
+
+    /// Ohne Zutun installieren, sobald der Mac fünf Minuten unbenutzt ist und in Nische nichts läuft
+    private func beiRuheInstallieren() {
+        guard ruheTakt == nil else { return }
+        let t = Timer(timeInterval: 60, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self, case .neueVersion = self.zustand, Pref.bool(Pref.autoUpdate) else {
+                    t.invalidate()
+                    self?.ruheTakt = nil
+                    return
+                }
+                let ruhe = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+                guard ruhe > 300, NischeTimer.shared.zustand == .aus, !NischeTimer.shared.klingelt,
+                      Diktat.shared.zustand == .ruhe, !(AppDelegate.shared?.einstellungenOffen ?? false) else { return }
+                t.invalidate()
+                self.ruheTakt = nil
+                self.releaseInstallieren(still: true)
+            }
+        }
+        t.tolerance = 10
+        RunLoop.main.add(t, forMode: .common)
+        ruheTakt = t
+    }
+
+    private func releaseInstallieren(still: Bool) {
+        guard zustand != .baut else { return }
+        guard let ausgabe else { return releaseSuchen(still: false) }
+        let ziel = Bundle.main.bundleURL
+        func scheitern(_ text: String) {
+            Probe.log("update: Installieren fehlgeschlagen: \(text)")
+            schritt = ""
+            // Still im Hintergrund: keine Meldung, beim nächsten Suchen ein neuer Versuch
+            zustand = still ? .unbekannt : .fehler(text)
+        }
+        if ziel.path.contains("/AppTranslocation/") || ziel.path.hasPrefix("/Volumes/") {
+            return scheitern("Nische läuft gerade direkt aus dem Download. Zieh Nische zuerst in den Ordner „Programme“ und starte es von dort.")
+        }
+        guard FileManager.default.isWritableFile(atPath: ziel.deletingLastPathComponent().path) else {
+            return scheitern("Keine Schreibrechte im Ordner „\(ziel.deletingLastPathComponent().lastPathComponent)“.")
+        }
+        zustand = .baut
+        schritt = "Wird geladen"
+        URLSession.shared.downloadTask(with: ausgabe.dmg) { ort, _, fehler in
+            // Die geladene Datei gibt es nur bis zum Ende dieses Aufrufs: gleich hier weiterarbeiten
+            let ergebnis: String? = {
+                guard let ort else { return "Download fehlgeschlagen: \(fehler?.localizedDescription ?? "unbekannt")" }
+                let arbeit = FileManager.default.temporaryDirectory.appendingPathComponent("NischeUpdate-\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: arbeit) }
+                do {
+                    try FileManager.default.createDirectory(at: arbeit, withIntermediateDirectories: true)
+                    let dmg = arbeit.appendingPathComponent("Nische.dmg")
+                    try FileManager.default.moveItem(at: ort, to: dmg)
+                    return Self.einsetzen(dmg: dmg, arbeit: arbeit, ziel: ziel, summe: ausgabe.sha256)
+                } catch { return error.localizedDescription }
+            }()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let ergebnis { return scheitern(ergebnis) }
+                    Probe.log("update: \(ausgabe.version) (\(ausgabe.build)) eingesetzt, Neustart")
+                    self.schritt = "Startet neu"
+                    // Neue App starten, sobald diese hier wirklich beendet ist
+                    let neu = Process()
+                    neu.executableURL = URL(fileURLWithPath: "/bin/sh")
+                    neu.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; open \"$2\"", "sh",
+                                     "\(ProcessInfo.processInfo.processIdentifier)", ziel.path]
+                    try? neu.run()
+                    NSApp.terminate(nil)
+                }
+            }
+        }.resume()
+    }
+
+    /// Prüft die DMG und tauscht die App aus. Gibt eine Fehlermeldung zurück oder nil. Läuft im Hintergrund.
+    nonisolated private static func einsetzen(dmg: URL, arbeit: URL, ziel: URL, summe: String) -> String? {
+        guard sha256(dmg) == summe else { return "Die Prüfsumme der DMG stimmt nicht." }
+        let ort = arbeit.appendingPathComponent("mnt", isDirectory: true)
+        try? FileManager.default.createDirectory(at: ort, withIntermediateDirectories: true)
+        guard werkzeug("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", ort.path]) else {
+            return "Die DMG ließ sich nicht öffnen."
+        }
+        defer { _ = werkzeug("/usr/bin/hdiutil", ["detach", ort.path, "-force"]) }
+        guard let app = (try? FileManager.default.contentsOfDirectory(at: ort, includingPropertiesForKeys: nil))?
+            .first(where: { $0.pathExtension == "app" }) else { return "In der DMG ist keine App." }
+        // Dieselbe App (gleiche Kennung) mit derselben Unterschrift wie die laufende
+        guard let id = Bundle(url: app)?.bundleIdentifier, id == Bundle.main.bundleIdentifier, gleicheSignatur(app) else {
+            return "Der Download ließ sich nicht prüfen (andere Signatur)."
+        }
+        let ordner = ziel.deletingLastPathComponent()
+        let neu = ordner.appendingPathComponent(neueFassung), alt = ordner.appendingPathComponent(alteFassung)
+        try? FileManager.default.removeItem(at: neu)
+        guard werkzeug("/usr/bin/ditto", [app.path, neu.path]) else { return "Keine Schreibrechte im Ordner „\(ordner.lastPathComponent)“." }
+        // Austausch, noch während Nische läuft: Das laufende Programm ist schon geladen, und ein Fehler lässt sich
+        // hier noch melden und rückgängig machen. Die alte Fassung bleibt bis nach dem nächsten Start daneben liegen.
+        try? FileManager.default.removeItem(at: alt)
+        do { try FileManager.default.moveItem(at: ziel, to: alt) } catch {
+            try? FileManager.default.removeItem(at: neu)
+            return "Nische ließ sich nicht ersetzen."
+        }
+        do { try FileManager.default.moveItem(at: neu, to: ziel) } catch {
+            try? FileManager.default.moveItem(at: alt, to: ziel)
+            try? FileManager.default.removeItem(at: neu)
+            return "Nische ließ sich nicht ersetzen."
+        }
+        _ = werkzeug("/usr/bin/xattr", ["-dr", "com.apple.quarantine", ziel.path])
+        return nil
+    }
+
+    /// Trägt die neue App dieselbe Unterschrift wie die laufende? Ist die laufende nur ad hoc signiert (selbst gebaut,
+    /// ohne Zertifikat), gibt es nichts zu vergleichen: Dann bleiben HTTPS und die Prüfsumme von GitHub.
+    nonisolated private static func gleicheSignatur(_ app: URL) -> Bool {
+        var selbst: SecCode?
+        var statisch: SecStaticCode?
+        guard SecCodeCopySelf([], &selbst) == errSecSuccess, let selbst,
+              SecCodeCopyStaticCode(selbst, [], &statisch) == errSecSuccess, let statisch else { return false }
+        var info: CFDictionary?
+        SecCodeCopySigningInformation(statisch, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+        let flags = ((info as? [String: Any])?[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+        if flags & SecCodeSignatureFlags.adhoc.rawValue != 0 { return true }
+        var anforderung: SecRequirement?
+        var neu: SecStaticCode?
+        guard SecCodeCopyDesignatedRequirement(statisch, [], &anforderung) == errSecSuccess, let anforderung,
+              SecStaticCodeCreateWithPath(app as CFURL, [], &neu) == errSecSuccess, let neu else { return false }
+        return SecStaticCodeCheckValidity(neu, SecCSFlags(rawValue: kSecCSCheckNestedCode), anforderung) == errSecSuccess
+    }
+
+    /// SHA-256 einer Datei, stückweise gelesen
+    nonisolated private static func sha256(_ datei: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: datei) else { return nil }
+        defer { try? h.close() }
+        var summe = SHA256()
+        while let stueck = try? h.read(upToCount: 1 << 20), !stueck.isEmpty { summe.update(data: stueck) }
+        return summe.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    nonisolated private static func werkzeug(_ pfad: String, _ args: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: pfad)
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run(); p.waitUntilExit(); return p.terminationStatus == 0 } catch { return false }
+    }
+
+    // MARK: Git
+
     struct GitErgebnis: Sendable {
         var ok: Bool
         var text: String?
@@ -197,6 +452,7 @@ final class NischeUpdate: ObservableObject {
 struct UeberPane: View {
     @ObservedObject private var update = NischeUpdate.shared
     @AppStorage(Pref.diagnoseAn) private var diagnoseAn = false
+    @AppStorage(Pref.autoUpdate) private var autoUpdate = true
 
     /// Einschalten erst nach dem Hinweis, was erfasst wird; Ausschalten löscht das Protokoll
     private var diagnose: Binding<Bool> {
@@ -223,7 +479,8 @@ struct UeberPane: View {
                         .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Nische").font(.system(size: 15, weight: .semibold))
-                        Text("Version \(update.version)").foregroundStyle(.secondary)
+                        Text(update.ausRelease && update.build > 0 ? "Version \(update.version) (\(update.build))" : "Version \(update.version)")
+                            .foregroundStyle(.secondary)
                         if !update.commit.isEmpty {
                             Text("Commit \(update.commit)")
                                 .font(.system(size: 11, design: .monospaced))
@@ -241,6 +498,11 @@ struct UeberPane: View {
                 .padding(.horizontal, SettingsTheme.rowPadding)
                 .padding(.vertical, 12)
                 SettingsRow("Updates") { knopf.fixedSize() }
+                if update.ausRelease {
+                    ToggleRow("Automatisch aktualisieren",
+                              info: "Nische sucht alle paar Stunden auf GitHub nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Dabei startet Nische kurz neu.",
+                              isOn: $autoUpdate)
+                }
                 ToggleRow("Diagnoseprotokoll",
                           info: "Standardmäßig aus. Hält ausführlich fest, was in Nische passiert, um Fehler zu finden. Bleibt auf diesem Mac, bis du es sicherst.",
                           isOn: diagnose)
@@ -266,7 +528,7 @@ struct UeberPane: View {
                 ProgressView().controlSize(.small)
                 Text(update.schritt.isEmpty ? "Wird gebaut" : update.schritt).foregroundStyle(.secondary)
             }
-        case .neu:
+        case .neu, .neueVersion:
             Button("Aktualisieren") { update.aktualisieren() }
                 .buttonStyle(KlackButtonStyle(prominent: true))
         default:
@@ -282,9 +544,11 @@ struct UeberPane: View {
         case .neu(let n, let c, let betreff, let autor):
             let wer = autor.isEmpty ? "" : " von \(autor)"
             text = (n == 1 ? "Eine neue Änderung" : "\(n) neue Änderungen") + " auf GitHub, zuletzt \(c)\(wer): „\(betreff)“. Aktualisieren holt sie, baut Nische neu (etwa eine Minute) und startet es wieder."
+        case .neueVersion(let v): text = "Version \(v) ist da. Aktualisieren lädt sie von GitHub, ersetzt Nische und startet es wieder."
+        case .baut where update.ausRelease: text = "Nische lädt die neue Version und startet danach von selbst."
         case .baut: text = "Nische holt den Stand von GitHub, baut neu und startet danach von selbst."
         case .fehler(let f): text = f
-        default: text = "Neue Versionen kommen vom gemeinsamen Projekt auf GitHub."
+        default: text = update.ausRelease ? "Neue Versionen kommen von GitHub." : "Neue Versionen kommen vom gemeinsamen Projekt auf GitHub."
         }
         let n = update.nichtHochgeladen
         guard n > 0 else { return text }

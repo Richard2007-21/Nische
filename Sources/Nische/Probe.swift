@@ -122,11 +122,11 @@ enum Probe {
             // „sperre:an“ / „sperre:aus“ wie Sperren und Entsperren (ohne den Bildschirm wirklich zu sperren)
             if p.count > 1, p[1] == "an" { Sperrbildschirm.shared.gesperrt() } else { Sperrbildschirm.shared.entsperrt() }
         case "jetztlaeuft":
-            // „jetztlaeuft:<Bundle-ID>:<Titel>“: Meldung wie aus „Jetzt läuft“ des Systems von dieser App
+            // „jetztlaeuft:<Bundle-ID>:<Titel>[:<Interpret>]“: Meldung wie aus „Jetzt läuft“ des Systems von dieser App
             // (prüft die Quelle „eigene App“); ohne Titel: nichts läuft
             if p.count > 1 {
                 model.media.probeSystem(["bundleIdentifier": p[1], "title": p.count > 2 ? p[2].replacingOccurrences(of: "_", with: " ") : "",
-                                         "artist": "Probe", "playing": true, "duration": 200.0, "elapsedTime": 10.0])
+                                         "artist": p.count > 3 ? p[3].replacingOccurrences(of: "_", with: " ") : "Probe", "playing": true, "duration": 200.0, "elapsedTime": 10.0])
                 Probe.log("jetztlaeuft von \(p[1]): gezeigt=\(model.media.track.map { "\($0.title) (\($0.bundleID))" } ?? "nichts") quelle=\(Pref.string(Pref.mediaSource))")
             }
         case "klinke":

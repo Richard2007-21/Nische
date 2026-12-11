@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var settingsOrt: NSPoint?
     private var settingsZu: NSObjectProtocol?
+    /// Sind die Einstellungen gerade offen? (Ein stilles Update wartet dann)
+    var einstellungenOffen: Bool { settingsWindow != nil }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         AppDelegate.shared = self
@@ -47,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !CommandLine.arguments.contains("--probe") { DiktatTaste.shared.start() }
         DiktatVerlaufFenster.shared.start()
+        // Aus der DMG installiert: von selbst nach neuen Versionen auf GitHub sehen (selbst gebaut: nichts)
+        NischeUpdate.shared.start()
         // Tab, ⌘, und ⌘Q, solange der Zeiger über der Notch ist
         NotchTasten.shared.model = model
         NotchTasten.shared.zeigerDarueber = { [weak self] in self?.controller?.zeigerDarueber ?? false }

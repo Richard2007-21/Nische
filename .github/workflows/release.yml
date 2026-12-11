@@ -1,0 +1,100 @@
+name: Bauen & Release
+
+# Baut bei jedem Push auf main die App und die DMG und legt sie ins Release der Version aus Resources/VERSION.
+# Der Link https://github.com/Richard2007-21/Nische/releases/latest/download/Nische.dmg zeigt damit immer auf den
+# neuesten Stand, und Installationen aus der DMG aktualisieren sich darüber (Sources/Nische/Aktualisieren.swift).
+# Aufbau wie bei BarDrop (github.com/zzuuuiii/BarDrop).
+
+on:
+  push:
+    branches: [main]
+    # Reine Texte und Bilder ändern die App nicht
+    paths-ignore: ['README.md', 'docs/**', 'Inventar.md', 'Vorlage.md', 'Plugins.md', 'Farben-Alcove.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  # Nicht abbrechen: Ein Lauf, der mitten im Hochladen abbricht, hinterließe ein halbes Release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # macOS 26 mit Xcode 26: Nische braucht macOS 26 und läuft nur auf Apple Silicon
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      # Auf feste Stände gepinnt: Dieser Lauf hat die Signatur-Geheimnisse
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: App und DMG bauen
+        # Feste Signatur, sobald die Geheimnisse angelegt sind (werkzeug/signieren.sh); ohne sie ad hoc
+        env:
+          NISCHE_SIGNING_P12: ${{ secrets.NISCHE_SIGNING_P12 }}
+          NISCHE_SIGNING_PASSWORD: ${{ secrets.NISCHE_SIGNING_PASSWORD }}
+          NISCHE_DMG: build
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build.log || {
+            # Compilerfehler als Annotationen, damit sie in der Übersicht sichtbar sind
+            grep -E "error:" build.log | sort -u | head -40 | while IFS= read -r line; do
+              echo "::error::${line#*/Sources/}"
+            done
+            exit 1
+          }
+          codesign -dv build/Nische.app 2>&1 | grep -E "Authority|Signature|Identifier" || true
+
+      - name: Starttest
+        # Die fertige App starten (Probelauf: fängt keine Tasten ab): Sie muss 15 Sekunden laufen, ohne abzustürzen
+        run: |
+          build/Nische.app/Contents/MacOS/Nische --probe > launch.log 2>&1 &
+          PID=$!
+          sleep 15
+          if ! kill -0 "$PID" 2>/dev/null; then
+            CODE=0; wait "$PID" || CODE=$?
+            echo "::error::Nische hat sich nach dem Start beendet (Code $CODE)"
+            tail -40 launch.log
+            ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i nische | head -1 | while read -r report; do
+              head -60 ~/Library/Logs/DiagnosticReports/"$report"
+            done
+            exit 1
+          fi
+          kill "$PID"
+          echo "::notice::Nische lief 15 Sekunden ohne Absturz"
+
+      - name: DMG als Build-Artefakt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Nische-dmg
+          path: build/Nische.dmg
+
+      - name: GitHub Release aktualisieren
+        # Nur von main: Ein von Hand gestarteter Lauf auf einem anderen Zweig überschriebe sonst das Release.
+        # „[skip release]“ in der Commit-Nachricht baut und testet nur.
+        if: ${{ github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < Resources/VERSION)"
+          TAG="v$VERSION"
+          # Die laufende Nummer steht unsichtbar am Ende der Notizen: Daran erkennt eine installierte App,
+          # dass es zur selben Version einen neueren Bau gibt
+          { cat .github/RELEASE_NOTES.md; printf '\n\n<!-- build:%s commit:%s -->\n' "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}"; } > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Erst die DMG, dann die Notizen: So passt die Nummer nie zu einer älteren DMG
+            gh release upload "$TAG" build/Nische.dmg --clobber
+            gh release edit "$TAG" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" build/Nische.dmg \
+              --title "Nische $VERSION" \
+              --notes-file notes.md \
+              --target "$GITHUB_SHA" \
+              --latest
+          fi
