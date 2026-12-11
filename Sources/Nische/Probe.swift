@@ -82,7 +82,7 @@ enum Probe {
         case "update":
             // „update:suchen“, „update:los“ (Über Nische)
             if p.count > 1, p[1] == "los" { NischeUpdate.shared.aktualisieren() } else { NischeUpdate.shared.suchen() }
-        // Kalender ohne echten Termin: „termin:bald“, „termin:jetzt“, „termin:lang“, „termin:aus“ (mit „:peek“ die alte Schnellvorschau)
+        // Kalender ohne echten Termin: „termin:bald“, „termin:jetzt“, „termin:lang“, „termin:aus“
         case "termin":
             // „termin:oeffnen“: den nächsten echten Termin in der Kalender-App zeigen (wie ein Klick darauf)
             if p.count > 1, p[1] == "oeffnen" {
@@ -90,7 +90,7 @@ enum Probe {
                 else { Probe.log("kalender: kein Termin zum Öffnen") }
                 break
             }
-            model.calendar.probe(p.count > 1 ? p[1] : "aus", peek: p.count > 2 && p[2] == "peek")
+            model.calendar.probe(p.count > 1 ? p[1] : "aus")
         case "download":
             // „download:stopp“ bricht den neuesten laufenden Download ab (wie der Stopp-Knopf)
             // „download:ordner:<Pfad>“ nimmt genau diesen Ordner (wie in den Einstellungen gewählt), „download:ordner“ wieder Downloads

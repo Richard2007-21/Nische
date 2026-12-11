@@ -46,7 +46,7 @@ final class Sperrbildschirm {
 
     func gesperrt() {
         guard let model else { return }
-        NSLog("Nische Sperre: gesperrt, vorn=%@", NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "–")
+        Probe.log("sperre: gesperrt")
         model.gesperrt = true
         guard Pref.bool(Pref.enableLockScreen) else { model.hidden = true; return }
         if Pref.bool(Pref.lockSound) { SperrTon.sperren() }
@@ -60,7 +60,7 @@ final class Sperrbildschirm {
 
     func entsperrt() {
         guard let model else { return }
-        NSLog("Nische Sperre: entsperrt")
+        Probe.log("sperre: entsperrt")
         model.gesperrt = false
         model.hidden = false
         vollbildPruefen?()

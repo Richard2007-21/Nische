@@ -159,11 +159,14 @@ struct TimerStellenView: View {
 
     /// Steht der Finger kurz still, läuft nur die Leuchtspur aus. Hineinzoomen geht allein per Force Touch.
     private func haltenPlanen() {
-        halten?.cancel(); halten = nil
+        // Höchstens ein wartender Block: Der Vorgänger wird wirklich abgebrochen (vorher stapelten sie sich beim Ziehen)
+        halten?.cancel()
         let still = spur
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+        let w = DispatchWorkItem {
             if start != nil, spur == still { withAnimation(.easeOut(duration: 0.25)) { spur = 0 } }
         }
+        halten = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: w)
     }
 
     private func hineinzoomen() {

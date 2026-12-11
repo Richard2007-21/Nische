@@ -25,8 +25,6 @@ final class NischeTimer: ObservableObject {
     }
     /// Eingestellter, noch nicht gestarteter Wert: bleibt beim Wechsel zu einer anderen Funktion erhalten
     var entwurf: TimeInterval?
-    /// Abgelaufen: Mitteilung zeigen (setzt main.swift)
-    var beiFertig: () -> Void = {}
     /// „Wiedergabe stoppen“ statt Klingeln: hält an, was gerade läuft (setzt main.swift)
     var wiedergabeStoppen: () -> Void = {}
     /// Statt eines Tons: beim Ablauf die Wiedergabe stoppen (wie „Wiedergabe stoppen“ beim Timer des iPhones)
@@ -96,14 +94,14 @@ final class NischeTimer: ObservableObject {
         guard case .laeuft(let ende) = zustand else { return }
         let w = DispatchWorkItem { [weak self] in self?.fertig() }
         ablauf = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ende.timeIntervalSinceNow), execute: w)
+        // Wanduhr: zählt auch im Ruhezustand weiter, der Timer klingelt dann gleich nach dem Aufwachen
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, ende.timeIntervalSinceNow), execute: w)
     }
 
     private func fertig() {
         zustand = .aus
         merken()
         klingelt = true
-        beiFertig()
         // Wie ein Wecker: der Ton kommt immer wieder, bis man Neustart oder X drückt,
         // nach der eingestellten Zeit hört er von selbst auf und die Anzeige verschwindet
         var n = 0
@@ -168,7 +166,11 @@ final class NischeTimer: ObservableObject {
         }
     }
 
-    func stopKlang() { klang?.invalidate(); klang = nil; Self.eigener?.stop() }
+    private func stopKlang() { klang?.invalidate(); klang = nil; Self.eigener?.stop() }
+
+    /// Ton-Vorschau der Einstellungen beenden (ein eigener Ton kann lang sein). Ein echtes Klingeln bleibt: Sonst
+    /// stand die Alarm-Anzeige für immer, weil ihr Zeitgeber mit gestoppt wurde (Fehleranalyse 11.12.2026)
+    func vorschauStoppen() { if !klingelt { Self.eigener?.stop() } }
 
     /// X in der Notch (oder Wegwischen): Ton aus, Anzeige weg
     func klingelnBeenden() {

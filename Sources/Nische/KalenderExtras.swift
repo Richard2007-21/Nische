@@ -46,11 +46,17 @@ final class Standort: NSObject, ObservableObject, CLLocationManagerDelegate {
     var erlaubt: Bool { status == .authorizedAlways || status == .authorized }
     var verweigert: Bool { status == .denied || status == .restricted }
 
+    private var gefragt = false
     /// Gebraucht? Dann (einmal) fragen und den Ort höchstens alle 10 Minuten neu bestimmen
     func anfordern() {
-        if status == .notDetermined { manager.requestWhenInUseAuthorization(); return }
+        if status == .notDetermined {
+            // Nur einmal fragen: Der Aufruf kommt im Sekundentakt (Fehleranalyse 11.12.2026)
+            if !gefragt { gefragt = true; manager.requestWhenInUseAuthorization() }
+            return
+        }
         guard erlaubt else { return }
-        if let z = zuletzt, Date().timeIntervalSince(z) < 600, ort != nil { return }
+        // Ohne Ort nach 30 s neu versuchen, mit Ort alle 10 Minuten (vorher ohne Ort bei jedem Aufruf)
+        if let z = zuletzt, Date().timeIntervalSince(z) < (ort == nil ? 30 : 600) { return }
         zuletzt = Date()
         manager.requestLocation()
     }
@@ -77,7 +83,7 @@ final class Standort: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.zuletzt = nil }
+        // `zuletzt` bleibt stehen: neuer Versuch erst nach 30 s (anfordern), nicht sofort und endlos
     }
 }
 
@@ -91,6 +97,8 @@ final class KalenderWetter: ObservableObject {
     struct Lage: Equatable { let symbol: String; let text: String }
     @Published private(set) var lage: Lage?
     private var geholt: Date?
+    /// Letzter Versuch, auch ein gescheiterter: ohne Netz nicht bei jedem Neuladen des Kalenders wieder fragen
+    private var versucht: Date?
     private var laedt = false
 
     /// Bei Bedarf (Einstellung an) Ort holen und höchstens alle 30 Minuten neu laden
@@ -99,6 +107,8 @@ final class KalenderWetter: ObservableObject {
         Standort.shared.anfordern()
         guard let o = Standort.shared.ort, !laedt else { return }
         if let g = geholt, Date().timeIntervalSince(g) < 1800, lage != nil { return }
+        if let v = versucht, Date().timeIntervalSince(v) < 300 { return }
+        versucht = Date()
         laedt = true
         let lat = (o.coordinate.latitude * 100).rounded() / 100, lon = (o.coordinate.longitude * 100).rounded() / 100
         let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=weather_code,is_day")!
@@ -143,6 +153,9 @@ final class Losgehen {
     private var orte: [String: CLLocation] = [:]
     private var fragt: Set<String> = []
     private var gemeldet: Set<String> = []
+    /// Gescheiterte Abfragen (Ort nicht gefunden, keine Route, kein Netz): erst nach 10 Minuten wieder. Vorher lief
+    /// die Abfrage im Sekundentakt bis zu vier Stunden lang (Fehleranalyse 11.12.2026)
+    private var fehlschlag: [String: Date] = [:]
 
     static func symbol(_ art: String) -> String {
         switch art { case "walk": "figure.walk"; case "transit": "tram.fill"; default: "car.fill" }
@@ -164,6 +177,7 @@ final class Losgehen {
                 }
                 continue
             }
+            if let f = fehlschlag[t.id + art], jetzt.timeIntervalSince(f) < 600 { continue }
             holen(t, von: hier, art: art)
         }
     }
@@ -173,13 +187,14 @@ final class Losgehen {
         fragt.insert(t.id)
         Task {
             defer { fragt.remove(t.id) }
-            guard let ziel = await ziel(t) else { return }
+            guard let ziel = await ziel(t) else { fehlschlag[t.id + art] = Date(); return }
             let r = MKDirections.Request()
             r.source = MKMapItem(location: hier, address: nil)
             r.destination = MKMapItem(location: ziel, address: nil)
             r.transportType = art == "walk" ? .walking : art == "transit" ? .transit : .automobile
             r.departureDate = Date()
-            guard let eta = try? await MKDirections(request: r).calculateETA() else { return }
+            guard let eta = try? await MKDirections(request: r).calculateETA() else { fehlschlag[t.id + art] = Date(); return }
+            fehlschlag[t.id + art] = nil
             fahrzeit[t.id] = (eta.expectedTravelTime, Date(), art)
         }
     }

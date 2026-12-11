@@ -178,7 +178,9 @@ final class LiveAudio: @unchecked Sendable {
         let hzJeBin = abtastrate / Double(n)
         var neu = [Double](repeating: 0, count: 6)
         for (k, (lo, hi)) in baender.enumerated() {
-            let a = max(1, Int(lo / hzJeBin)), e = min(n / 2 - 1, max(a + 1, Int(hi / hzJeBin)))
+            // a ebenfalls begrenzen: Bei 8 kHz (Bluetooth-Kopfhörer im Sprechmodus) läge es sonst über e,
+            // und `a..<e` bräche die ganze App ab (Fehleranalyse 11.12.2026)
+            let a = min(n / 2 - 2, max(1, Int(lo / hzJeBin))), e = min(n / 2 - 1, max(a + 1, Int(hi / hzJeBin)))
             var summe: Float = 0
             for j in a..<e { summe += mag[j] }
             let mittel = Double(summe) / Double(e - a) / Double(n)

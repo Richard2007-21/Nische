@@ -11,7 +11,6 @@ struct Track: Equatable {
     var timestamp: Date
     var rate: Double
     var playing: Bool
-    var isLiked: Bool?
     /// Freigegebene MediaRemote-Befehle (4/5 = Titel weiter/zurück, 17/18 = Sprung vor/zurück)
     var commands: Set<Int> = []
     var skipInterval: Double = 15
@@ -101,10 +100,11 @@ final class NowPlayingService: ObservableObject {
                 Task { @MainActor in self?.restartDelay = 1; self?.fromSystem(payload, art) }
             }
         }
-        p.terminationHandler = { [weak self] _ in
+        p.terminationHandler = { [weak self] beendet in
             Task { @MainActor in
                 Probe.log("adapter beendet")
-                guard let self else { return }
+                // Nur wenn es noch der aktuelle Adapter ist: nach stop() und start() liefe sonst ein zweiter
+                guard let self, self.process === beendet else { return }
                 self.process = nil
                 let delay = self.restartDelay
                 self.restartDelay = min(self.restartDelay * 2, 30)
@@ -152,8 +152,7 @@ final class NowPlayingService: ObservableObject {
             elapsed: p["elapsedTime"] as? Double ?? 0,
             timestamp: ts,
             rate: p["playbackRate"] as? Double ?? 1,
-            playing: p["playing"] as? Bool ?? false,
-            isLiked: p["isLiked"] as? Bool
+            playing: p["playing"] as? Bool ?? false
         )
         var t2 = t0
         for c in p["supportedCommands"] as? [[String: Any]] ?? [] {
@@ -210,6 +209,9 @@ final class NowPlayingService: ObservableObject {
     private var appTimer: Timer?
     /// Cover, das zuletzt aus der App kam, mit der Kennung des Titels
     private var appArtwork: (id: String, art: PreparedArtwork)?
+    /// Titel, für den die App kein Cover liefert, und wie oft schon gefragt wurde. Nach drei Versuchen wird für
+    /// diesen Titel nicht mehr gefragt: vorher lief die Cover-Abfrage alle 2 s die ganze Titellänge lang
+    private var coverFehlt: (id: String, n: Int)?
     private var artworkRetry: String?
     /// Was „Jetzt läuft“ des Systems zuletzt meldete (Cover als Ersatz, wenn die App selbst keins liefert)
     private var systemBundle = ""
@@ -369,7 +371,8 @@ final class NowPlayingService: ObservableObject {
         // Läuft schon eine Abfrage, danach genau eine weitere (statt sie alle hintereinander zu stapeln)
         if lesend { nochmal = true; return }
         lesend = true
-        MediaAppScripts.shared.read(app, knownID: appArtwork?.id) { [weak self] state in
+        let aufgegeben = coverFehlt.flatMap { $0.n >= 3 ? $0.id : nil }
+        MediaAppScripts.shared.read(app, knownID: aufgegeben ?? appArtwork?.id) { [weak self] state in
             guard let self else { return }
             self.lesend = false
             if self.nochmal { self.nochmal = false; DispatchQueue.main.async { self.refreshApp() } }
@@ -383,6 +386,9 @@ final class NowPlayingService: ObservableObject {
                 if self.track != nil { self.clear() }
                 return
             }
+            if state.artwork != nil || state.id == self.appArtwork?.id { self.coverFehlt = nil }
+            else if self.coverFehlt?.id == state.id { self.coverFehlt?.n += 1 }
+            else { self.coverFehlt = (state.id, 1) }
             // Ohne Änderung nichts neu setzen (alle 2 s käme sonst ein neuer Stand in die Ansicht)
             if let t = self.track, state.artwork == nil, t.title == state.title, t.artist == state.artist, t.album == state.album,
                t.playing == state.playing, abs(t.elapsed(at: Date()) - state.position) < 1.2,

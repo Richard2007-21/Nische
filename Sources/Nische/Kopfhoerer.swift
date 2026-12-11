@@ -208,14 +208,6 @@ enum GeraeteKatalog {
 enum KopfhoererArt: String {
     case pro, standard, max, andere
 
-    init(name: String) {
-        let n = name.lowercased()
-        if n.contains("airpods max") { self = .max }
-        else if n.contains("airpods pro") { self = .pro }
-        else if n.contains("airpods") { self = .standard }
-        else { self = .andere }
-    }
-
     /// Nach der Produktkennung, sonst nach dem Namen (umbenannte AirPods heißen nicht mehr „AirPods“)
     init(name: String, produkt: String?) {
         switch GeraeteKatalog.symbol(name: name, info: .init(produkt: produkt, hersteller: nil, typ: nil)) {
@@ -479,7 +471,10 @@ final class KopfhoererWaechter {
         guard let id = SystemVolume.defaultOutput(), AudioOutput.istBluetooth(id) else {
             timer?.invalidate(); timer = nil; return
         }
-        KopfhoererAkku.lesen(name: AudioOutput.name(id)) { [weak self] akku in self?.pruefen(akku, name: AudioOutput.name(id)) }
+        // Ohne Warnung nichts lesen (system_profiler kostet etwa 1 s); der Zeitgeber läuft weiter, falls man sie einschaltet
+        guard Pref.bool(Pref.enableConnectivity), Pref.bool(Pref.connectivityWarn) else { return }
+        let name = AudioOutput.name(id)
+        KopfhoererAkku.lesen(name: name) { [weak self] akku in self?.pruefen(akku, name: name) }
     }
 
     private func pruefen(_ akku: KopfhoererAkku?, name: String? = nil) {

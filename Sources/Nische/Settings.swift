@@ -1,6 +1,4 @@
-import AppKit
-import SwiftUI
-import ServiceManagement
+import Foundation
 
 /// Alle Einstellungen an einer Stelle (UserDefaults-Schlüssel).
 enum Pref {
@@ -9,8 +7,6 @@ enum Pref {
     static let hoverDuration = "hoverDuration"
     static let haptics = "haptics"
     static let hideInFullscreen = "hideInFullscreen"
-    static let showMenuBarIcon = "showMenuBarIcon"
-    static let forceSimulatedNotch = "forceSimulatedNotch"
     /// Heller Rand um die Form: auto (nur vor dunklem Hintergrund, wie Alcove), off, on
     static let outlineMode = "outlineMode"
     static let hideFromCapture = "hideFromCapture"
@@ -46,9 +42,8 @@ enum Pref {
     static let enableCalendar = "enableCalendar"
     static let timeBeforeEvent = "timeBeforeEvent"
     static let useCalendarColor = "useCalendarColor"
-    static let hideInMissionControl = "hideInMissionControl"
     static let hideBatteryLabel = "hideBatteryLabel"
-    static let volumeStyle = "volumeStyle" // white, accent, decibel
+    static let volumeStyle = "volumeStyle" // white, accent, stylized („Dezibel“ gibt es seit 11.12.2026 nicht mehr)
     static let brightnessStyle = "brightnessStyle" // white, accent, stylized
     static let showRemainingTime = "showRemainingTime"
     static let swipeToDismiss = "swipeToDismiss"
@@ -74,7 +69,6 @@ enum Pref {
     // Now Playing
     static let enableNowPlaying = "enableNowPlaying"
     /// Mit zwei Fingern zur Seite wischen: zwischen den Funktionen der geöffneten Notch wechseln
-    static let swipeToPage = "swipeToPage"
     /// Seiten der offenen Notch wechseln (Richard 09.12.2026): „vertikal“ wie Alcove (nach unten = nächste,
     /// nach oben = vorige, Notch dehnt sich mit, Wechsel beim Loslassen), „horizontal“ (zur Seite) oder „aus“
     static let seitenWechsel = "seitenWechsel"
@@ -95,7 +89,6 @@ enum Pref {
     static let timerLautstaerke = "timerLautstaerke"
     static let timerWiederholen = "timerWiederholen"
     static let timerKlingelDauer = "timerKlingelDauer"
-    /// Aussehen des Einstellungsfensters: "system", "hell" oder "dunkel"
     /// Farbe des Fortschrittsbalkens im Player: mono, artwork (eine Farbe des Covers), gradient (Verlauf aus zwei)
     static let nowPlayingColor = "nowPlayingColor"
     /// Farbe der Wellenform, gleiche Werte; einzeln wählbar (Richard 11.12.2026), vorher galt `nowPlayingColor` für beides
@@ -107,10 +100,7 @@ enum Pref {
     // HUDs
     static let enableVolume = "enableVolume"
     static let enableBrightness = "enableBrightness"
-    static let hudDuration = "hudDuration"
     static let hudShowPercentage = "hudShowPercentage"
-    static let hudProgressStyle = "hudProgressStyle" // stylized, white, accent
-    static let brightnessSpeed = "brightnessSpeed" // alt, wird nicht mehr gelesen
     /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer), "fast" (wie Alcove), "instant" (sehr flott, aber weich)
     static let animationTempo = "animationTempo"
 
@@ -119,7 +109,6 @@ enum Pref {
     static let aiNotifyDone = "aiNotifyDone"
     static let aiNotifyWaiting = "aiNotifyWaiting"
     static let aiNotifyError = "aiNotifyError"
-    static let aiNotifyWhenFront = "aiNotifyWhenFront"
     static let aiSound = "aiSound"
     static let aiAlertDuration = "aiAlertDuration"
     static let aiTonWartet = "aiTonWartet" // Name eines Systemtons, leer = aus (wie Threepoint)
@@ -161,8 +150,6 @@ enum Pref {
             hoverDuration: 0.1,
             haptics: true,
             hideInFullscreen: true,
-            showMenuBarIcon: true,
-            forceSimulatedNotch: false,
             outlineMode: "auto",
             hideFromCapture: false,
             displayChoice: "builtin",
@@ -196,7 +183,6 @@ enum Pref {
             enableCalendar: true,
             timeBeforeEvent: 15.0,
             useCalendarColor: true,
-            hideInMissionControl: true,
             hideBatteryLabel: false,
             volumeStyle: "white",
             brightnessStyle: "white",
@@ -216,7 +202,6 @@ enum Pref {
             calendarLinks: "name",
             calendarRechts: "rest",
             enableNowPlaying: true,
-            swipeToPage: true,
             seitenWechsel: "vertikal",
             swipeToSkip: true,
             timerAn: true,
@@ -231,16 +216,12 @@ enum Pref {
             trackPeek: true,
             enableVolume: true,
             enableBrightness: true,
-            hudDuration: 1.5,
             hudShowPercentage: false,
-            hudProgressStyle: "stylized",
-            brightnessSpeed: "fast",
             animationTempo: "fast",
             aiEnabled: true,
             aiNotifyDone: true,
             aiNotifyWaiting: true,
             aiNotifyError: true,
-            aiNotifyWhenFront: false,
             aiSound: false,
             aiAlertDuration: 6.0,
             aiTonWartet: "Pop",
@@ -271,7 +252,12 @@ enum Pref {
         ])
         // Die kürzeste Dauer für Ton und Display ist jetzt 1 s (Richard 11.12.2026): ältere 0,5 s anheben
         let d = UserDefaults.standard
-        for k in [volumeDuration, brightnessDuration] where d.object(forKey: k) != nil && d.double(forKey: k) < 1 { d.set(1.0, forKey: k) }
+        for k in [volumeDuration, brightnessDuration] where d.double(forKey: k) < 1 { d.set(1.0, forKey: k) }
+        // „Zeit vor Termin“: Alcoves Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) runden
+        let vor = d.double(forKey: timeBeforeEvent), gerundet = min(30, max(5, (vor / 5).rounded() * 5))
+        if gerundet != vor { d.set(gerundet, forKey: timeBeforeEvent) }
+        // „Dezibel“ als Balkenstil für den Ton ist entfernt (Richard 11.12.2026): gespeicherte Wahl wird Weiß
+        if d.string(forKey: volumeStyle) == "decibel" { d.set("white", forKey: volumeStyle) }
         // Die Wellenform hat jetzt ihre eigene Farbe: beim ersten Start übernimmt sie die bisher gemeinsame Wahl
         if wellenfarbeFehlt, let alt = d.string(forKey: nowPlayingColor) { d.set(alt, forKey: waveformColor) }
     }

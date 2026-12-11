@@ -308,7 +308,7 @@ final class AgentMonitor: ObservableObject {
         guard wanted else { return }
         // Nicht melden, wenn man ohnehin gerade in der App des Chats ist
         let app = c.app ?? (c.id.contains(":") ? nil : Self.t3)
-        if !Pref.bool(Pref.aiNotifyWhenFront), let app, app == frontApp { return }
+        if let app, app == frontApp { return }
 
         alert = AgentAlert(id: Self.key(c), chatID: c.id, title: c.titel, provider: c.anbieter.name, state: c.zustand, app: Self.app(of: c))
         alertHide?.cancel()

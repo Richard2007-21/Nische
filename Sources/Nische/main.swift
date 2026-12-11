@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let output = OutputWatcher()
     private var controller: NotchController?
     private var settingsWindow: NSWindow?
+    private var settingsOrt: NSPoint?
+    private var settingsZu: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         AppDelegate.shared = self
@@ -94,7 +96,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() {
-        if settingsWindow == nil { settingsWindow = SettingsWindowFactory.make() }
+        if settingsWindow == nil {
+            let w = SettingsWindowFactory.make()
+            if let ort = settingsOrt { w.setFrameOrigin(ort) }
+            settingsWindow = w
+            // Nach dem Schließen das Fenster samt Inhalt freigeben: Vorher lebten seine Ansichten weiter, mit
+            // Zeitgebern und dem Kopfhörer-Video in Dauerschleife (Fehleranalyse 11.12.2026). Die offene Seite
+            // merkt sich SettingsNavigation, den Ort des Fensters `settingsOrt`.
+            settingsZu = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.settingsOrt = self.settingsWindow?.frame.origin
+                    if let b = self.settingsZu { NotificationCenter.default.removeObserver(b); self.settingsZu = nil }
+                    DispatchQueue.main.async { self.settingsWindow = nil }
+                }
+            }
+        }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
     }

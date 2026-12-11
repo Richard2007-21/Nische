@@ -4,7 +4,7 @@ import EventKit
 
 /// Termine wie Alcoves Kalender: große Ansicht (Tag, nächste Termine oder Monat), Live-Aktivität vor und während
 /// eines Termins (was links und rechts steht, ist einstellbar), Ton, stündlicher Gong. Einstellungen → Kalender.
-/// Die Schnellvorschau („Quick Peek“) ist seit 11.12.2026 abgeschaltet (Richard); `peek` setzt nur noch der Probelauf.
+/// Die Schnellvorschau („Quick Peek“) gibt es seit 11.12.2026 nicht mehr (Richard).
 @MainActor
 final class CalendarService: ObservableObject {
     private(set) static weak var shared: CalendarService?
@@ -17,8 +17,6 @@ final class CalendarService: ObservableObject {
         let allDay: Bool
         /// Farbe in der Notch (Kalenderfarbe oder Akzent, je nach Einstellung)
         let color: Color
-        /// Immer die Farbe des Kalenders (Vorschau mit farbiger Markierung)
-        let kalenderFarbe: Color
         let kalender: String
         let ort: String?
         let lat: Double?
@@ -69,8 +67,6 @@ final class CalendarService: ObservableObject {
     @Published private(set) var monat: [Int: [Color]] = [:]
     /// Live-Aktivität: Termin bald oder gerade (Kalender mit „Beide“ oder „Live-Aktivität“)
     @Published private(set) var aktiv: Item?
-    /// Kurze Vorschau unter der Live-Aktivität
-    @Published private(set) var peek: (item: Item, text: String)?
     /// Ändert sich, wenn die kleine Anzeige eine andere Breite braucht (Termin beginnt, die Restzeit bekommt eine
     /// Stelle mehr oder weniger, andere Auswahl für die Seiten): die Notch passt sich dann an
     @Published private(set) var form = ""
@@ -84,8 +80,7 @@ final class CalendarService: ObservableObject {
     private var alle: [Item] = []
     private var angekuendigt: Set<String> = []
     private var begonnen: Set<String> = []
-    private var lastChime: Int?
-    private var peekWeg: DispatchWorkItem?
+    private var lastChime: Date?
     private var probe: Item?
 
     init() { Self.shared = self }
@@ -100,13 +95,11 @@ final class CalendarService: ObservableObject {
         var d = (UserDefaults.standard.dictionary(forKey: Pref.calendarModes) as? [String: String]) ?? [:]
         d[id] = m
         UserDefaults.standard.set(d, forKey: Pref.calendarModes)
-        shared?.reload()
     }
     static func setze(_ an: Bool, fuer id: String) {
         var s = ausgeschaltet()
         if an { s.remove(id) } else { s.insert(id) }
         UserDefaults.standard.set(Array(s).sorted(), forKey: Pref.calendarExcluded)
-        shared?.reload()
     }
 
     func start() {
@@ -128,12 +121,20 @@ final class CalendarService: ObservableObject {
                 self?.reload()
             }
         }
+        // Beim Abgleich kommen die Meldungen in Schüben: gesammelt einmal neu laden
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
+            MainActor.assumeIsolated { self?.reloadBald() }
         }
         // Einstellungen geändert (Kalender an/aus, Farbe, Monatsansicht …): gleich neu lesen
+        // Die Meldung kommt bei jeder Einstellung der ganzen App (Timer, Regler, Schließen der Notch): neu geladen
+        // wird nur, wenn sich etwas geändert hat, das die Terminliste betrifft (Fehleranalyse 11.12.2026)
+        merkmal = Self.merkmalJetzt()
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reloadBald() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let neu = Self.merkmalJetzt()
+                if neu != self.merkmal { self.merkmal = neu; self.reloadBald() }
+            }
         }
         let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.reload() } }
         RunLoop.main.add(t, forMode: .common)
@@ -145,6 +146,21 @@ final class CalendarService: ObservableObject {
     }
 
     private var reloadGeplant = false
+    /// Stand der Einstellungen, von denen die Terminliste abhängt
+    private var merkmal = ""
+    private static func merkmalJetzt() -> String {
+        let d = UserDefaults.standard
+        return "\(d.bool(forKey: Pref.enableCalendar))|\(d.bool(forKey: Pref.useCalendarColor))|\(d.bool(forKey: Pref.calendarIndicators))|"
+            + "\(d.stringArray(forKey: Pref.calendarExcluded) ?? [])|"
+            + "\(((d.dictionary(forKey: Pref.calendarModes) as? [String: String]) ?? [:]).sorted { $0.key < $1.key })"
+    }
+    /// Kalender aus oder ohne Zugriff: nur veröffentlichen, was sich ändert (sonst zeichnete die Notch alle 20 s neu)
+    private func leeren() {
+        if !today.isEmpty { today = [] }
+        if !tomorrow.isEmpty { tomorrow = [] }
+        if !monat.isEmpty { monat = [:] }
+        live = []; alle = []; tick()
+    }
     private func reloadBald() {
         guard !reloadGeplant else { return }
         reloadGeplant = true
@@ -161,7 +177,7 @@ final class CalendarService: ObservableObject {
         } : []
         if liste != kalender { kalender = liste; Probe.log("kalender: \(liste.count) Kalender, Zugriff \(authorized), Status \(EKEventStore.authorizationStatus(for: .event).rawValue)") }
         guard authorized, Pref.bool(Pref.enableCalendar) else {
-            today = []; tomorrow = []; monat = [:]; live = []; alle = []; tick()
+            leeren()
             return
         }
         let cal = Calendar.current
@@ -173,7 +189,7 @@ final class CalendarService: ObservableObject {
         let farbe = Pref.bool(Pref.useCalendarColor)
         let erlaubte = store.calendars(for: .event).filter { !aus.contains($0.calendarIdentifier) }
         guard !erlaubte.isEmpty else {
-            today = []; tomorrow = []; monat = [:]; live = []; alle = []; tick()
+            leeren()
             return
         }
         func item(_ e: EKEvent) -> Item {
@@ -181,7 +197,7 @@ final class CalendarService: ObservableObject {
             let geo = e.structuredLocation?.geoLocation
             return Item(id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)",
                         title: e.title ?? "Termin", start: e.startDate, end: e.endDate,
-                        allDay: e.isAllDay, color: farbe ? k : .accentColor, kalenderFarbe: k,
+                        allDay: e.isAllDay, color: farbe ? k : .accentColor,
                         kalender: e.calendar.calendarIdentifier, ort: e.location,
                         lat: geo?.coordinate.latitude, lon: geo?.coordinate.longitude,
                         kennung: e.calendarItemIdentifier, serie: e.hasRecurrenceRules)
@@ -246,43 +262,30 @@ final class CalendarService: ObservableObject {
             Losgehen.shared.pruefen(alle)
         }
         // Stündlicher Gong zur vollen Stunde
-        let hour = cal.component(.hour, from: now)
+        // Gemerkt wird der Beginn der Stunde, nicht nur ihre Zahl: sonst fiel der Gong aus, wenn der letzte zur
+        // selben Stunde eines anderen Tags war
+        let stunde = cal.dateInterval(of: .hour, for: now)?.start
         if Pref.bool(Pref.enableCalendar), Pref.bool(Pref.hourlyChime), cal.component(.minute, from: now) == 0,
-           cal.component(.second, from: now) < 5, lastChime != hour {
-            lastChime = hour
+           cal.component(.second, from: now) < 5, lastChime != stunde {
+            lastChime = stunde
             KalenderTon.gong()
         }
     }
 
-    static func inText(_ e: Item, _ now: Date) -> String {
-        let m = Int((e.start.timeIntervalSince(now) / 60).rounded(.up))
-        return m <= 0 ? "Jetzt" : "In \(m) Min"
-    }
-
-    private func zeigePeek(_ e: Item, _ text: String) {
-        peek = (e, text)
-        peekWeg?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.peek = nil }
-        peekWeg = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
-    }
-
     /// Probelauf: „termin:bald“ (in 10 Minuten), „termin:jetzt“ (läuft seit 5 Minuten), „termin:lang“ (läuft, noch
-    /// gut zwei Stunden, langer Name), „termin:aus“; mit „:peek“ dahinter dazu die frühere Schnellvorschau
-    func probe(_ art: String, peek mitPeek: Bool = false) {
+    /// gut zwei Stunden, langer Name), „termin:aus“
+    func probe(_ art: String) {
         let now = Date()
         switch art {
         case "bald", "jetzt", "lang":
             let s = art == "bald" ? now.addingTimeInterval(600) : now.addingTimeInterval(-300)
             let e = Item(id: "probe-\(art)", title: art == "lang" ? "Mathe Zulassungsklausur Analysis" : "Teammeeting",
                          start: s, end: s.addingTimeInterval(art == "lang" ? 8100 : 1800), allDay: false,
-                         color: Color(red: 0.35, green: 0.78, blue: 0.98), kalenderFarbe: Color(red: 0.35, green: 0.78, blue: 0.98),
+                         color: Color(red: 0.35, green: 0.78, blue: 0.98),
                          kalender: "", ort: nil, lat: nil, lon: nil)
             probe = e
-            if mitPeek { zeigePeek(e, art == "bald" ? Self.inText(e, now) : "Jetzt") }
         default:
             probe = nil
-            peek = nil
         }
         tick()
     }
@@ -624,26 +627,3 @@ struct TerminSlot: View {
     }
 }
 
-/// Vorschau unter der Live-Aktivität (Alcove „Quick Peek“): Titel des Termins und wann; auf Wunsch mit einer
-/// farbigen Markierung des Kalenders davor
-struct TerminPeekView: View {
-    @ObservedObject var calendar: CalendarService
-    let width: CGFloat
-    @State private var letzte: (item: CalendarService.Item, text: String)?
-
-    var body: some View {
-        let p = calendar.peek ?? letzte
-        HStack(spacing: 6) {
-            if let p {
-                Capsule().fill(p.item.kalenderFarbe).frame(width: 3, height: 13)
-                Text(p.item.title).font(.system(size: 13.4, weight: .medium)).foregroundStyle(Color(white: 0.85)).lineLimit(1)
-                Text(p.text).font(.system(size: 13.4, weight: .medium).monospacedDigit()).foregroundStyle(Color(white: 0.5))
-                    .lineLimit(1).fixedSize()
-            }
-        }
-        .padding(.horizontal, 20)
-        .frame(width: width)
-        .padding(.top, 45.25)
-        .onChange(of: calendar.peek?.item.id) { _, _ in if let n = calendar.peek { letzte = n } }
-    }
-}

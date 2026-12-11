@@ -35,9 +35,6 @@ enum SettingsTheme {
     /// davon war nichts zu sehen.)
     /// Seit 24.10.2026 40 %: Der Schreibtisch scheint durch die Karten sichtbar durch
     static let cardOpacity = 0.40
-    /// Auswahllisten liegen direkt über dem (unscharfen) Schreibtisch: etwas mehr Durchsicht
-    /// als die Karten, aber weniger als der Hintergrund
-    static let menuOpacity = 0.72
     /// Karten. Dunkel heller als der Inhalt darunter, wie bei Klack (dort im Bildschirmfoto
     /// Inhalt 85, Karte 94 von 255). Vorher war die Karte dunkler als der Inhalt; die
     /// Durchsicht (`cardOpacity`) bleibt gleich, nur die Farbe ist heller
@@ -48,13 +45,8 @@ enum SettingsTheme {
     // Nische: Kartenfarben aus Alcoves Asset-Katalog (ContainerBackground, ContainerInnerBorder)
     static let card = dynamic(dark: NSColor.black.withAlphaComponent(0.075),
                               light: rgb(0.97, 0.97, 0.97, 0.78))
-    /// Fläche der Auswahllisten
-    static let menu = dynamic(dark: rgb(0.184, 0.188, 0.188, menuOpacity),
-                              light: systemColor(.controlBackgroundColor, alpha: 0.9))
     /// Deckend, für Flächen über anderen Inhalten (angehobene Zeile beim Umsortieren)
     static let cardSolid = dynamic(dark: rgb(0.227, 0.231, 0.231), light: rgb(0.96, 0.96, 0.96))
-    /// Hervorgehobene Zeile der Auswahllisten
-    static let selectedRow = dynamic(dark: rgb(0.212, 0.212, 0.216), light: .unemphasizedSelectedContentBackgroundColor)
     /// Gewählter Eintrag der Seitenleiste: ein Hauch Weiß (hell: Schwarz) statt eines festen
     /// Graus. Das feste Grau war auf manchen Schreibtischen genauso hell wie die
     /// durchscheinende Seitenleiste und kaum zu sehen (Nutzer, 25.10.2026); so ist die Auswahl
@@ -865,35 +857,12 @@ extension View {
 
 /// Zeigt ein Menü an einer festen Stelle im Einstellungsfenster statt am Mauszeiger.
 enum MenuPresenter {
-    /// Auswahl unter dem Wert, rechtsbündig daran (die Werte stehen rechts in der Zeile)
+    /// Auswahl unter dem Wert, rechtsbündig daran (die Werte stehen rechts in der Zeile): das Menü des Systems
+    /// (Liquid Glass), der gewählte Eintrag über dem Wert, wie bei Auswahlknöpfen von macOS
     static func show(_ menu: NSMenu, over frame: CGRect, selected: NSMenuItem?) {
-        // Ab macOS 26 das Menü des Systems (Liquid Glass): der gewählte Eintrag über dem Wert,
-        // wie bei Auswahlknöpfen von macOS
-        if #available(macOS 26.0, *), let view = settingsView {
-            matchAppearance(menu, to: view)
-            menu.popUp(positioning: selected, at: point(frame.minX, frame.minY, in: view), in: view)
-            return
-        }
-        ChoicePopup.present(menu, anchor: frame, align: .trailing)
-    }
-
-    /// Liste unter einem Knopf, linksbündig daran; bei zu wenig Platz nach oben
-    static func show(_ menu: NSMenu, below frame: CGRect) {
-        if #available(macOS 26.0, *), let view = settingsView {
-            matchAppearance(menu, to: view)
-            // Reicht der Platz unter dem Knopf nicht (Fenster tief auf dem Bildschirm), geht das
-            // Menü nach oben auf; sonst schnitt der Bildschirmrand es ab und es musste scrollen
-            var at = point(frame.minX, frame.maxY + 4, in: view)
-            if let window = view.window, let screen = window.screen {
-                let below = window.convertPoint(toScreen: view.convert(at, to: nil)).y - screen.visibleFrame.minY
-                if menu.size.height > below {
-                    at = point(frame.minX, frame.minY - 4 - menu.size.height, in: view)
-                }
-            }
-            menu.popUp(positioning: nil, at: at, in: view)
-            return
-        }
-        ChoicePopup.present(menu, anchor: frame, align: .leading)
+        guard let view = settingsView else { return }
+        matchAppearance(menu, to: view)
+        menu.popUp(positioning: selected, at: point(frame.minX, frame.minY, in: view), in: view)
     }
 
     /// Inhalt des Einstellungsfensters (die Rahmen kommen von SwiftUI, oben links gemessen)

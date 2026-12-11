@@ -274,10 +274,15 @@ final class DownloadWaechter: ObservableObject {
 
     /// Symbol der Dateiart (nach der Endung des fertigen Namens)
     static func symbol(_ name: String) -> NSImage {
-        let ext = (name as NSString).pathExtension
+        let ext = (name as NSString).pathExtension.lowercased()
+        // Je Endung nur einmal holen: Die Zeile zeichnet beim Laden zehnmal je Sekunde neu
+        if let da = symbole[ext] { return da }
         let typ = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? .data)
-        return NSWorkspace.shared.icon(for: typ)
+        let bild = NSWorkspace.shared.icon(for: typ)
+        symbole[ext] = bild
+        return bild
     }
+    private static var symbole: [String: NSImage] = [:]
 }
 
 // MARK: - Ring

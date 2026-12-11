@@ -404,18 +404,6 @@ struct SettingsRoot: View {
     }
 }
 
-/// Kleines Zeichen der App: schwarze Notch-Form auf dunkler Kachel.
-struct NotchGlyph: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(LinearGradient(colors: [Color(white: 0.32), Color(white: 0.18)], startPoint: .top, endPoint: .bottom))
-            .overlay(alignment: .top) {
-                NotchShape(ear: 2.5, corner: 4).fill(.black).frame(width: 14, height: 6.5)
-            }
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-    }
-}
-
 private struct SidebarRow: View {
     let symbol: String
     let tint: Color
@@ -525,7 +513,6 @@ private struct BarPreview: View {
         ZStack(alignment: .leading) {
             Capsule().fill(Color(white: 0.25))
             Capsule().fill(style == "accent" ? AnyShapeStyle(Color(nsColor: .controlAccentColor))
-                           : style == "decibel" ? AnyShapeStyle(LinearGradient(colors: [AlcoveColor.charging, AlcoveColor.amber], startPoint: .leading, endPoint: .trailing))
                            : style == "stylized" ? AnyShapeStyle(LinearGradient(colors: [Color(white: 0.55), .white], startPoint: .leading, endPoint: .trailing))
                            : style == "mono" ? AnyShapeStyle(Color(white: 0.56))
                            : style == "artwork" ? AnyShapeStyle(Self.cover[0])
@@ -605,6 +592,8 @@ private struct GeneralPane: View {
                           options: [("builtin", "Integriertes Display"), ("main", "Hauptbildschirm")], menu: true)
             }
             .onChange(of: launchAtLogin) { _, on in
+                // Steht der Schalter schon wie das System (auch nach dem Zurücksetzen unten): nichts tun
+                guard on != (SMAppService.mainApp.status == .enabled) else { return }
                 do {
                     on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister()
                     loginError = nil
@@ -664,9 +653,8 @@ private struct AccessibilityNote: View {
 
 private struct BarStylePicker: View {
     @Binding var style: String
-    var third: (String, String) = ("stylized", "Leuchten")
     var body: some View {
-        TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), third]) { v, _ in
+        TilePicker(selection: $style, options: [("white", "Weiß"), ("accent", "Akzent"), ("stylized", "Leuchten")]) { v, _ in
             BarPreview(style: v)
         }
     }
@@ -710,7 +698,7 @@ private struct SoundPane: View {
                 MasterToggle(pane: .sound, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 1...4, step: 0.5, format: seconds)
-                    BarStylePicker(style: $style, third: ("decibel", "Dezibel"))
+                    BarStylePicker(style: $style)
                     ToggleRow("Prozent", isOn: $percentage)
                     ToggleRow("Name ausblenden", isOn: $hideLabel)
                     TilePicker(selection: $icon, options: [("symbol", "Symbol"), ("device", "Gerät")]) { v, _ in
@@ -1137,7 +1125,7 @@ private struct TimerPane: View {
                               abspielen: klingt ? { NischeTimer.klingeln() } : nil,
                               selection: $ton, options: toene, menu: true,
                               zusatz: [("Eigener Ton …", tonWaehlen)])
-                        .onChange(of: ton) { _, n in NischeTimer.klingeln(n) }
+                        .onChange(of: ton) { _, n in NischeTimer.shared.vorschauStoppen(); NischeTimer.klingeln(n) }
                     if klingt {
                         SliderRow("Lautstärke", value: $lautstaerke, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded())) %" }
                             .onChange(of: lautstaerke) { a, n in
@@ -1152,7 +1140,7 @@ private struct TimerPane: View {
                 }
             }
         }
-        .onDisappear { NischeTimer.shared.stopKlang() }
+        .onDisappear { NischeTimer.shared.vorschauStoppen() }
     }
 }
 
@@ -1290,8 +1278,6 @@ private struct CalendarPane: View {
                 KalenderListe()
             }
         }
-        // Alcoves Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) passend runden
-        .onAppear { if before < 5 || before > 30 || before.truncatingRemainder(dividingBy: 5) != 0 { before = min(30, max(5, (before / 5).rounded() * 5)) } }
         .onChange(of: wetter) { _, an in if an { Standort.shared.anfordern(); KalenderWetter.shared.auffrischen() } }
         .onChange(of: losgehen) { _, an in if an { Standort.shared.anfordern() } }
     }

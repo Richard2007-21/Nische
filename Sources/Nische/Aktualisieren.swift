@@ -120,7 +120,9 @@ final class NischeUpdate: ObservableObject {
                 // Neue App nach dem Beenden starten
                 let neu = Process()
                 neu.executableURL = URL(fileURLWithPath: "/bin/sh")
-                neu.arguments = ["-c", "sleep 1; open \"$HOME/Applications/Nische.app\""]
+                // Warten, bis diese App wirklich beendet ist (das Beenden kann länger als 1 s dauern), dann öffnen
+                let pid = ProcessInfo.processInfo.processIdentifier
+                neu.arguments = ["-c", "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; open \"$HOME/Applications/Nische.app\""]
                 try? neu.run()
                 NSApp.terminate(nil)
             }
@@ -142,8 +144,9 @@ final class NischeUpdate: ObservableObject {
         guard git(quelle, ["merge-base", "--is-ancestor", "HEAD", ziel]).ok else {
             return "Im Projekt liegen Commits, die nicht auf GitHub sind, und auf GitHub gibt es neue. Das muss erst zusammengeführt werden (git pull), dann noch einmal aktualisieren."
         }
-        let spulen = git(quelle, ["merge", "--ff-only", "--quiet", ziel], zeit: 60)
+        let spulen = git(quelle, ["merge", "--ff-only", "--quiet", ziel], zeit: 300)
         guard spulen.ok else {
+            if spulen.zeitAus { return "Git hat beim Vorspulen nicht geantwortet (hängt iCloud?). Im Projektordner „git status“ prüfen." }
             return "Im Projekt gibt es nicht gespeicherte Änderungen an Dateien, die das Update auch ändert. Erst committen, dann noch einmal aktualisieren."
         }
         return nil

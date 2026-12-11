@@ -35,7 +35,7 @@ enum Diagnose {
             }
             if !fm.fileExists(atPath: datei.path) { fm.createFile(atPath: datei.path, contents: nil) }
             if let h = try? FileHandle(forWritingTo: datei) {
-                h.seekToEndOfFile(); h.write(Data(zeile.utf8)); try? h.close()
+                _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(zeile.utf8)); try? h.close()
             }
         }
     }
@@ -90,7 +90,8 @@ enum Diagnose {
         t += "macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(modell)\n\n"
         t += "Einstellungen:\n"
         let alle = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "de.johann.nische") ?? [:]
-        for k in alle.keys.sorted() where einstellungZeigen(k) {
+        // Nur Zahlen, Schalter und Texte: Listen und Rohdaten (Gerätenamen, Ordner, Kalender) gehören nicht hinein
+        for k in alle.keys.sorted() where einstellungZeigen(k) && (alle[k] is NSNumber || alle[k] is String) {
             t += "  \(k) = \(alle[k].map { "\($0)" } ?? "")\n"
         }
         t += "\nProtokoll:\n"
@@ -102,8 +103,10 @@ enum Diagnose {
 
     /// Nur einfache Einstellungen, keine gespeicherten Daten (Fenster, Listen, Plugins, Zugänge)
     private static func einstellungZeigen(_ k: String) -> Bool {
-        let weg = ["NS", "timerEnde", "timerRest", "timerDauer", "plugin", "funktionen", "token", "schluessel", "key"]
-        return !weg.contains { k.hasPrefix($0) || k.lowercased().contains($0.lowercased()) }
+        // „NS…“ sind Fensterlagen von AppKit (nur als Anfang gemeint: mitten im Namen traf es echte Einstellungen)
+        if k.hasPrefix("NS") { return false }
+        let weg = ["timerende", "timerrest", "timerdauer", "plugin", "funktionen", "token", "schluessel", "key"]
+        return !weg.contains { k.lowercased().contains($0) }
     }
 
     private static var modell: String {
