@@ -88,7 +88,9 @@ enum ClaudeCode {
             // (Fenster zu, abgestürzt). Lange Befehle schreiben minutenlang nichts, deshalb nicht nur die Zeit.
             if c.zustand == .arbeitet, jetzt.timeIntervalSince(m) > 60 {
                 if claudes == nil { claudes = laufendeOrdner() }
-                let lebt = claudes!.isEmpty ? jetzt.timeIntervalSince(m) < 30 * 60 : claudes![s.cwd] != nil
+                // Auch Unterordner zählen: Nach einem cd nennt das Protokoll den Unterordner, der Prozess bleibt im Startordner
+                let lebt = claudes!.isEmpty ? jetzt.timeIntervalSince(m) < 30 * 60
+                    : claudes!.keys.contains { s.cwd == $0 || s.cwd.hasPrefix($0 + "/") }
                 if !lebt { continue }
             }
             if c.zustand == .fertig || c.zustand == .fehler || c.zustand == .limit {
@@ -203,9 +205,16 @@ enum ClaudeCode {
         let k = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         var ordner: [String: Bool] = [:]
         var name = [CChar](repeating: 0, count: 64)
+        var programm = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         for pid in pids.prefix(Int(max(0, k))) where pid > 1 {
-            guard proc_name(pid, &name, UInt32(name.count)) > 0,
-                  String(cString: name) == "claude" else { continue }
+            guard proc_name(pid, &name, UInt32(name.count)) > 0 else { continue }
+            // Die übliche Installation ist ein Verweis auf …/claude/versions/<Version>: Der Prozess heißt dann wie die
+            // Versionsnummer („2.1.337“), nicht „claude“. Deshalb zählt auch der Pfad des Programms.
+            if String(cString: name) != "claude" {
+                guard proc_pidpath(pid, &programm, UInt32(programm.count)) > 0,
+                      programm.withUnsafeBufferPointer({ String(cString: $0.baseAddress!) }).contains("/claude/versions/")
+                else { continue }
+            }
             var info = proc_vnodepathinfo()
             let g = proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, Int32(MemoryLayout<proc_vnodepathinfo>.size))
             guard g > 0 else { continue }

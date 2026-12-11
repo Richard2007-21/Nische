@@ -137,10 +137,12 @@ final class CalendarService: ObservableObject {
             }
         }
         let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.reload() } }
+        t.tolerance = 2
         RunLoop.main.add(t, forMode: .common)
         timer = t
         // Sekundentakt für Beginn, Vorschau und Gong (liest nur die gemerkten Termine)
         let k = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        k.tolerance = 0.1
         RunLoop.main.add(k, forMode: .common)
         takt = k
     }
@@ -202,8 +204,11 @@ final class CalendarService: ObservableObject {
                         lat: geo?.coordinate.latitude, lon: geo?.coordinate.longitude,
                         kennung: e.calendarItemIdentifier, serie: e.hasRecurrenceRules)
         }
+        // Beginn, Ende und Kalender sind in EventKit implizit entpackt (Date!): Fehlt bei einem kaputten Termin
+        // (Abo, Exchange) eins, bräche schon das Lesen die App ab. Solche Termine vorher aussortieren.
+        func vollstaendig(_ e: EKEvent) -> Bool { e.startDate != nil && e.endDate != nil && e.calendar != nil }
         let pred = store.predicateForEvents(withStart: startToday, end: endTomorrow, calendars: erlaubte)
-        let events = store.events(matching: pred).sorted { $0.startDate < $1.startDate }.map(item)
+        let events = store.events(matching: pred).filter(vollstaendig).sorted { $0.startDate < $1.startDate }.map(item)
         let gross = events.filter { Self.modus($0.kalender) != "live" }
         let t = gross.filter { !$0.allDay && $0.end > now && $0.start < startTomorrow }
         let m = gross.filter { $0.start >= startTomorrow && !$0.allDay }
@@ -216,7 +221,7 @@ final class CalendarService: ObservableObject {
         var tage: [Int: [Color]] = [:]
         if Pref.bool(Pref.calendarIndicators), let iv = cal.dateInterval(of: .month, for: now) {
             let p = store.predicateForEvents(withStart: iv.start, end: iv.end, calendars: erlaubte)
-            for e in store.events(matching: p) where Self.modus(e.calendar.calendarIdentifier) != "live" {
+            for e in store.events(matching: p) where vollstaendig(e) && Self.modus(e.calendar.calendarIdentifier) != "live" {
                 let c = farbe ? Color(cgColor: e.calendar.cgColor) : Color.accentColor
                 var d = max(cal.startOfDay(for: e.startDate), iv.start)
                 let ende = min(e.endDate, iv.end)

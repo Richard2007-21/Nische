@@ -109,6 +109,7 @@ final class NotchController {
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.layout()
+                self?.model.einstellungGeaendert()
                 // Timer ausgeschaltet (Funktionen → „Aus“ oder Allgemein): laufenden Timer und Wecker beenden,
                 // sonst klingelte er ohne Anzeige und ohne X weiter (Fehleranalyse 09.12.2026)
                 let t = NischeTimer.shared
@@ -183,6 +184,8 @@ final class NotchController {
                 }
             }
         }
+        // Der Zeitgeber läuft immer: mit Spielraum kann macOS die Weckungen mit anderen bündeln
+        t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)
     }
 
@@ -223,13 +226,10 @@ final class NotchController {
         }
         if model.notchSize != size { model.notchSize = size }
 
-        panel.sharingType = Pref.bool(Pref.hideFromCapture) ? .none : .readOnly
-        // Immer „stationary“: Nur so bleibt das Fenster oben stehen, wenn macOS die Fenster wegschiebt
-        // (Klick auf den Schreibtisch, „Schreibtisch einblenden“). Mit „transient“ flog die Notch mit weg.
-        // In Mission Control blendet stattdessen watchMissionControl() sie aus.
-        let verhalten: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        // layout() läuft bei jeder Einstellungsänderung der ganzen App: nur setzen, was sich geändert hat
+        let teilen: NSWindow.SharingType = Pref.bool(Pref.hideFromCapture) ? .none : .readOnly
+        if panel.sharingType != teilen { panel.sharingType = teilen }
         var geaendert = false
-        if panel.collectionBehavior != verhalten { panel.collectionBehavior = verhalten; geaendert = true }
         let w = Self.windowSize
         let frame = NSRect(x: s.frame.midX - w.width / 2, y: s.frame.maxY - w.height, width: w.width, height: w.height)
         if panel.frame != frame { panel.setFrame(frame, display: true); geaendert = true }
@@ -548,34 +548,49 @@ final class NotchController {
 
     // MARK: Vollbild
 
+    /// Zählt die Prüfungen: Nur die Antwort der jüngsten zählt
+    private var vollbildLauf = 0
+
     private func updateFullscreen() {
+        vollbildLauf += 1
         // Gesperrt: Der Sperrbildschirm sieht wie ein Vollbild aus, zählt aber nicht (Sperrbildschirm.swift)
         if model.gesperrt { model.hidden = !Pref.bool(Pref.enableLockScreen); return }
         guard let app = NSWorkspace.shared.frontmostApplication else { model.hidden = false; return }
         guard Pref.bool(Pref.hideInFullscreen), let s = screen else { model.hidden = false; return }
-        // Zuerst die Bedienungshilfen fragen: Auf Macs mit Notch liegt ein Vollbild-Fenster unter der Notch
-        // (y = 33, nicht bildschirmhoch) und sieht dann genauso aus wie ein maximiertes Fenster.
-        if let ax = Self.axVollbild(app.processIdentifier) {
-            if model.hidden != ax { model.hidden = ax }
-            return
-        }
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let pid = app.processIdentifier, lauf = vollbildLauf
         let mainH = NSScreen.screens.first?.frame.height ?? s.frame.height
         // CG-Koordinaten: Ursprung oben links.
         let target = CGRect(x: s.frame.minX, y: mainH - s.frame.maxY, width: s.frame.width, height: s.frame.height)
-        let full = list.contains { w in
-            guard (w[kCGWindowOwnerPID as String] as? pid_t) == app.processIdentifier,
+        // Im Hintergrund fragen: Antwortet die vorderste App gerade nicht (startet, hängt), stand sonst der
+        // Hauptfaden bis zu einer Sekunde, und mit ihm jede Taste im System (die Tasten-Abgriffe laufen dort)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let full = Self.istVollbild(pid: pid, target: target)
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.vollbildLauf == lauf, !self.model.gesperrt else { return }
+                    if self.model.hidden != full { self.model.hidden = full }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func istVollbild(pid: pid_t, target: CGRect) -> Bool {
+        // Zuerst die Bedienungshilfen fragen: Auf Macs mit Notch liegt ein Vollbild-Fenster unter der Notch
+        // (y = 33, nicht bildschirmhoch) und sieht dann genauso aus wie ein maximiertes Fenster.
+        if let ax = axVollbild(pid) { return ax }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid,
                   (w[kCGWindowLayer as String] as? Int) == 0,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
                   let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
             return r.equalTo(target)
         }
-        if model.hidden != full { model.hidden = full }
     }
 
     /// Ist das vorderste Fenster der App im Vollbild? nil, wenn die Bedienungshilfen es nicht verraten
     /// (keine Freigabe oder die App meldet kein Fenster); dann gilt der Vergleich der Fenstergröße.
-    private static func axVollbild(_ pid: pid_t) -> Bool? {
+    nonisolated private static func axVollbild(_ pid: pid_t) -> Bool? {
         guard AXIsProcessTrusted() else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)

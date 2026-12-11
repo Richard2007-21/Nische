@@ -128,3 +128,4 @@ mkdir -p ~/Applications
 rm -rf ~/Applications/Nische.app
 cp -R $APP ~/Applications/Nische.app
 echo "Fertig: ~/Applications/Nische.app"
+echo "Starten: open ~/Applications/Nische.app   (aus einer KI-Shell: ./Nische/werkzeug/starten.sh, sonst beendet die KI die App wieder)"

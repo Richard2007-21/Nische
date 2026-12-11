@@ -3,7 +3,7 @@ import IOKit
 
 /// Haptisches Feedback auf Force-Touch-Trackpads.
 ///
-/// `NSHapticFeedbackManager` wirkt nur, solange die eigene App aktiv ist. BarDrop
+/// `NSHapticFeedbackManager` wirkt nur, solange die eigene App aktiv ist. Nische
 /// läuft fast immer im Hintergrund, deshalb wird der Impuls direkt über den
 /// Aktuator des Trackpads ausgelöst (MultitouchSupport, wie z. B. bei HapticKey).
 /// Ist das nicht möglich, wird auf `NSHapticFeedbackManager` zurückgegriffen.
@@ -39,12 +39,7 @@ enum Haptics {
             }
         }
     }
-    private static let hapticQueue = DispatchQueue(label: "Nische.Haptik", qos: .userInteractive)
-
-    /// Beim Ablegen bewusst kein Impuls: Das Loslassen auf dem Trackpad klickt schon
-    /// selbst, ein zusätzlicher Impuls direkt danach fühlt sich doppelt an. Bleibt als
-    /// Stelle für alle Ablageorte erhalten.
-    static func drop() {}
+    fileprivate static let hapticQueue = DispatchQueue(label: "Nische.Haptik", qos: .userInteractive)
 }
 
 /// Direkter Zugriff auf den Trackpad-Aktuator über das private Framework
@@ -52,7 +47,6 @@ enum Haptics {
 final class TrackpadActuator {
     enum Strength: Int32 {
         case weak = 3
-        case medium = 4
     }
 
     static let shared = TrackpadActuator()
@@ -138,6 +132,8 @@ final class TrackpadActuator {
     private func observeWake() {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.refresh() }
+        // Auf der Haptik-Warteschlange wie die Impulse: Sonst schlösse das Aufwachen die Aktuatoren, während
+        // gerade ein Impuls durch dieselbe Liste läuft
+        ) { [weak self] _ in Haptics.hapticQueue.async { self?.refresh() } }
     }
 }

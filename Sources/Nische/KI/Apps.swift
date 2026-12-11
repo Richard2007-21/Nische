@@ -23,28 +23,13 @@ final class ChatApps {
     private var lage: [String: Lage] = [:]
     private var laeuft = false
     private var zuletzt = Date.distantPast
+    /// lesen() läuft im Hintergrund, das Ergebnis der Prüfung und gesehen() auf dem Hauptthread:
+    /// lage, laeuft und zuletzt nur unter dieser Sperre anfassen
+    private let sperre = NSLock()
     private let schlange = DispatchQueue(label: "Nische.ChatApps", qos: .utility)
     var beiAenderung: () -> Void = {}
 
     static var freigegeben: Bool { AXIsProcessTrusted() }
-
-    /// Installierte Apps („Gemini und ChatGPT“); nil, wenn keine da ist und die Freigabe sich nicht lohnt
-    static var installierteNamen: String? {
-        let n = bekannt.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.key) != nil }.map(\.value).sorted()
-        switch n.count {
-        case 0: return nil
-        case 1, 2: return n.joined(separator: " und ")
-        default: return n.prefix(2).joined(separator: ", ") + " & Co."
-        }
-    }
-
-    static func freigabeAnfragen() {
-        let opt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        if !AXIsProcessTrustedWithOptions(opt),
-           let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(u)
-        }
-    }
 
     private static func laufende() -> [(bundle: String, name: String, pid: pid_t)] {
         let namen = Set(bekannt.values)
@@ -58,9 +43,17 @@ final class ChatApps {
 
     /// Aktueller Stand für das Menü; stößt im Hintergrund eine neue Prüfung an (höchstens alle 1,5 s)
     func lesen() -> [Chat] {
-        if Self.freigegeben, !laeuft, Date().timeIntervalSince(zuletzt) > 1.5 { pruefen() }
+        if Self.freigegeben {
+            let faellig = sperre.withLock { () -> Bool in
+                guard !laeuft, Date().timeIntervalSince(zuletzt) > 1.5 else { return false }
+                laeuft = true; zuletzt = Date()
+                return true
+            }
+            if faellig { pruefen() }
+        }
         let jetzt = Date()
-        return lage.compactMap { b, l in
+        let stand = sperre.withLock { lage }
+        return stand.compactMap { b, l in
             let z: Zustand
             if l.arbeitet { z = .arbeitet }
             else if let e = l.ende, jetzt.timeIntervalSince(e) < T3Daten.nachlauf { z = .fertig }
@@ -73,38 +66,46 @@ final class ChatApps {
         }
     }
 
+    /// Nur von lesen(): laeuft und zuletzt sind dort schon unter der Sperre gesetzt
     private func pruefen() {
-        laeuft = true; zuletzt = Date()
         let apps = Self.laufende()
         schlange.async { [weak self] in
             let ergebnis = apps.map { a in (a, Self.antwortet(a.pid), Self.fenstertitel(a.pid, a.name)) }
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.laeuft = false
-                var geaendert = false
                 let jetzt = Date()
-                for (a, arbeitet, titel) in ergebnis {
-                    var l = self.lage[a.bundle] ?? Lage()
-                    if arbeitet != l.arbeitet {
-                        geaendert = true
-                        if arbeitet { l.seit = jetzt; l.ende = nil }
-                        // Lief die App beim Fertigwerden vorne, hast du es gesehen: kein „fertig“
-                        else { l.ende = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == a.bundle ? nil : jetzt }
-                        l.arbeitet = arbeitet
+                let vorn = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                let geaendert = self.sperre.withLock { () -> Bool in
+                    self.laeuft = false
+                    var anders = false
+                    for (a, arbeitet, titel) in ergebnis {
+                        var l = self.lage[a.bundle] ?? Lage()
+                        if arbeitet != l.arbeitet {
+                            anders = true
+                            if arbeitet { l.seit = jetzt; l.ende = nil }
+                            // Lief die App beim Fertigwerden vorne, hast du es gesehen: kein „fertig“
+                            else { l.ende = vorn == a.bundle ? nil : jetzt }
+                            l.arbeitet = arbeitet
+                        }
+                        if arbeitet || l.titel.isEmpty { l.titel = titel }
+                        self.lage[a.bundle] = l
                     }
-                    if arbeitet || l.titel.isEmpty { l.titel = titel }
-                    self.lage[a.bundle] = l
+                    // Beendete Apps vergessen
+                    let offen = Set(apps.map(\.bundle))
+                    for b in self.lage.keys where !offen.contains(b) { self.lage[b] = nil; anders = true }
+                    return anders
                 }
-                // Beendete Apps vergessen
-                let offen = Set(apps.map(\.bundle))
-                for b in self.lage.keys where !offen.contains(b) { self.lage[b] = nil; geaendert = true }
+                // Erst nach dem Freigeben: Der Aufruf stößt ein neues Lesen an, das die Sperre selbst braucht
                 if geaendert { self.beiAenderung() }
             }
         }
     }
 
     /// Fertig gesehen (App kam nach vorn)
-    func gesehen(_ bundle: String) { lage[bundle]?.ende = nil }
+    func gesehen(_ bundle: String) {
+        sperre.lock(); defer { sperre.unlock() }
+        lage[bundle]?.ende = nil
+    }
 
     // MARK: Bedienungshilfen
 
@@ -115,7 +116,9 @@ final class ChatApps {
     /// Kurzer Titel aus dem Fenstertitel („Gemini – Rezepte“ → „Rezepte“)
     private static func fenstertitel(_ pid: pid_t, _ name: String) -> String {
         let app = AXUIElementCreateApplication(pid)
-        guard let w = wert(app, kAXMainWindowAttribute), let t = wert(w as! AXUIElement, kAXTitleAttribute) as? String else { return name }
+        // Art prüfen wie überall: `as!` auf einen CF-Typ prüft nichts, ein fremder Wert ginge ungeprüft an die Bedienungshilfen
+        guard let w = wert(app, kAXMainWindowAttribute), CFGetTypeID(w) == AXUIElementGetTypeID(),
+              let t = wert(w as! AXUIElement, kAXTitleAttribute) as? String else { return name }
         let teile = t.components(separatedBy: CharacterSet(charactersIn: "–—-|")).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && $0 != name }
         return teile.first ?? name

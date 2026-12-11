@@ -18,8 +18,6 @@ enum Activity: Equatable {
     var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download || self == .termin }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
     var isPeek: Bool { self == .track || self == .pluginPeek || self == .aiDemo }
-    /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
-    var mediaSized: Bool { self == .media || self == .ai || self == .dictation }
 }
 
 enum Motion {
@@ -178,8 +176,10 @@ final class NotchModel: ObservableObject {
     @Published var notchSize = CGSize(width: 179, height: 32)
     @Published var hidden = false
     /// Bildschirm gesperrt (Sperrbildschirm.swift)
-    @Published var gesperrt = false
-    /// Mission Control ist offen (nur geprüft, wenn „In Mission Control ausblenden“ an ist)
+    /// Beim Sperren klappt eine offene Notch zu: Sonst bliebe sie die ganze Sperrzeit offen stehen (der Zeiger
+    /// bewegt sich nicht mehr, also schließt sie nichts), mit Terminen, Chats und Steuerung auf dem Sperrbildschirm
+    @Published var gesperrt = false { didSet { if gesperrt, wantsExpanded { setExpanded(false) } } }
+    /// Mission Control ist offen
     @Published var inMissionControl = false
     /// Wirklich nichts zeigen: im Vollbild und beim Spielen auch keine KI-Anzeige, keinen Timer, keine Musik.
     /// Nur das Diktat bleibt sichtbar, damit man sieht, dass aufgenommen wird (Richard 08.12.2026).
@@ -228,8 +228,9 @@ final class NotchModel: ObservableObject {
     var agentIndicator: AgentIndicator? { agents.indicator }
 
 
-    /// Weggewischte Aktivität mit Kennung; kommt erst bei einer Änderung (neuer Titel, neue Meldung) wieder
-    private var dismissed: (Activity, String)?
+    /// Weggewischte Aktivitäten mit Kennung; jede kommt erst bei einer Änderung (neuer Titel, neuer Timer) wieder.
+    /// Je Aktivität ein Eintrag: Mit nur einem Merker holte das Wegwischen der zweiten die erste zurück.
+    private var dismissed: [Activity: String] = [:]
 
     private func identity(of a: Activity) -> String {
         switch a {
@@ -238,7 +239,8 @@ final class NotchModel: ObservableObject {
         case .plugin: return PluginHost.shared.gezeigt?.id ?? ""
         case .peek: return agents.alert?.id ?? ""
         case .notice: return notice?.id.uuidString ?? ""
-        case .timer: return "\(NischeTimer.shared.dauer)"
+        // Ohne laufenden Timer leer: Sonst bliebe ein neuer Timer mit derselben Dauer weggewischt
+        case .timer: return NischeTimer.shared.aktiv ? "\(NischeTimer.shared.dauer)" : ""
         case .download: return DownloadWaechter.shared.eintraege.map(\.id.uuidString).joined()
         case .termin: return calendar.aktiv?.id ?? ""
         default: return ""
@@ -246,7 +248,7 @@ final class NotchModel: ObservableObject {
     }
 
     func dismissCurrent() {
-        dismissed = (shown, identity(of: shown))
+        dismissed[shown] = identity(of: shown)
         if shown == .peek { agents.dismissAlert() }
         if shown == .notice { notice = nil }
         if shown == .timerAlarm { NischeTimer.shared.klingelnBeenden() }
@@ -296,8 +298,8 @@ final class NotchModel: ObservableObject {
     private var pluginAus: Bool { PluginHost.shared.gezeigt.map { aus("plugin:" + $0.id) } ?? false }
 
     private func isDismissed(_ a: Activity) -> Bool {
-        guard let d = dismissed, d.0 == a else { return false }
-        return d.1 == identity(of: a)
+        guard let d = dismissed[a] else { return false }
+        return d == identity(of: a)
     }
 
     private var desired: Activity {
@@ -345,8 +347,14 @@ final class NotchModel: ObservableObject {
     /// Übergang wie im Original: Zwischen zwei seitlichen Aktivitäten zieht sich die Notch erst zusammen.
     private var idleTimer: DispatchWorkItem?
 
+    /// Eine Einstellung hat sich geändert: Schalter wie „Jetzt läuft“ oder „Timer“ sollen sofort wirken, nicht erst,
+    /// wenn zufällig ein Dienst etwas meldet. Ein Regler, der nichts an der Anzeige ändert, kostet kein Neuzeichnen.
+    func einstellungGeaendert() { if desired != shown { scheduleUpdate() } }
+
     func update() {
         objectWillChange.send()
+        // Merker verwerfen, deren Aktivität geendet oder gewechselt hat (Timer abgelaufen, KI fertig, neuer Titel)
+        if !dismissed.isEmpty { dismissed = dismissed.filter { identity(of: $0.key) == $0.value } }
         if let a = agents.alert { alertContent = a }
         if let t = media.track, !t.playing {
             idleTimer?.cancel()

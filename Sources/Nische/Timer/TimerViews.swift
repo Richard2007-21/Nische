@@ -219,6 +219,8 @@ struct LinealBild: View, Animatable {
         Canvas { ctx, size in
             let mitte = size.width / 2
             let px = TimerStellenView.pxProSek(size.width, zoom)
+            // Breite 0 (beim Auf- und Zuklappen) gäbe 0/0: Int(NaN) bräche die App ab
+            guard px > 0, wert.isFinite else { return }
             let halb = Double(mitte) / px + 60
             let von = max(0, Int(((wert - halb) / 15).rounded(.down)))
             let bis = Int(((wert + halb) / 15).rounded(.up))

@@ -60,6 +60,8 @@ final class NowPlayingService: ObservableObject {
     func probePodcast() { podcast = true; podcastRate = track?.preferredRate ?? 1 }
 
     private var process: Process?
+    /// Leitung zur Hülle des Adapters (siehe `Kindprozess`): festhalten, solange er läuft
+    private var adapterLeitung: Pipe?
     private var lastArtworkHash: Int?
     private var lastIdentity: String?
     private var restartDelay: TimeInterval = 1
@@ -84,9 +86,8 @@ final class NowPlayingService: ObservableObject {
     func start() {
         watchApps()
         guard process == nil, let args = adapterArgs(["stream", "--no-diff", "--debounce=40"]) else { return }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        p.arguments = args
+        // An Nisches Leben gebunden: Nach einem harten Ende (kill -9, Absturz) blieb der Adapter sonst als Waise übrig
+        let (p, leitung) = Kindprozess.gebunden("/usr/bin/perl", args)
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -105,19 +106,19 @@ final class NowPlayingService: ObservableObject {
                 Probe.log("adapter beendet")
                 // Nur wenn es noch der aktuelle Adapter ist: nach stop() und start() liefe sonst ein zweiter
                 guard let self, self.process === beendet else { return }
-                self.process = nil
+                self.process = nil; self.adapterLeitung = nil
                 let delay = self.restartDelay
                 self.restartDelay = min(self.restartDelay * 2, 30)
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.start() }
             }
         }
-        do { try p.run(); process = p } catch { process = nil }
+        do { try p.run(); process = p; adapterLeitung = leitung } catch { process = nil; adapterLeitung = nil }
     }
 
     func stop() {
         process?.terminationHandler = nil
         process?.terminate()
-        process = nil
+        process = nil; adapterLeitung = nil
     }
 
     private static let iso: ISO8601DateFormatter = {
@@ -279,6 +280,7 @@ final class NowPlayingService: ObservableObject {
         appTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in if self?.track?.playing == true { self?.refreshApp() } }
         }
+        appTimer?.tolerance = 0.5
     }
 
     /// Meldung aus „Jetzt läuft“ des Systems. Ist eine App als Quelle gewählt, zählt sie nicht.
@@ -340,7 +342,9 @@ final class NowPlayingService: ObservableObject {
         let r = rates[(i + 1) % rates.count]
         podcastRate = r
         if var t = track, t.playing { t.elapsed = t.elapsed(at: Date()); t.timestamp = Date(); t.rate = r; track = t }
-        run(["speed", String(Int((r * 100).rounded()))])
+        // Die Stufen meldet die Quelle: ein unsinniger Wert darf Int(…) nicht abbrechen lassen
+        guard let prozent = Int(exactly: (r * 100).rounded()) else { return }
+        run(["speed", String(prozent)])
     }
 
     /// Musik oder Spotify hat einen Wechsel gemeldet
@@ -521,7 +525,9 @@ final class NowPlayingService: ObservableObject {
     func seek(to seconds: Double) {
         if var t = track { t.elapsed = seconds; t.timestamp = Date(); track = t }
         if let app = appControl { appCommand(app, "set player position to \(seconds)"); return }
-        run(["seek", String(Int(seconds * 1_000_000))])
+        // Zeiten kommen von der Quelle: NaN oder riesige Werte brächen Int(…) ab, dann lieber nicht springen
+        guard let us = Int(exactly: (seconds * 1_000_000).rounded(.towardZero)) else { return }
+        run(["seek", String(us)])
     }
     func toggleShuffle() {
         switch MediaApp.chosen {

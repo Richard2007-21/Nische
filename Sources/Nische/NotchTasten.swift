@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 
 /// Tasten, solange der Zeiger über der Notch ist (Richard 07.12.2026): Tab wechselt zur nächsten Funktion
-/// (⇧Tab zurück, ist die Notch zu, öffnet Tab sie), ⌘, öffnet die Einstellungen, ⌘Q beendet Nische.
+/// (⇧Tab zurück, ist die Notch zu, öffnet Tab sie), ⌘, öffnet die Einstellungen, zweimal ⌘Q beendet Nische.
 /// Die Notch wird nie zum aktiven Fenster, deshalb hört ein Abgriff auf die Tastatur mit (braucht die
 /// Bedienungshilfen wie Diktat und Lautstärke). Nur diese drei Tasten werden geschluckt, und nur über der Notch.
 @MainActor
@@ -13,6 +13,8 @@ final class NotchTasten {
     var model: NotchModel?
     private var tap: CFMachPort?
     private var warten: Timer?
+    /// Wann zuletzt ⌘Q über der Notch kam: Erst ein zweites ⌘Q innerhalb von 2 s beendet
+    private var beendenAngefragt: Date?
 
     func start() {
         if AXIsProcessTrusted() { einhaengen(); return }
@@ -63,7 +65,16 @@ final class NotchTasten {
             if !wiederholt { AppDelegate.shared?.openSettings() }
             return true
         case 12:
-            if !wiederholt { NSApp.terminate(nil) }
+            // Zweimal drücken: Die Notch sitzt mitten in der Menüleiste, und ein ⌘Q für eine andere App beendete
+            // sonst Nische, sobald der Zeiger zufällig darüber stand (Diagnoseprotokoll 11.12.2026, 13:54)
+            guard !wiederholt else { return true }
+            if let t = beendenAngefragt, Date().timeIntervalSince(t) < 2 {
+                // Erst nach dem Rückruf beenden: terminate kehrt nicht zurück, die Taste gälte sonst nie als geschluckt
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            } else {
+                beendenAngefragt = Date()
+                model.showNotice(Notice(symbol: "power", label: "Nochmal ⌘Q zum Beenden"), duration: 2)
+            }
             return true
         default:
             return false

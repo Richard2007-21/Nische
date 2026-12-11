@@ -266,6 +266,12 @@ enum Pref {
     }
 
     static func bool(_ k: String) -> Bool { UserDefaults.standard.bool(forKey: k) }
-    static func double(_ k: String) -> Double { UserDefaults.standard.double(forKey: k) }
+    /// Nur endliche Werte: Ein von Hand verbogener Eintrag („nan“, „inf“) bräche sonst bei Int(…) die App ab
+    // Begrenzt: Alle Zahlen hier sind Dauern und Schwellen. Ein von Hand verstellter Wert wie 1e300 brächte
+    // Nische sonst beim Umrechnen in ganze Zahlen (Int(…)) zum Absturz.
+    static func double(_ k: String) -> Double {
+        let v = UserDefaults.standard.double(forKey: k)
+        return v.isFinite ? min(max(v, -1e6), 1e6) : 0
+    }
     static func string(_ k: String) -> String { UserDefaults.standard.string(forKey: k) ?? "" }
 }

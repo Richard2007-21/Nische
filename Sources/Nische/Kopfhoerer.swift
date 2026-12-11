@@ -267,6 +267,8 @@ enum AlcoveAnimation {
 /// Spielt ein kurzes Video in Dauerschleife ohne Ton (schwarzer Grund wie die Notch)
 struct SchleifenVideo: NSViewRepresentable {
     let url: URL
+    /// Die Meldung bleibt ausgeblendet im Baum stehen: Ohne das liefe das Video unsichtbar weiter
+    var laeuft = true
 
     final class Ansicht: NSView {
         let player = AVQueuePlayer()
@@ -288,11 +290,13 @@ struct SchleifenVideo: NSViewRepresentable {
         let v = Ansicht(frame: .zero)
         let item = AVPlayerItem(url: url)
         v.looper = AVPlayerLooper(player: v.player, templateItem: item)
-        v.player.play()
+        if laeuft { v.player.play() }
         return v
     }
 
-    func updateNSView(_ v: Ansicht, context: Context) {}
+    func updateNSView(_ v: Ansicht, context: Context) {
+        if laeuft { v.player.play() } else { v.player.pause() }
+    }
 
     static func dismantleNSView(_ v: Ansicht, coordinator: ()) { v.player.pause() }
 }
@@ -328,6 +332,8 @@ struct AkkuRing: View {
 /// Zwei AirPods, die sich langsam drehen (eigenes, einfaches 3D-Modell mit SceneKit).
 struct AirPods3D: NSViewRepresentable {
     let art: KopfhoererArt
+    /// Ausgeblendet ruht das Modell, statt unsichtbar weiter Bilder zu rechnen
+    var laeuft = true
 
     func makeNSView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero, options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue])
@@ -336,13 +342,16 @@ struct AirPods3D: NSViewRepresentable {
         v.wantsLayer = true
         v.layer?.isOpaque = false
         v.antialiasingMode = .multisampling4X
-        v.isPlaying = true
-        v.rendersContinuously = true
+        v.isPlaying = laeuft
+        v.rendersContinuously = laeuft
         v.allowsCameraControl = false
         return v
     }
 
-    func updateNSView(_ v: SCNView, context: Context) {}
+    func updateNSView(_ v: SCNView, context: Context) {
+        v.isPlaying = laeuft
+        v.rendersContinuously = laeuft
+    }
 
     static func szene(_ art: KopfhoererArt) -> SCNScene {
         let s = SCNScene()
@@ -465,6 +474,7 @@ final class KopfhoererWaechter {
         timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.nachsehen() }
         }
+        timer?.tolerance = 30
     }
 
     private func nachsehen() {
@@ -477,14 +487,13 @@ final class KopfhoererWaechter {
         KopfhoererAkku.lesen(name: name) { [weak self] akku in self?.pruefen(akku, name: name) }
     }
 
-    private func pruefen(_ akku: KopfhoererAkku?, name: String? = nil) {
+    private func pruefen(_ akku: KopfhoererAkku?, name: String) {
         guard let stand = akku?.stand else { return }
         let schwelle = Int(Pref.double(Pref.connectivityThreshold))
         if stand > schwelle { gewarnt = false; return }
         guard Pref.bool(Pref.enableConnectivity), Pref.bool(Pref.connectivityWarn), !gewarnt else { return }
         gewarnt = true
-        let n = name ?? SystemVolume.defaultOutput().map(AudioOutput.name) ?? ""
-        onNotice?(Self.meldung(name: n, akku: akku, schwach: true))
+        onNotice?(Self.meldung(name: name, akku: akku, schwach: true))
         if Pref.bool(Pref.connectivitySound) { NSSound(named: "Funk")?.play() }
     }
 }

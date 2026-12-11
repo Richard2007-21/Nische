@@ -40,6 +40,8 @@ jobs:
           NISCHE_SIGNING_P12: ${{ secrets.NISCHE_SIGNING_P12 }}
           NISCHE_SIGNING_PASSWORD: ${{ secrets.NISCHE_SIGNING_PASSWORD }}
           NISCHE_DMG: build
+          # „Gebaut am“ in „Über Nische“ in deutscher Zeit statt in der Zeit des Bau-Rechners (UTC)
+          TZ: Europe/Berlin
         run: |
           set -o pipefail
           ./build.sh 2>&1 | tee build.log || {

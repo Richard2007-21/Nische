@@ -125,29 +125,6 @@ final class T3Daten {
       AND (r.completed_at IS NULL OR r.completed_at > ?1)
     """
 
-    /// Zuletzt benutzte Chats (fürs Menü), neueste zuerst
-    func zuletzt(_ n: Int) -> [(id: String, titel: String, anbieter: Anbieter, wann: Date)] {
-        guard oeffnen() else { return [] }
-        let sql = """
-        SELECT t.thread_id, t.title, r.provider, MAX(r.requested_at)
-        FROM orchestration_v2_projection_threads t
-        JOIN orchestration_v2_projection_runs r ON r.thread_id = t.thread_id
-        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
-          AND COALESCE(json_extract(t.payload_json,'$.lineage.relationshipToParent'), '') != 'subagent'
-        GROUP BY t.thread_id ORDER BY 4 DESC LIMIT ?1
-        """
-        var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(st) }
-        sqlite3_bind_int(st, 1, Int32(n))
-        func s(_ i: Int32) -> String? { sqlite3_column_text(st, i).map { String(cString: $0) } }
-        var ergebnis: [(id: String, titel: String, anbieter: Anbieter, wann: Date)] = []
-        while sqlite3_step(st) == SQLITE_ROW {
-            ergebnis.append((s(0) ?? "", s(1) ?? "Chat", anbieter(s(2) ?? ""), Self.datum(s(3)) ?? Date()))
-        }
-        return ergebnis
-    }
-
     /// So lange bleibt ein beendeter Chat (fertig, Fehler, Limit) sichtbar.
     static let nachlauf: TimeInterval = 20 * 60
 
@@ -171,8 +148,9 @@ final class T3Daten {
             let frisch = (fertigAm ?? .distantPast) > jetzt.addingTimeInterval(-Self.nachlauf)
             let offen = sqlite3_column_int(st, 9) > 0
             var limitBis: Date?
-            if let id = s(10), let r = id.range(of: #"\d{9,}$"#, options: .regularExpression) {
-                limitBis = Date(timeIntervalSince1970: Double(id[r])!)
+            // \d trifft auch andere Ziffern (z. B. arabische), die Double nicht liest: ohne ! kein Absturz
+            if let id = s(10), let r = id.range(of: #"\d{9,}$"#, options: .regularExpression), let sek = Double(id[r]) {
+                limitBis = Date(timeIntervalSince1970: sek)
             }
             let zustand: Zustand
             switch offen ? "waiting" : status {
@@ -229,7 +207,9 @@ final class Beobachter {
         stream = FSEventStreamCreate(nil, cb, &ctx, pfade as CFArray,
                                      FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latenz,
                                      UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes))
-        FSEventStreamSetDispatchQueue(stream!, .main)
-        FSEventStreamStart(stream!)
+        // FSEventStreamCreate kann nil liefern (z. B. Systemgrenze für Beobachter erreicht): dann eben ohne
+        guard let stream else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
     }
 }

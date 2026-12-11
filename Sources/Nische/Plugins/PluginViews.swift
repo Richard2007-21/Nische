@@ -9,20 +9,40 @@ import SwiftUI
 final class PluginBilder: ObservableObject {
     static let shared = PluginBilder()
     @Published private var geladen: [URL: NSImage] = [:]
-    private var laedt: Set<URL> = []
+    /// Gerade unterwegs, oder fehlgeschlagen und bis zu diesem Zeitpunkt gesperrt (nicht bei jedem Neuzeichnen neu fragen)
+    private var laedt: [URL: Date] = [:]
+    /// Bilder aus dem Plugin-Ordner: einmal von der Platte lesen statt bei jedem Neuzeichnen
+    private var dateien: [URL: NSImage] = [:]
 
     func bild(_ url: URL) -> NSImage? {
-        if url.isFileURL { return NSImage(contentsOf: url) }
+        if url.isFileURL {
+            if let b = dateien[url] { return b }
+            guard let b = NSImage(contentsOf: url) else { return nil }
+            if dateien.count > 200 { dateien.removeAll() }
+            dateien[url] = b
+            return b
+        }
         if let b = geladen[url] { return b }
-        guard !laedt.contains(url), laedt.count < 400 else { return nil }
-        laedt.insert(url)
+        if let bis = laedt[url], bis > Date() { return nil }
+        laedt[url] = .distantFuture
         Task { [weak self] in
-            guard let (d, r) = try? await URLSession.shared.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200,
-                  d.count < 2_000_000, let b = NSImage(data: d) else { return }
-            self?.geladen[url] = b
+            let antwort = try? await URLSession.shared.data(from: url)
+            guard let self else { return }
+            guard let (d, r) = antwort, (r as? HTTPURLResponse)?.statusCode == 200, d.count < 2_000_000,
+                  let b = NSImage(data: d) else {
+                // Kein Netz, Zeitüberschreitung: nach einer Minute darf es wieder versucht werden
+                self.laedt[url] = Date().addingTimeInterval(60)
+                return
+            }
+            self.laedt[url] = nil
+            if self.geladen.count > 200 { self.geladen.removeAll() }
+            self.geladen[url] = b
         }
         return nil
     }
+
+    /// Nach „Neu laden“ der Plugins: geänderte Bilddateien wieder von der Platte lesen
+    func dateienVergessen() { dateien.removeAll() }
 }
 
 struct PluginBild: View {

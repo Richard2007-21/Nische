@@ -106,7 +106,8 @@ enum KIEingabe {
         p.standardOutput = FileHandle.nullDevice
         p.standardError = fehler
         do { try p.run() } catch { return (false, "startet nicht: \(error.localizedDescription)") }
-        rein.fileHandleForWriting.write(Data(eingabe.utf8))
+        // Hat sich das Werkzeug schon beendet, liefert das einen Fehler statt einer Ausnahme
+        try? rein.fileHandleForWriting.write(contentsOf: Data(eingabe.utf8))
         try? rein.fileHandleForWriting.close()
         // Höchstens 20 s warten, dann gilt es als fehlgeschlagen
         let ende = Date().addingTimeInterval(20)
@@ -137,6 +138,14 @@ enum KIEingabe {
                     try? await Task.sleep(nanoseconds: lief ? 350_000_000 : 2_500_000_000)
                     eingabeFokussieren(app.processIdentifier)
                     try? await Task.sleep(nanoseconds: 120_000_000)
+                    // Ist die KI-App nicht nach vorn gekommen (oder wurde inzwischen gewechselt), landeten Text und
+                    // Enter in einer fremden App: dann nur in die Zwischenablage
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                        Diktat.shared.beiKopiert()
+                        return
+                    }
                     einfuegenUndSenden(text)
                     Diktat.shared.beiGesendet(z.bundle)
                     try? await Task.sleep(nanoseconds: 500_000_000)
@@ -192,6 +201,7 @@ enum KIEingabe {
             for unten in [true, false] {
                 let e = CGEvent(keyboardEventSource: quelle, virtualKey: code, keyDown: unten)
                 e?.flags = flags
+                e?.setIntegerValueField(.eventSourceUserData, value: Diktat.eigeneTaste)
                 e?.post(tap: .cghidEventTap)
             }
         }
@@ -220,7 +230,7 @@ struct KISprechenAbschnitt: View {
 
     var body: some View {
         SettingsSection("Mit der KI sprechen",
-                        info: "Wie das Diktat, aber der Text landet direkt im aktuellen Chat der gewählten App, auch wenn sie nicht vorne ist. Ist dort kein Chat offen, beginnt ein neuer. Während du sprichst, leuchtet der Rand der Notch farbig.\n\n" + hinweis) {
+                        info: "Wie das Diktat, aber der Text landet direkt im aktuellen Chat der gewählten App, auch wenn sie nicht vorne ist. Ist dort kein Chat offen, beginnt ein neuer. Während du sprichst, leuchten die Striche in der Notch farbig.\n\n" + hinweis) {
             ToggleRow("Eingeschaltet", isOn: $an)
             if an {
                 PickerRow("Senden an", selection: $ziel, options: KIEingabe.Ziel.allCases.map { ($0.rawValue, $0.name) }, menu: true)

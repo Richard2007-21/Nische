@@ -155,7 +155,11 @@ final class Diktat: ObservableObject {
         }
         // Das Modell erst laden, wenn die Notch herausgewachsen ist (gebraucht wird es erst nach dem Sprechen)
         let modellPfad = pfad.path
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DiktatEngine.shared.vorbereiten(modellPfad) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            // Inzwischen abgebrochen (Esc, kein Mikrofon): Das Modell (bis über 1 GB) nicht umsonst laden
+            guard let self, self.zustand != .ruhe else { return }
+            DiktatEngine.shared.vorbereiten(modellPfad)
+        }
         return true
     }
 
@@ -213,7 +217,8 @@ final class Diktat: ObservableObject {
         let dieser = lauf
         for warten in [0.5, 1.2, 2.5] {
             DispatchQueue.main.asyncAfter(deadline: .now() + warten) { [weak self] in
-                guard let self, self.lauf == dieser, self.zustand == .ruhe, SystemVolume.muted else { return }
+                // Auch während des Umsetzens (dauert bei langen Texten länger als diese Nachprüfungen)
+                guard let self, self.lauf == dieser, self.zustand != .aufnahme, SystemVolume.muted else { return }
                 SystemVolume.muted = false
                 Probe.log("diktat: Ton nach \(warten) s noch einmal eingeschaltet")
             }
@@ -281,6 +286,10 @@ final class Diktat: ObservableObject {
     }
 
     /// ⌘V wie von der Tastatur: eigene Ereignisquelle, damit physisch gehaltene Tasten nicht hineinspielen
+    /// Marke an selbst erzeugten Tasten (⌘V, Enter): Der eigene Tasten-Abgriff lässt sie durch, statt eine neue
+    /// Aufnahme damit zu beenden oder zu verwerfen
+    static let eigeneTaste: Int64 = 0x4E49_5343
+
     static func befehlV() {
         let quelle = CGEventSource(stateID: .privateState)
         let cmd: CGKeyCode = 55, v: CGKeyCode = 9
@@ -289,6 +298,7 @@ final class Diktat: ObservableObject {
         for (i, (taste, unten, flags)) in folge.enumerated() {
             let e = CGEvent(keyboardEventSource: quelle, virtualKey: taste, keyDown: unten)
             e?.flags = flags
+            e?.setIntegerValueField(.eventSourceUserData, value: eigeneTaste)
             e?.post(tap: .cghidEventTap)
             if i < folge.count - 1 { usleep(8_000) }
         }
@@ -368,7 +378,8 @@ struct DiktatKuerzel: Equatable {
     init(text: String) {
         let p = text.split(separator: ":").map(String.init)
         if p.count == 2, p[0] == "m", let m = UInt64(p[1]) { taste = nil; sonder = CGEventFlags(rawValue: m) }
-        else if p.count == 3, p[0] == "k", let k = Int(p[1]), let m = UInt64(p[2]) { taste = k; sonder = CGEventFlags(rawValue: m) }
+        // Tastencode als UInt16 lesen: Ein verbogener Eintrag (negativ, zu groß) bräche sonst CGKeyCode(…)/UInt32(…) ab
+        else if p.count == 3, p[0] == "k", let k = UInt16(p[1]), let m = UInt64(p[2]) { taste = Int(k); sonder = CGEventFlags(rawValue: m) }
         else { self = .fn }
     }
     init(taste: Int?, sonder: CGEventFlags) { self.taste = taste; self.sonder = sonder.intersection(Self.wichtig) }
@@ -499,6 +510,8 @@ private func diktatTapCallback(proxy: CGEventTapProxy, type: CGEventType, event:
     // Läuft auf dem Hauptthread (die Quelle hängt an dessen Schleife)
     let schlucken: Bool = MainActor.assumeIsolated {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { DiktatTaste.shared.wiederAn(); return false }
+        // Eigene künstliche Tasten (Einfügen, Senden) sind keine Eingabe des Nutzers
+        if event.getIntegerValueField(.eventSourceUserData) == Diktat.eigeneTaste { return false }
         return DiktatTaste.shared.handle(type, event)
     }
     return schlucken ? nil : Unmanaged.passUnretained(event)

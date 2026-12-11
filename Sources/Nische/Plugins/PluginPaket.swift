@@ -140,7 +140,7 @@ enum PluginTools {
     static func vorhanden(_ t: PluginTool) -> Bool {
         let p = pfad(t.id)
         guard FileManager.default.isExecutableFile(atPath: p.path) else { return false }
-        if let tage = t.refreshDays, let m = (try? FileManager.default.attributesOfItem(atPath: p.path))?[.modificationDate] as? Date {
+        if let tage = t.refreshDays, tage > 0, let m = (try? FileManager.default.attributesOfItem(atPath: p.path))?[.modificationDate] as? Date {
             return Date().timeIntervalSince(m) < tage * 86_400
         }
         return true
@@ -204,7 +204,9 @@ enum PluginTools {
         } else {
             try daten.write(to: ziel)
         }
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ziel.path)
+        // Datum auf jetzt: Aus einem ZIP käme das alte Datum der Datei mit, und mit refreshDays gälte das Programm
+        // sofort wieder als veraltet (Dauer-Download)
+        try fm.setAttributes([.posixPermissions: 0o755, .modificationDate: Date()], ofItemAtPath: ziel.path)
         removexattr(ziel.path, "com.apple.quarantine", 0)
         let meta: [String: Any] = ["id": t.id, "name": t.name, "url": t.url, "sha256": ist, "geladen": ISO8601DateFormatter().string(from: Date())]
         try? JSONSerialization.data(withJSONObject: meta).write(to: ziel.deletingLastPathComponent().appendingPathComponent("meta.json"))

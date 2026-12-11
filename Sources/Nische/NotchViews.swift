@@ -6,7 +6,6 @@ import SwiftUI
 enum Palette {
     static let secondary = Color(white: 0.56)
     static let tertiary = Color(white: 0.36)
-    static let track = Color(white: 0.17)
     static let fill = Color(white: 0.54)
     static let hover = Color(white: 0.11)
 }
@@ -17,7 +16,9 @@ struct NotchRootView: View {
     /// Von der Bildprüfung gesetzt: dort gibt es kein Fenster, hinter dem etwas weichgezeichnet werden könnte
     static var offline = false
     @ObservedObject var model: NotchModel
-    @ObservedObject var media: NowPlayingService
+    /// Nur zum Weiterreichen: Die Kinder beobachten den Dienst selbst, und das Modell meldet jede Medienänderung
+    /// ohnehin weiter. Hier beobachtet, würde die Wurzel bei jeder Änderung zweimal neu aufgebaut.
+    let media: NowPlayingService
 
     var body: some View {
         // Ohren und Ecken sind eigene animierte Werte (Rounding), getrennt von Breite und Höhe der Form:
@@ -67,7 +68,7 @@ struct NotchRootView: View {
         }
         .contentShape(sil)
         .onTapGesture { if !model.expanded { model.setExpanded(true) } }
-        .contextMenu { NotchMenu(model: model, media: media) }
+        .contextMenu { NotchMenu(model: model) }
     }
 
     /// Alle Anzeigen liegen übereinander und bleiben bestehen; sichtbar ist nur die aktuelle.
@@ -413,6 +414,9 @@ struct HUDCompactView: View {
         // Am Maximum bleiben Symbol und Name stehen, der Balken rückt mit der Kante heraus und wird etwas
         // länger (+0,5 pt). Am Minimum rücken Symbol und Name mit der linken Kante hinaus, der Balken bleibt stehen.
         let s = abs(stretch)
+        // Einmal je Aufbau bestimmen: Mit dem Symbol des Ausgabegeräts kostet jede Abfrage mehrere CoreAudio-Aufrufe
+        let symbol = self.symbol
+        let glyph = Self.glyph(symbol)
         HStack(spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
@@ -454,7 +458,7 @@ struct HUDCompactView: View {
 
     /// Größe und Feinlage des Symbols. Bei Alcove ist der Lautsprecher 12 pt hoch, das durchgestrichene Symbol
     /// und die Sonne sind dagegen kaum größer; mit einer einzigen Schriftgröße passt das nicht.
-    private var glyph: (size: CGFloat, dx: CGFloat, dy: CGFloat) {
+    private static func glyph(_ symbol: String) -> (size: CGFloat, dx: CGFloat, dy: CGFloat) {
         if symbol.hasPrefix("speaker.slash") { return (13.5, -1, -0.25) }
         if symbol.hasPrefix("speaker") { return (13.7, 0, -0.5) }
         if symbol.hasPrefix("sun") { return (12.5, -1.25, -0.25) }
@@ -796,8 +800,8 @@ struct ControlsRow: View {
                     .offset(x: -130.5)
             }
             // Der eingebaute Lautsprecher trägt bei Alcove das MacBook mit Aussparung.
-            // Nur Anzeige: Das Menü zur Wahl der Ausgabe (AudioOutput.showMenu) ist vorerst abgeschaltet,
-            // es erschien verschwommen hinter dem Hof der Notch (Richard, 04.12.2026).
+            // Nur Anzeige: Ein Menü zur Wahl der Ausgabe erschien verschwommen hinter dem Hof der Notch
+            // und ist darum entfernt (Richard, 04.12.2026).
             Image(systemName: device == "laptopcomputer" ? "macbook" : device)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color(white: 0.47))
@@ -812,7 +816,8 @@ struct ControlsRow: View {
 
     /// SF-Symbole für Sprünge gibt es nur für bestimmte Sekunden (z. B. 15 und 30)
     private func skipSymbol(_ base: String, _ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
+        // Sprungweite kommt von der Quelle: NaN oder riesige Werte brächen Int(…) ab
+        let s = Int(exactly: seconds.rounded()) ?? 15
         return [5, 10, 15, 30, 45, 60, 75, 90].contains(s) ? "\(base).\(s)" : "\(base).15"
     }
 
@@ -839,9 +844,12 @@ struct ProgressRow: View {
     let track: Track
     @State private var dragValue: Double?
     @State private var hovering = false
+    /// Beobachtet statt im Takt gelesen: So springt die Anzeige beim Klick sofort um
+    @AppStorage(Pref.showRemainingTime) private var restzeit = true
 
     var body: some View {
-        Bildtakt(intervall: 0.5, pausiert: !active) { ctx in
+        // Bei Pause steht die Zeit fest, da ruht der Takt. Ziehen, Springen und Klick bauen die Zeile selbst neu.
+        Bildtakt(intervall: 0.5, pausiert: !active || !track.playing) { ctx in
             let elapsed = dragValue ?? track.elapsed(at: ctx.date)
             HStack(spacing: 8.5) {
                 Text(format(elapsed))
@@ -875,8 +883,8 @@ struct ProgressRow: View {
                 }
                 .frame(height: 12)
                 .alwaysHover { h in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovering = h } }
-                Text(Pref.bool(Pref.showRemainingTime) ? "-" + format(max(0, track.duration - elapsed)) : format(track.duration))
-                    .onTapGesture { UserDefaults.standard.set(!Pref.bool(Pref.showRemainingTime), forKey: Pref.showRemainingTime) }
+                Text(restzeit ? "-" + format(max(0, track.duration - elapsed)) : format(track.duration))
+                    .onTapGesture { restzeit.toggle() }
             }
             .font(.system(size: 10, weight: .medium).monospacedDigit())
             .foregroundStyle(Color(white: 0.47))
@@ -884,8 +892,8 @@ struct ProgressRow: View {
     }
 
     private func format(_ s: Double) -> String {
-        guard s.isFinite else { return "0:00" }
-        let t = Int(s.rounded(.down))
+        // Auch riesige Dauern (Livestreams melden mitunter Unsinn) brächen Int(…) ab, nicht nur NaN/∞
+        guard let t = Int(exactly: s.rounded(.down)) else { return "0:00" }
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60)
                          : String(format: "%d:%02d", t / 60, t % 60)
     }
@@ -933,6 +941,8 @@ struct Marquee: View {
     let color: Color
     @State private var textWidth: CGFloat = 0
     @State private var boxWidth: CGFloat = 0
+    /// Ab hier zählt der Lauf. Aus der Systemuhr gerechnet, stünde ein neuer Titel mitten im Lauf statt am Anfang.
+    @State private var since = Date()
 
     var body: some View {
         let overflow = textWidth > boxWidth + 1 && boxWidth > 0
@@ -940,7 +950,7 @@ struct Marquee: View {
             Bildtakt(intervall: 1 / 60, pausiert: !overflow || !active) { ctx in
                 let gap: CGFloat = 36
                 let cycle = Double(textWidth + gap) / 30 + 2.5 // 30 pt/s, 2,5 s Pause
-                let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+                let t = max(0, ctx.date.timeIntervalSince(since)).truncatingRemainder(dividingBy: cycle)
                 let x = overflow ? -CGFloat(max(0, t - 2.5) * 30) : 0
                 HStack(spacing: gap) {
                     label
@@ -967,6 +977,9 @@ struct Marquee: View {
             Color.clear.onAppear { textWidth = tg.size.width }
                 .onChange(of: tg.size.width) { _, w in textWidth = w }
         }))
+        // Neuer Text oder wieder sichtbar: links beginnen und nach der Pause loslaufen
+        .onChange(of: text) { _, _ in since = Date() }
+        .onChange(of: active) { _, an in if an { since = Date() } }
     }
 
     private var label: some View {
@@ -1119,7 +1132,6 @@ struct Waveform: View {
 
 struct NotchMenu: View {
     @ObservedObject var model: NotchModel
-    @ObservedObject var media: NowPlayingService
 
     var body: some View {
         Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
@@ -1142,14 +1154,25 @@ struct AppIcon: View {
     var size: CGFloat = 18
 
     var body: some View {
-        if let id = bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+        if let id = bundleID, let bild = Self.symbol(id) {
+            Image(nsImage: bild)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
         } else {
             Circle().fill(Palette.secondary).frame(width: size * 0.4, height: size * 0.4)
         }
+    }
+
+    /// Je App nur einmal suchen und holen: Die KI-Anzeige wertet diese Ansicht bei jeder Änderung neu aus.
+    /// Fehlt die App, wird nichts gemerkt, damit eine später installierte gefunden wird.
+    @MainActor private static var symbole: [String: NSImage] = [:]
+    @MainActor private static func symbol(_ id: String) -> NSImage? {
+        if let da = symbole[id] { return da }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        let bild = NSWorkspace.shared.icon(forFile: url.path)
+        symbole[id] = bild
+        return bild
     }
 }
 

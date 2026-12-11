@@ -111,15 +111,17 @@ struct AnbieterSymbol: View {
     @Environment(\.notchActive) private var active
 
     var body: some View {
+        // Einmal je Auswertung bilden, nicht in jedem Bild des Takts: Die Suche nach der App fragt jedes Mal LaunchServices
+        let zeichen = zeichenAnsicht
         if atmet {
             Bildtakt(intervall: 1.0 / 30, pausiert: !active) { ctx in
                 let w = (sin(ctx.date.timeIntervalSinceReferenceDate * 2 * .pi / 2.4) + 1) / 2
-                zeichenAnsicht
+                zeichen
                     .scaleEffect(0.85 + 0.15 * w)
                     .opacity(0.7 + 0.3 * w)
             }
         } else {
-            zeichenAnsicht
+            zeichen
         }
     }
 
@@ -233,6 +235,7 @@ struct Arbeitszeit: View {
     }
 
     static func text(_ s: TimeInterval) -> String {
+        guard s.isFinite, s < 1e9 else { return "–" }
         let t = max(0, Int(s))
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
@@ -314,12 +317,13 @@ struct AgentPeekView: View {
 }
 
 /// Laufende, wartende und ungesehen fertige Chats (geöffnete Notch ohne Musik).
-/// Ist eine Seite der KI-Anzeige auf „Farbe der KI“ gestellt, ist auch diese Ansicht in der Farbe der KI
+/// Ist die KI-Anzeige auf „Farbe der KI“ gestellt, ist auch diese Ansicht in der Farbe der KI
 /// (Punkte, Balken, Schalter), damit es einheitlich aussieht (Richard 07.12.2026).
 struct AgentListView: View {
     let chats: [Chat]
     @ObservedObject var agents: AgentMonitor
-    static var inKIFarbe: Bool { KISlotFarbe.links == .ki || KISlotFarbe.rechts == .ki }
+    // Beide Seiten haben dieselbe Farbe, eine Abfrage genügt
+    static var inKIFarbe: Bool { KISlotFarbe.links == .ki }
 
     var body: some View {
         // Sind Limits bekannt, stehen sie unten; dann passen zwei Chats darüber

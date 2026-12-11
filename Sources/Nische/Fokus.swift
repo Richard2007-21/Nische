@@ -8,7 +8,7 @@ import SwiftUI
 /// (`log stream`, Meldung „Did receive state update“ von donotdisturbd). Darin stehen Name, Kennung,
 /// Symbol und Farbe des aktiven Fokus. Keine zusätzliche Freigabe nötig.
 @MainActor
-final class FokusWaechter: ObservableObject {
+final class FokusWaechter {
     static let shared = FokusWaechter()
 
     struct Fokus: Equatable {
@@ -19,7 +19,7 @@ final class FokusWaechter: ObservableObject {
     }
 
     /// Aktiver Fokus, nil = aus
-    @Published private(set) var aktiv: Fokus?
+    private(set) var aktiv: Fokus?
     /// Zuletzt aktiver Fokus (für „Aus“ mit dem passenden Symbol)
     private var zuletzt: Fokus?
     var onNotice: ((Notice) -> Void)?
@@ -49,22 +49,8 @@ final class FokusWaechter: ObservableObject {
 
     func start() {
         guard prozess == nil, gewollt else { return }
-        let p = Process()
-        let huelle = """
-        exec 3<&0
-        "$@" </dev/null & L=$!
-        (cat <&3 >/dev/null; kill $L 2>/dev/null) & W=$!
-        exec 3<&-
-        trap 'kill $L $W 2>/dev/null; exit 0' TERM
-        wait $L
-        kill $W 2>/dev/null
-        """
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", huelle, "sh",
-                       "/usr/bin/log", "stream", "--style", "ndjson", "--predicate",
-                       "process == \"donotdisturbd\" AND eventMessage BEGINSWITH \"Did receive state update\""]
-        let ein = Pipe()
-        p.standardInput = ein
+        let (p, ein) = Kindprozess.gebunden("/usr/bin/log", ["stream", "--style", "ndjson", "--predicate",
+            "process == \"donotdisturbd\" AND eventMessage BEGINSWITH \"Did receive state update\""])
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -146,7 +132,7 @@ final class FokusWaechter: ObservableObject {
     }
 
     /// Beim Start: letzten Zustand aus dem Protokoll der letzten Stunden holen (ohne Meldung), damit auch das
-    /// erste „Aus“ nach dem Start das richtige Symbol zeigt und „Wellenform ersetzen“ sofort stimmt
+    /// erste „Aus“ nach dem Start das richtige Symbol zeigt
     private var angefragt = false
     private func stand() {
         guard !angefragt else { return }

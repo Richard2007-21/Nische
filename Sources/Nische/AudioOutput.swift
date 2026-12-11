@@ -1,10 +1,8 @@
 import CoreAudio
 import AppKit
 
-/// Ausgabegeräte: Symbol fürs aktuelle Gerät und Umschalten über ein Menü.
+/// Ausgabegeräte: Symbol fürs aktuelle Gerät.
 enum AudioOutput {
-    struct Device { let id: AudioDeviceID; let name: String }
-
     static func name(_ id: AudioDeviceID) -> String {
         var addr = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal,
                                               mElement: kAudioObjectPropertyElementMain)
@@ -58,28 +56,6 @@ enum AudioOutput {
         s.hasPrefix("airpods") || s.hasPrefix("beats.") && s != "beats.pill" || ["earpods", "earbuds", "headphones", "headset"].contains(s)
     }
 
-    static var outputs: [Device] {
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
-                                              mElement: kAudioObjectPropertyElementMain)
-        var size = UInt32(0)
-        AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size)
-        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids)
-        return ids.filter { id in
-            var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioDevicePropertyScopeOutput,
-                                               mElement: kAudioObjectPropertyElementMain)
-            var s = UInt32(0)
-            return AudioObjectGetPropertyDataSize(id, &a, 0, nil, &s) == noErr && s > 0
-        }.map { Device(id: $0, name: name($0)) }
-    }
-
-    static func setDefault(_ id: AudioDeviceID) {
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
-                                              mElement: kAudioObjectPropertyElementMain)
-        var v = id
-        AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &v)
-    }
-
     static func istBluetooth(_ id: AudioDeviceID) -> Bool {
         let t = transport(id)
         return t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE
@@ -87,14 +63,18 @@ enum AudioOutput {
 
     static func symbol(for id: AudioDeviceID?) -> String {
         guard let id else { return "laptopcomputer" }
-        if istKlinke(id) { return "headphones" }
+        // Die Bauart nur einmal lesen, Kennung und Quelle nur beim eingebauten Gerät: Das HUD fragt das Symbol
+        // bei jedem Tastendruck im Hauptfaden ab
+        let bauart = transport(id)
         // Der eingebaute Lautsprecher zuerst: Sein Name („MacBook Pro-Lautsprecher“) träfe sonst die
         // Erkennung von Bluetooth-Lautsprechern nach dem Namen
-        if transport(id) == kAudioDeviceTransportTypeBuiltIn { return "laptopcomputer" }
+        if bauart == kAudioDeviceTransportTypeBuiltIn {
+            return istKlinke(transport: bauart, uid: uid(id), quelle: datenquelle(id), name: name(id)) ? "headphones" : "laptopcomputer"
+        }
         // Erst das genaue Gerät (Produktkennung, Name, Bauart: AirPods jeder Generation, EarPods, Beats,
         // Lautsprecher …). Kabelkopfhörer am Klinkenanschluss melden sich als eingebautes Gerät mit eigenem Namen.
         if let s = GeraeteKatalog.symbol(name: name(id)) { return s }
-        switch transport(id) {
+        switch bauart {
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "headphones"
         case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "tv"
         case kAudioDeviceTransportTypeAirPlay: return "airplayaudio"
@@ -103,16 +83,4 @@ enum AudioOutput {
     }
 
     static var currentSymbol: String { symbol(for: SystemVolume.defaultOutput()) }
-
-    @MainActor static func showMenu() {
-        let menu = NSMenu()
-        let current = SystemVolume.defaultOutput()
-        for d in outputs {
-            let item = ClosureMenuItem(d.name) { setDefault(d.id) }
-            item.state = d.id == current ? .on : .off
-            item.image = NSImage(systemSymbolName: symbol(for: d.id), accessibilityDescription: nil)
-            menu.addItem(item)
-        }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-    }
 }

@@ -293,8 +293,10 @@ extension DiktatModelle: URLSessionDownloadDelegate {
     }
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error else { return }
         let id = task.taskDescription ?? ""
+        // Sonst hielte der alte Stand nach Abbruch oder Fehler den Balken beim neuen Versuch bei 0 % fest
+        gemeldet[id] = nil
+        guard let error else { return }
         let abgebrochen = (error as NSError).code == NSURLErrorCancelled
         let text = abgebrochen ? nil : error.localizedDescription
         DispatchQueue.main.async { MainActor.assumeIsolated { self.fertig(id, fehler: text) } }

@@ -142,8 +142,6 @@ final class PluginHost: ObservableObject {
         return (id, a)
     }
 
-    func name(_ id: String) -> String { plugins.first { $0.id == id }?.manifest.name ?? id }
-
     // MARK: Laden
 
     func start() {
@@ -157,6 +155,7 @@ final class PluginHost: ObservableObject {
 
     /// Alle Plugins neu einlesen und starten (nach dem Ändern eines Skripts)
     func neuLaden() {
+        PluginBilder.shared.dateienVergessen()
         for id in Array(laeufer.keys) { stoppe(id) }
         var liste: [Eintrag] = []
         var kaputt: [(URL, String)] = []
@@ -191,28 +190,40 @@ final class PluginHost: ObservableObject {
             merke(fehler: "Lädt \(fehlend.map(\.name).joined(separator: ", ")) …", id)
             PluginTools.laden(fehlend) { [weak self] fehler in
                 guard let self, let jetzt = self.plugins.first(where: { $0.id == id }), self.istAn(jetzt) else { return }
-                if let fehler { self.merke(fehler: "Programm ließ sich nicht laden. \(fehler)", id) } else { self.starte(jetzt) }
+                if let fehler { self.merke(fehler: "Programm ließ sich nicht laden. \(fehler)", id); return }
+                // Fehlt nach dem Laden immer noch eins, nicht endlos neu laden
+                if let fehlt = jetzt.manifest.tools.first(where: { !PluginTools.vorhanden($0) }) {
+                    self.merke(fehler: "Programm \(fehlt.name) fehlt auch nach dem Laden.", id)
+                    return
+                }
+                self.starte(jetzt)
             }
             return
         }
         let l = PluginLaeufer(manifest: e.manifest, ordner: ordner, daten: Self.datenOrdner.appendingPathComponent("\(id).json"),
                               einstellungen: einstellungen(e))
-        l.beiHinweis = { [weak self] text in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.beiHinweis(e.manifest.symbol, text) } }
+        // Jeder Rückruf prüft, ob sein Läufer noch der aktuelle ist: Ein gestoppter (ausgeschaltet, neu gestartet)
+        // lieferte sonst noch Anzeigen nach, die dann stehen blieben
+        let gilt: @MainActor (PluginLaeufer?) -> PluginHost? = { [weak self] l in
+            guard let self, let l, self.laeufer[id] === l else { return nil }
+            return self
         }
-        l.beiAktivitaet = { [weak self] roh in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.setze(id, PluginActivity(roh, ordner: ordner, netz: e.manifest.rechte.contains("network"))) } }
+        l.beiHinweis = { [weak l] text in
+            DispatchQueue.main.async { MainActor.assumeIsolated { gilt(l)?.beiHinweis(e.manifest.symbol, text) } }
         }
-        l.beiPeek = { [weak self] symbol, farbe, text, dauer in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.zeigePeek(id, symbol: symbol, farbe: farbe, text: text, dauer: dauer) } }
+        l.beiAktivitaet = { [weak l] roh in
+            DispatchQueue.main.async { MainActor.assumeIsolated { gilt(l)?.setze(id, PluginActivity(roh, ordner: ordner, netz: e.manifest.rechte.contains("network"))) } }
         }
-        l.beiOptionen = { [weak self] key, gruppe, daten in
+        l.beiPeek = { [weak l] symbol, farbe, text, dauer in
+            DispatchQueue.main.async { MainActor.assumeIsolated { gilt(l)?.zeigePeek(id, symbol: symbol, farbe: farbe, text: text, dauer: dauer) } }
+        }
+        l.beiOptionen = { [weak l] key, gruppe, daten in
             DispatchQueue.main.async { MainActor.assumeIsolated {
-                if let roh = try? JSONSerialization.jsonObject(with: daten) as? [Any] { self?.merkeOptionen(id, key: key, gruppe: gruppe, roh) }
+                if let roh = try? JSONSerialization.jsonObject(with: daten) as? [Any] { gilt(l)?.merkeOptionen(id, key: key, gruppe: gruppe, roh) }
             } }
         }
-        l.beiFehler = { [weak self] text in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.merke(fehler: text, id) } }
+        l.beiFehler = { [weak l] text in
+            DispatchQueue.main.async { MainActor.assumeIsolated { gilt(l)?.merke(fehler: text, id) } }
         }
         laeufer[id] = l
         l.starten()
@@ -444,7 +455,8 @@ final class PluginLaeufer: @unchecked Sendable {
         naechster += 1
         let t = DispatchSource.makeTimerSource(queue: queue)
         // Nicht öfter als 20-mal je Sekunde: Die Notch soll nicht von einem Plugin in Atem gehalten werden
-        let abstand = max(wiederholt ? 0.05 : 0, ms / 1000)
+        // Obergrenze ~30 Jahre: Riesige Werte aus dem Skript (z. B. 1e300) brächen Dispatch beim Umrechnen in ns ab
+        let abstand = min(1e9, max(wiederholt ? 0.05 : 0, ms / 1000))
         t.schedule(deadline: .now() + abstand, repeating: wiederholt ? abstand : .infinity)
         t.setEventHandler { [weak self] in
             guard let self, !self.beendet else { return }

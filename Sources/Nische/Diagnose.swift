@@ -40,6 +40,9 @@ enum Diagnose {
         }
     }
 
+    /// Wartet, bis alle Notizen geschrieben sind (vor dem Beenden)
+    nonisolated static func warten() { queue.sync {} }
+
     /// Beim Start: womit Nische läuft
     @MainActor static func start() {
         let u = NischeUpdate.shared

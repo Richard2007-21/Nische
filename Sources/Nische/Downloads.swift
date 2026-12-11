@@ -204,6 +204,7 @@ final class DownloadWaechter: ObservableObject {
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.ticken() }
         }
+        t.tolerance = 0.02
         RunLoop.main.add(t, forMode: .common)
         takt = t
     }

@@ -43,7 +43,8 @@ enum SystemVolume {
             guard let d = defaultOutput() else { return 0 }
             var v = Float32(0); var size = UInt32(MemoryLayout<Float32>.size)
             AudioObjectGetPropertyData(d, &volumeAddr, 0, nil, &size, &v)
-            return Double(v)
+            // Fremde Audiotreiber melden mitunter Unsinn: NaN bräche später bei Int(…) in der Anzeige ab
+            return v.isFinite ? Double(v) : 0
         }
         set {
             guard let d = defaultOutput() else { return }
@@ -82,13 +83,19 @@ enum SystemBrightness {
         return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
     }
 
-    static var isAvailable: Bool { getFn != nil && setFn != nil }
+    /// Lässt sich die Helligkeit hier wirklich lesen? Ohne eingebautes Display (Deckel zu am Monitor) scheitert das
+    /// oft. Dann bleibt die Taste beim System, statt verschluckt zu werden und einen erfundenen Wert zu zeigen.
+    static var isAvailable: Bool {
+        guard let getFn, setFn != nil else { return false }
+        var b: Float = 0
+        return getFn(builtInDisplay, &b) == 0
+    }
 
     static var brightness: Double {
         get {
             var b: Float = 0
             _ = getFn?(builtInDisplay, &b)
-            return Double(b)
+            return b.isFinite ? Double(b) : 0   // privater Aufruf: NaN nicht weiterreichen
         }
         set { _ = setFn?(builtInDisplay, Float(min(max(newValue, 0), 1))) }
     }
@@ -125,11 +132,13 @@ final class HUDService {
         } else {
             // Warten, bis die Berechtigung erteilt ist.
             trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
-                Task { @MainActor in
-                    guard let self, AXIsProcessTrusted() else { return }
+                // Läuft schon im Hauptfaden: ohne Umweg über einen Task kommt nach invalidate() nichts mehr nach
+                MainActor.assumeIsolated {
+                    guard t.isValid, let self, AXIsProcessTrusted() else { return }
                     t.invalidate(); self.installTap()
                 }
             }
+            trustTimer?.tolerance = 0.5
         }
     }
 
@@ -225,7 +234,10 @@ final class HUDService {
         let start = SystemBrightness.brightness
         let began = Date()
         brightnessTimer = Timer.scheduledTimer(withTimeInterval: 1 / 120, repeats: true) { [weak self] t in
-            Task { @MainActor in
+            // Der Zeitgeber läuft schon im Hauptfaden. Über einen Task käme ein Takt des alten Zeitgebers noch nach
+            // invalidate() an: Er schriebe einen alten Zwischenwert und löschte das Ziel der nächsten Bewegung.
+            MainActor.assumeIsolated {
+                guard t.isValid else { return }
                 let p = min(1, Date().timeIntervalSince(began) / duration)
                 let eased = 1 - pow(1 - p, 3)
                 SystemBrightness.brightness = start + (target - start) * eased

@@ -1,3 +1,4 @@
+import Ausnahme
 import AVFoundation
 import CTranscribe
 
@@ -19,7 +20,8 @@ final class DiktatEngine: @unchecked Sendable {
 
     /// Modell schon beim Start der Aufnahme laden, damit es beim Loslassen bereitsteht
     func vorbereiten(_ pfad: String) {
-        queue.async { _ = self.oeffnen(pfad) }
+        // Auch ohne fertige Erkennung (verworfen, zu kurz) wird der Speicher nach der Haltezeit wieder frei
+        queue.async { if self.oeffnen(pfad) { self.spaeterEntladen() } }
     }
 
     /// Lässt sich diese Datei als Modell öffnen? (eigenes Modell nach dem Laden; danach wieder freigeben)
@@ -158,6 +160,22 @@ final class DiktatAufnahme: @unchecked Sendable {
     private func oeffnen() throws {
         // Jedes Mal ein frisches Gerät: Nach einem Wechsel der Ein- oder Ausgabe (AirPods) bliebe ein altes stumm
         let engine = AVAudioEngine()
+        // AVAudioEngine meldet manche Fehler als Objective-C-Ausnahme statt als Fehler, etwa wenn das Mikrofon
+        // zwischen dem Lesen des Formats und dem Einhängen wechselt (AirPods verbinden sich gerade). Swift kann
+        // die nicht fangen, Nische wäre abgestürzt. Jetzt endet nur dieses Diktat mit einer Meldung.
+        var fehler: Error?
+        let ausnahme = NischeAusnahmeFangen {
+            do { try self.einrichten(engine) } catch { fehler = error }
+        }
+        if let ausnahme {
+            Probe.logAnywhere("diktat mikrofon ausnahme \(ausnahme.name.rawValue): \(ausnahme.reason ?? "")")
+            throw NSError(domain: "Nische.Diktat", code: 2, userInfo: [NSLocalizedDescriptionKey: "Mikrofon nicht bereit, bitte gleich noch einmal"])
+        }
+        if let fehler { throw fehler }
+        self.engine = engine
+    }
+
+    private func einrichten(_ engine: AVAudioEngine) throws {
         let ein = engine.inputNode
         let format = ein.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0, let conv = AVAudioConverter(from: format, to: ziel) else {
@@ -168,7 +186,6 @@ final class DiktatAufnahme: @unchecked Sendable {
         ein.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] puffer, _ in self?.nimm(puffer) }
         engine.prepare()
         try engine.start()
-        self.engine = engine
     }
 
     private func nimm(_ puffer: AVAudioPCMBuffer) {

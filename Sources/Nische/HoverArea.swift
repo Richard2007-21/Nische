@@ -23,6 +23,7 @@ private struct HoverArea: NSViewRepresentable {
             let t = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { guard let self else { return }; if !self.zeigerInnen { self.setze(false) } }
             }
+            t.tolerance = 0.05
             RunLoop.main.add(t, forMode: .common)
             pruefer = t
         }

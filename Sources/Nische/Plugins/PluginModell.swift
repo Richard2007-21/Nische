@@ -25,18 +25,27 @@ indirect enum PluginElement: Equatable {
     case row([PluginElement])
 
     /// Aus dem, was das Skript übergibt: Text, Zahl, Objekt mit einem der Schlüssel oder eine Liste davon
+
+    /// Zeitpunkt in Millisekunden seit 1970 aus dem Skript. Nur endliche, plausible Werte: NaN, unendlich oder
+    /// riesige Zahlen (z. B. aus einem unlesbaren Datum) ließen die Anzeige beim Umrechnen hart abbrechen.
+    static func zeitpunkt(_ any: Any?) -> Date? {
+        guard let v = (any as? NSNumber)?.doubleValue, v.isFinite, abs(v) < 1e14 else { return nil }
+        return Date(timeIntervalSince1970: v / 1000)
+    }
     init?(_ any: Any?, ordner: URL?, netz: Bool = false) {
         if let s = any as? String { self = .text(s, nil); return }
         if let n = any as? NSNumber { self = .text(n.stringValue, nil); return }
         if let liste = any as? [Any] {
-            let teile = liste.prefix(3).compactMap { PluginElement($0, ordner: ordner, netz: netz) }
+            // Keine Liste in der Liste (Plugins.md: nur Bausteine): Sonst liefe die Rekursion bei tief
+            // verschachtelten Listen aus einem Skript bis zum Stapelüberlauf
+            let teile = liste.prefix(3).filter { !($0 is [Any]) }.compactMap { PluginElement($0, ordner: ordner, netz: netz) }
             guard !teile.isEmpty else { return nil }
             self = teile.count == 1 ? teile[0] : .row(teile)
             return
         }
         guard let d = any as? [String: Any] else { return nil }
         let farbe = (d["color"] as? String).flatMap(Color.init(hex:))
-        func zeit(_ k: String) -> Date? { (d[k] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) } }
+        func zeit(_ k: String) -> Date? { Self.zeitpunkt(d[k]) }
         let gross = d["size"] as? String == "large"
         if let s = d["symbol"] as? String { self = .symbol(s, farbe) }
         else if let t = (d["text"] as? String) ?? (d["text"] as? NSNumber)?.stringValue { self = gross ? .bigText(t, farbe) : .text(t, farbe) }
@@ -129,7 +138,7 @@ struct PluginScoreboard: Equatable {
         mitteBild = PluginElement.bild(m["image"], ordner: ordner, netz: netz)
         mitteSymbol = m["symbol"] as? String
         mitteText = (m["text"] as? String).map { String($0.prefix(16)) }
-        mitteCountdown = (m["countdown"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+        mitteCountdown = PluginElement.zeitpunkt(m["countdown"])
         punkt = (m["dot"] as? String).flatMap(Color.init(hex:))
     }
 }

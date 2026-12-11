@@ -166,13 +166,6 @@ enum TerminalSitzungen {
         if !aktuell { einrichten(true) }
     }
 
-    /// Claude Code installiert (dann lohnt sich der Hinweis im Menü)
-    static var claudeInstalliert: Bool {
-        let h = FileManager.default.homeDirectoryForCurrentUser.path
-        return ["\(h)/.local/bin/claude", "\(h)/.claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
-            .contains { FileManager.default.isExecutableFile(atPath: $0) }
-    }
-
     static var eingerichtet: Bool {
         guard let d = try? Data(contentsOf: einstellungen),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],

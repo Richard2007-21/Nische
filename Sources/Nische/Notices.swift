@@ -171,10 +171,10 @@ final class OutputWatcher {
     private func changed() {
         guard let id = SystemVolume.defaultOutput(), id != last else { return }
         last = id
-        // Vorerst abgeschaltet (Voreinstellung aus): „… Verbunden“ passte so nicht, vor allem nicht beim Wechsel
-        // zurück auf die eingebauten Lautsprecher. Die melden wir auch eingeschaltet nicht mehr.
         // Das Zeichen der Ausgabe im Player (unten rechts) stimmt sofort wieder
         NotificationCenter.default.post(name: GeraeteKatalog.geaendert, object: nil)
+        // Gemeldet wird nur, wenn „Verbindungen“ an ist, und nie der Wechsel zurück auf die eingebauten
+        // Lautsprecher: „… Verbunden“ passte dort nicht.
         guard Pref.bool(Pref.enableConnectivity) else { return }
         // Kopfhörer mit Kabel an der Klinkenbuchse: macOS führt sie als eingebautes Gerät, darum kam bisher
         // gar nichts (Richard 11.12.2026). Jetzt das Kopfhörer-Symbol wie bei Bluetooth, nur ohne Akku-Ring.
@@ -202,6 +202,8 @@ final class OutputWatcher {
 // MARK: - Ansicht
 
 struct NoticeView: View {
+    /// Die letzte Meldung bleibt ausgeblendet stehen: Video und 3D-Modell laufen nur, solange sie zu sehen ist
+    @Environment(\.notchActive) private var aktiv
     let notice: Notice
     let notch: CGSize
 
@@ -212,9 +214,9 @@ struct NoticeView: View {
                 if let app = notice.app {
                     AppIcon(bundleID: app, size: 18)
                 } else if let v = notice.kopfhoererVideo, Pref.string(Pref.connectivityStyle) != "symbol" {
-                    SchleifenVideo(url: v).frame(width: 35, height: 35)
+                    SchleifenVideo(url: v, laeuft: aktiv).frame(width: 35, height: 35)
                 } else if let k = notice.kopfhoerer, k.hat3D, Pref.string(Pref.connectivityStyle) != "symbol" {
-                    AirPods3D(art: k).frame(width: 30, height: 24)
+                    AirPods3D(art: k, laeuft: aktiv).frame(width: 30, height: 24)
                 } else if notice.kopfhoerer != nil {
                     Image(systemName: notice.symbol)
                         .font(.system(size: 15, weight: .semibold))
@@ -320,7 +322,5 @@ enum AlcoveColor {
     static let iosGruen = Color(.sRGB, red: 0.188, green: 0.820, blue: 0.345)
     static let iosGelb = Color(.sRGB, red: 1, green: 0.839, blue: 0.039)
     static let lowBattery = Color(.sRGB, red: 0.98, green: 0.388, blue: 0.459)
-    static let amber = Color(.sRGB, red: 0.984, green: 0.765, blue: 0.216)
     static let rose = Color(.sRGB, red: 0.957, green: 0.247, blue: 0.369)
-    static let stone = Color(.sRGB, red: 0.471, green: 0.443, blue: 0.424)
 }

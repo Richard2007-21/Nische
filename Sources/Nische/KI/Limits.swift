@@ -22,7 +22,9 @@ enum LimitLeser {
     private static let ende: UInt64 = 800_000
 
     /// `thread`: T3-Chat, um den es geht. Hat sein Protokoll keine Limits, zählt das jüngste andere.
-    static func lesen(thread: String?) -> KILimits? {
+    /// `ohneChat`: Es gibt gerade keinen Chat (z. B. Vorschau aus den Einstellungen). Nur dann darf auch das Modell
+    /// vom jüngsten Protokoll kommen; neben einem Chat außerhalb von T3 (Codex, Chat-App …) stünde sonst das falsche.
+    static func lesen(thread: String?, ohneChat: Bool = false) -> KILimits? {
         lock.lock(); defer { lock.unlock() }
         let fm = FileManager.default
         var dateien: [URL] = []
@@ -30,6 +32,8 @@ enum LimitLeser {
             let u = ordner.appendingPathComponent("events.\(thread).log")
             if fm.fileExists(atPath: u.path) { dateien.append(u) }
         }
+        // Steht das eigene Protokoll vorn? Nur von ihm wird alles übernommen, auch das Modell
+        let eigen = !dateien.isEmpty || ohneChat
         let alle = ((try? fm.contentsOfDirectory(at: ordner, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
             .filter { $0.lastPathComponent.hasPrefix("events.") && $0.pathExtension == "log" }
             .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
@@ -39,7 +43,7 @@ enum LimitLeser {
         var ergebnis: KILimits?
         for (i, u) in dateien.enumerated() {
             guard let w = auswerten(u) else { continue }
-            if i == 0 { ergebnis = w } else if ergebnis == nil { ergebnis = KILimits() }
+            if i == 0, eigen { ergebnis = w } else if ergebnis == nil { ergebnis = KILimits() }
             // Modell nur vom Chat selbst, Limits notfalls vom jüngsten anderen Protokoll (gleiches Abo)
             if ergebnis?.sitzung == nil, ergebnis?.woche == nil, w.sitzung != nil || w.woche != nil {
                 ergebnis?.sitzung = w.sitzung; ergebnis?.woche = w.woche
@@ -70,7 +74,9 @@ enum LimitLeser {
             func fenster(_ name: String) -> (Double, Date)? {
                 guard let m = zeile.range(of: "\"\(name)\":\\{\"utilization\":([0-9.]+),\"resetsAt\":([0-9]+)", options: .regularExpression) else { return nil }
                 let zahlen = zeile[m].components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).filter { !$0.isEmpty }
-                guard zahlen.count >= 2, let a = Double(zahlen[zahlen.count - 2]), let t = Double(zahlen[zahlen.count - 1]) else { return nil }
+                // Nur vernünftige Größen: Riesenzahlen aus einer kaputten Zeile brächen später Int(…) in der Anzeige ab
+                guard zahlen.count >= 2, let a = Double(zahlen[zahlen.count - 2]), let t = Double(zahlen[zahlen.count - 1]),
+                      a.isFinite, a < 1e6, t < 1e12 else { return nil }
                 return (a, Date(timeIntervalSince1970: t))
             }
             if let f = fenster("five_hour") { w.sitzung = f.0; w.sitzungNeu = f.1 }
@@ -122,9 +128,8 @@ enum LimitLeser {
 }
 
 /// Töne für die drei Meldungen, wie in Threepoint (Namen der Systemtöne, leer = aus)
-enum KITon: String, CaseIterable {
+enum KITon: String {
     case wartet, fertig, fehler
-    var titel: String { switch self { case .wartet: "Wartet auf dich"; case .fertig: "Fertig"; case .fehler: "Fehler oder Limit" } }
     var schluessel: String { switch self { case .wartet: Pref.aiTonWartet; case .fertig: Pref.aiTonFertig; case .fehler: Pref.aiTonFehler } }
     var name: String { Pref.string(schluessel) }
     func spielen() { if !name.isEmpty { NSSound(named: name)?.play() } }

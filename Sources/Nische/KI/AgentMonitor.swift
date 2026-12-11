@@ -5,8 +5,6 @@ import IOKit.pwr_mgt
 struct AgentAlert: Equatable, Identifiable {
     let id: String          // Chat und Zeitpunkt
     let chatID: String
-    let title: String
-    let provider: String
     let state: Zustand
     let app: String?
 }
@@ -25,6 +23,8 @@ final class AgentMonitor: ObservableObject {
     let punkte = PunkteLauf()
     /// ClaudeCode hält seinen Stand in statischen Variablen: Lesen (Hintergrund) und Dateimeldungen nicht gleichzeitig
     nonisolated static let claudeLock = NSLock()
+    /// Dateimeldungen der Claude-Protokolle der Reihe nach, abseits des Hauptthreads
+    nonisolated private static let claudeSchlange = DispatchQueue(label: "Nische.ClaudeCode", qos: .utility)
 
     private let daten = T3Daten()
     private let chatApps = ChatApps()
@@ -37,7 +37,8 @@ final class AgentMonitor: ObservableObject {
     private var awake: IOPMAssertionID?
 
     static let t3 = "com.t3tools.t3code"
-    static func key(_ c: Chat) -> String { "\(c.id)|\(Int(c.seit.timeIntervalSince1970))" }
+    /// Zeiten stammen aus fremden Dateien (Hooks, Protokolle): Ein Unsinnswert darf Int(…) nicht abbrechen lassen
+    static func key(_ c: Chat) -> String { "\(c.id)|\(Int(exactly: c.seit.timeIntervalSince1970.rounded(.towardZero)) ?? 0)" }
 
     /// App, in der ein Chat läuft (für das Symbol)
     static func app(of c: Chat) -> String? {
@@ -179,8 +180,11 @@ final class AgentMonitor: ObservableObject {
         let projekte = ClaudeCode.konfigOrdner.map(\.path)
         if !projekte.isEmpty {
             watchers.append(Beobachter(pfade: projekte, nur: ".jsonl") { [weak self] p in
-                let wichtig = Self.claudeLock.withLock { ClaudeCode.geaendert(p) }
-                if wichtig { Task { @MainActor in self?.refresh() } }
+                // Nicht auf dem Hauptthread warten: Die Sperre hält der Hintergrund während des ganzen Lesens
+                Self.claudeSchlange.async { [weak self] in
+                    let wichtig = Self.claudeLock.withLock { ClaudeCode.geaendert(p) }
+                    if wichtig { Task { @MainActor in self?.refresh() } }
+                }
             })
         }
         let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in Task { @MainActor in self?.refresh() } }
@@ -193,7 +197,8 @@ final class AgentMonitor: ObservableObject {
         }
     }
 
-    private static func duplicate(_ c: Chat, _ t3: [Chat]) -> Bool {
+    // Läuft im Hintergrund (refresh), braucht nichts vom Hauptthread
+    nonisolated private static func duplicate(_ c: Chat, _ t3: [Chat]) -> Bool {
         guard DateiSitzungen.quelle(c.id) != nil else { return false }
         return t3.contains { $0.anbieter == c.anbieter
             && (($0.zustand == .arbeitet && c.zustand == .arbeitet) || abs($0.seit.timeIntervalSince(c.seit)) < 90) }
@@ -202,7 +207,8 @@ final class AgentMonitor: ObservableObject {
     func refresh() {
         guard Pref.bool(Pref.aiEnabled) else {
             if !chats.isEmpty { chats = [] }
-            alert = nil
+            // Nur bei echter Änderung: Auch ein gleicher Wert meldet sich und ließe die Notch alle 3 s neu auswerten
+            if alert != nil { alert = nil }
             punkte.setze(.ruhe)
             updateAwake()
             return
@@ -214,7 +220,11 @@ final class AgentMonitor: ObservableObject {
         nonisolated(unsafe) let chatApps = self.chatApps
         let withApps = Pref.bool(Pref.aiChatApps)
         // T3-Chats haben keine Kennung mit Doppelpunkt: Ihr Protokoll nennt Limits und Modell
+        let lead = self.lead
         let leadThread = lead.flatMap { $0.id.contains(":") ? nil : $0.id }
+        // Noch kein Chat (Vorschau, oder er beginnt gerade): Dann darf das Modell vom jüngsten Protokoll kommen.
+        // Neben einem Chat außerhalb von T3 stünde sonst das Modell eines fremden T3-Chats
+        let ohneChat = lead == nil
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let t3 = daten.lesen()
             let apps = withApps ? chatApps.lesen() : []
@@ -222,7 +232,7 @@ final class AgentMonitor: ObservableObject {
             let (claude, bekannt) = Self.claudeLock.withLock { (ClaudeCode.lesen(), ClaudeCode.bekannt) }
             let hooks = TerminalSitzungen.lesen().filter { !bekannt.contains($0.id) }
             nonisolated(unsafe) let all = t3 + (claude + hooks + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
-            let lim = LimitLeser.lesen(thread: leadThread)
+            let lim = LimitLeser.lesen(thread: leadThread, ohneChat: ohneChat)
             // Modell je laufendem oder wartendem T3-Chat, für die geöffnete Notch
             var modelle: [String: String] = [:]
             for c in t3 where c.zustand == .arbeitet || c.zustand == .frage || c.ungelesen {
@@ -276,6 +286,9 @@ final class AgentMonitor: ObservableObject {
         if chats.map(Self.key) != all.map(Self.key) || chats.map(\.zustand) != all.map(\.zustand)
             || chats.map(\.werkzeug) != all.map(\.werkzeug) {
             chats = all
+        } else if chats.map(\.taetigkeit) != all.map(\.taetigkeit) || chats.map(\.titel) != all.map(\.titel) {
+            // Tätigkeit und Titel stehen in der Zeile der geöffneten Notch und wechseln auch ohne neuen Zustand
+            chats = all
         }
         if newUnseen != unseen { unseen = newUnseen }
         // Inzwischen angesehen oder beantwortet: Meldung weg
@@ -310,7 +323,7 @@ final class AgentMonitor: ObservableObject {
         let app = c.app ?? (c.id.contains(":") ? nil : Self.t3)
         if let app, app == frontApp { return }
 
-        alert = AgentAlert(id: Self.key(c), chatID: c.id, title: c.titel, provider: c.anbieter.name, state: c.zustand, app: Self.app(of: c))
+        alert = AgentAlert(id: Self.key(c), chatID: c.id, state: c.zustand, app: Self.app(of: c))
         alertHide?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.alert = nil }
         alertHide = w

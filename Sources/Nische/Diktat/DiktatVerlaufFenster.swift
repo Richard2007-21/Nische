@@ -120,8 +120,8 @@ final class VerlaufPanel: NSPanel {
             switch e.keyCode {
             case 125: MainActor.assumeIsolated { zustand.schritt(1) }; return
             case 126: MainActor.assumeIsolated { zustand.schritt(-1) }; return
-            case 36, 76 where befehl: MainActor.assumeIsolated { zustand.nehmen?(true) }; return
-            case 36, 76: MainActor.assumeIsolated { zustand.nehmen?(false) }; return
+            // ↩ fügt ein, ⌘↩ kopiert nur (ein „where“ gälte bei zwei Mustern nur für das letzte)
+            case 36, 76: MainActor.assumeIsolated { zustand.nehmen?(befehl) }; return
             case 53: MainActor.assumeIsolated { DiktatVerlaufFenster.shared.schliessen() }; return
             default: break
             }

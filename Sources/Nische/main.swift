@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         AppDelegate.shared = self
         Pref.registerDefaults()
+        // Ältere Nische beenden und den Wächter aufstellen, der Nische nach einem Absturz neu öffnet (Waechter.swift)
+        if !CommandLine.arguments.contains("--probe") { Waechter.start() }
         // Hatte Nische den Schlaf beim Zuklappen abgeschaltet (z. B. vor einem Absturz), jetzt wieder einschalten
         Zugeklappt.zuruecksetzen(warten: false)
         controller = NotchController(model: model)
@@ -87,11 +89,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        // Zuerst: Bewusst beendet, der Wächter soll Nische nicht wieder öffnen
+        Waechter.abmelden()
+        Diagnose.notiz("app", "Ende")
         media.stop()
         // Läuft gerade ein Diktat, den Ton nicht stumm zurücklassen
         Diktat.shared.abbrechen()
         DiktatEngine.shared.beenden()
         Zugeklappt.zuruecksetzen(warten: true)
+        // Ohne die Aufräumer der C++-Bibliotheken enden: Die Diktier-Engine (ggml) brach dort beim Freigeben der
+        // Grafikkarte hart ab, und macOS meldete „Nische wurde unerwartet beendet“ (Absturzberichte vom 04. bis
+        // 06.12.2026). Seit `DiktatEngine.beenden()` kam das nicht mehr vor; so kann es gar nicht mehr passieren.
+        // Alles Eigene ist oben erledigt, Einstellungen und Protokoll sind geschrieben.
+        UserDefaults.standard.synchronize()
+        Diagnose.warten()
+        _exit(0)
     }
 
     /// Erneut öffnen (z. B. per Doppelklick im Finder) zeigt die Einstellungen, weil es kein Symbol in der Menüleiste gibt.
@@ -140,6 +152,15 @@ if let i = args.firstIndex(of: "--render"), i + 1 < args.count {
     MainActor.assumeIsolated { RenderCheck.run(outDir: args[i + 1]) }
     exit(0)
 }
+
+// Schreiben an einen schon beendeten Hilfsprozess soll einen Fehler liefern, nicht Nische still beenden
+signal(SIGPIPE, SIG_IGN)
+// kill und pkill (SIGTERM) sollen ordentlich beenden. Sonst läuft applicationWillTerminate nie: Ein laufendes
+// Diktat ließe den Ton stumm, der Schlaf beim Zuklappen bliebe abgeschaltet, Hilfsprozesse blieben übrig.
+signal(SIGTERM, SIG_IGN)
+let beendenSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+beendenSignal.setEventHandler { NSApp.terminate(nil) }
+beendenSignal.resume()
 
 let app = NSApplication.shared
 let delegate = MainActor.assumeIsolated { AppDelegate() }

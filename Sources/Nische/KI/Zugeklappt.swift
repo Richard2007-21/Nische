@@ -37,8 +37,13 @@ enum Zugeklappt {
         p.arguments = ["-n", pmset, "-a", "disablesleep", wach ? "1" : "0"]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
-        do { try p.run(); p.waitUntilExit() } catch {}
-        Probe.logAnywhere("zugeklappt wach=\(wach) status=\(p.terminationStatus)")
+        do {
+            try p.run(); p.waitUntilExit()
+            Probe.logAnywhere("zugeklappt wach=\(wach) status=\(p.terminationStatus)")
+        } catch {
+            // Nie gestartet: terminationStatus löst dann eine Ausnahme aus, die Swift nicht fangen kann
+            Probe.logAnywhere("zugeklappt wach=\(wach) nicht gestartet: \(error)")
+        }
     }
 
     /// Einmal einrichten: fragt nach dem Passwort und legt die Regel an. Rückgabe: Fehlertext oder nil.
@@ -67,9 +72,15 @@ enum Zugeklappt {
         return nil
     }
 
-    /// Akku fast leer und kein Netzteil: dann lieber schlafen lassen
+    /// Akku fast leer und kein Netzteil: dann lieber schlafen lassen.
+    /// Höchstens einmal je Minute neu gelesen: Gefragt wird bei jedem Durchlauf des KI-Monitors, solange ein Chat arbeitet.
     @MainActor static var akkuZuKnapp: Bool {
-        guard let b = BatteryWatcher.read() else { return false }
-        return !b.plugged && b.level < 10
+        let jetzt = Date()
+        if let g = akkuGelesen, abs(jetzt.timeIntervalSince(g.wann)) < 60 { return g.knapp }
+        var knapp = false
+        if let b = BatteryWatcher.read() { knapp = !b.plugged && b.level < 10 }
+        akkuGelesen = (jetzt, knapp)
+        return knapp
     }
+    @MainActor private static var akkuGelesen: (wann: Date, knapp: Bool)?
 }
