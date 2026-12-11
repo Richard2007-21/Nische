@@ -172,6 +172,21 @@ final class CalendarService: ObservableObject {
         }
     }
 
+    /// Kalenderfarbe für die schwarze Notch: Dunkle Farben (z. B. Dunkelblau) wären darauf kaum lesbar und werden
+    /// aufgehellt und etwas entsättigt, helle bleiben, wie sie sind (Richard 11.12.2026, „dass man es besser lesen kann“)
+    static func notchFarbe(_ cg: CGColor) -> Color {
+        guard let n = NSColor(cgColor: cg)?.usingColorSpace(.sRGB) else { return Color(cgColor: cg) }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        n.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        // Wahrgenommene Helligkeit: Blau wirkt auch bei voller Stärke dunkel
+        let r = n.redComponent, g = n.greenComponent, bl = n.blueComponent
+        let hell = 0.299 * r + 0.587 * g + 0.114 * bl
+        guard hell < 0.45 || b < 0.7 else { return Color(nsColor: n) }
+        let ziel = max(b, 0.86)
+        let satt = s * (hell < 0.3 ? 0.62 : 0.8)
+        return Color(nsColor: NSColor(hue: h, saturation: satt, brightness: ziel, alpha: a))
+    }
+
     func reload() {
         let liste = authorized ? store.calendars(for: .event).map {
             Kalender(id: $0.calendarIdentifier, title: $0.title, color: Color(cgColor: $0.cgColor),
@@ -195,7 +210,7 @@ final class CalendarService: ObservableObject {
             return
         }
         func item(_ e: EKEvent) -> Item {
-            let k = Color(cgColor: e.calendar.cgColor)
+            let k = Self.notchFarbe(e.calendar.cgColor)
             let geo = e.structuredLocation?.geoLocation
             return Item(id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)",
                         title: e.title ?? "Termin", start: e.startDate, end: e.endDate,
@@ -222,7 +237,7 @@ final class CalendarService: ObservableObject {
         if Pref.bool(Pref.calendarIndicators), let iv = cal.dateInterval(of: .month, for: now) {
             let p = store.predicateForEvents(withStart: iv.start, end: iv.end, calendars: erlaubte)
             for e in store.events(matching: p) where vollstaendig(e) && Self.modus(e.calendar.calendarIdentifier) != "live" {
-                let c = farbe ? Color(cgColor: e.calendar.cgColor) : Color.accentColor
+                let c = farbe ? Self.notchFarbe(e.calendar.cgColor) : Color.accentColor
                 var d = max(cal.startOfDay(for: e.startDate), iv.start)
                 let ende = min(e.endDate, iv.end)
                 repeat {

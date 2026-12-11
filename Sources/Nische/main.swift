@@ -144,6 +144,10 @@ if let i = args.firstIndex(of: "--aktivitaet"), i + 1 < args.count {
     PluginHost.sende(args[i + 1])
     exit(0)
 }
+if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {
+    MainActor.assumeIsolated { RenderCheck.timer(outDir: args[i + 1]) }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render-kalender"), i + 1 < args.count {
     MainActor.assumeIsolated { RenderCheck.kalender(outDir: args[i + 1]) }
     exit(0)

@@ -91,6 +91,11 @@ enum Pref {
     static let timerLautstaerke = "timerLautstaerke"
     static let timerWiederholen = "timerWiederholen"
     static let timerKlingelDauer = "timerKlingelDauer"
+    /// Pomodoro (Richard 11.12.2026): Unter dem Lineal stehen dann Pause und Sitzungen. Das Lineal stellt die
+    /// Arbeitszeit, danach folgt die Pause (Sekunden), so viele Runden wie Sitzungen.
+    static let pomodoroAn = "pomodoroAn"
+    static let pomodoroPause = "pomodoroPause"
+    static let pomodoroSitzungen = "pomodoroSitzungen"
     /// Farbe des Fortschrittsbalkens im Player: mono, artwork (eine Farbe des Covers), gradient (Verlauf aus zwei)
     static let nowPlayingColor = "nowPlayingColor"
     /// Farbe der Wellenform, gleiche Werte; einzeln wählbar (Richard 11.12.2026), vorher galt `nowPlayingColor` für beides
@@ -98,6 +103,11 @@ enum Pref {
     static let liveWaveform = "liveWaveform"
     /// Beim Titelwechsel kurz den neuen Titel unter der Notch zeigen
     static let trackPeek = "trackPeek"
+    /// Schnellvorschau (Richard 11.12.2026): beim Titelwechsel zeigen und wie lange (s)
+    static let trackPeekWechsel = "trackPeekWechsel"
+    static let trackPeekDauer = "trackPeekDauer"
+    /// Zeichen neben dem Titel in der geöffneten Notch (Richard 11.12.2026): "keins" oder "explicit" (das „E“)
+    static let titelZeichen = "titelZeichen"
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -216,10 +226,16 @@ enum Pref {
             timerLautstaerke: 1.0,
             timerWiederholen: true,
             timerKlingelDauer: 30.0,
+            pomodoroAn: false,
+            pomodoroPause: 300.0,
+            pomodoroSitzungen: 4,
             nowPlayingColor: "artwork",
             waveformColor: "artwork",
             liveWaveform: true,
             trackPeek: true,
+            trackPeekWechsel: true,
+            trackPeekDauer: 2.0,
+            titelZeichen: "explicit",
             enableVolume: true,
             enableBrightness: true,
             hudShowPercentage: false,

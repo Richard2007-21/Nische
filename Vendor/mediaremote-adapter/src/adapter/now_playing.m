@@ -84,6 +84,11 @@ NSMutableDictionary *convertNowPlayingInformation(NSDictionary *information,
     setKey(kMRATitle, kMRMediaRemoteNowPlayingInfoTitle);
     setKey(kMRAArtist, kMRMediaRemoteNowPlayingInfoArtist);
     setKey(kMRAAlbum, kMRMediaRemoteNowPlayingInfoAlbum);
+    // Nische: Explicit-Kennzeichen (Apple Music meldet es), für das „E“ neben dem Titel
+    setValue(@"isExplicit", ^id {
+      id v = information[@"kMRMediaRemoteNowPlayingInfoIsExplicitTrack"];
+      return [v isKindOfClass:[NSNumber class]] ? @([(NSNumber *)v boolValue]) : nil;
+    });
     if (!withoutArtwork) {
         setKey(kMRAArtworkMimeType,
                kMRMediaRemoteNowPlayingInfoArtworkMIMEType);

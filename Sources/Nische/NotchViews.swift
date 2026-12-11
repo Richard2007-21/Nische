@@ -705,6 +705,7 @@ struct ExpandedMediaView: View {
     @ObservedObject var media: NowPlayingService
     /// Beobachtet, damit die Wellenform beim Umstellen sofort die neue Farbe zeigt
     @AppStorage(Pref.waveformColor) private var wellenFarbe = "artwork"
+    @AppStorage(Pref.titelZeichen) private var titelZeichen = "explicit"
     let track: Track
     let notch: CGSize
     /// Ruhezustand (siehe NotchModel.openIdle): Cover klein, aber nicht abgedunkelt
@@ -729,7 +730,7 @@ struct ExpandedMediaView: View {
                     .frame(width: 55.5, height: 44, alignment: .top)
                 // Schrift gemessen: Titel 13,8 pt mittelstark, darunter 13,4 pt in Grau (0,5)
                 VStack(alignment: .leading, spacing: -3.25) {
-                    Marquee(text: track.title, font: .system(size: 13.8, weight: .medium), color: .white)
+                    TitelZeile(text: track.title, explicit: titelZeichen == "explicit" && track.explicit)
                     Marquee(text: track.artist.isEmpty ? track.album : track.artist,
                             font: .system(size: 13.4), color: Color(white: 0.505))
                 }
@@ -934,6 +935,39 @@ struct ControlButton: View {
 // MARK: - Bausteine
 
 /// Lauftext mit weichen Rändern, nur wenn der Text nicht passt.
+/// Titel in der geöffneten Notch, bei Bedarf mit dem „E“ (Explicit) direkt dahinter (Richard 11.12.2026).
+/// Ist der Titel zu lang, läuft er und das „E“ bleibt rechts stehen.
+struct TitelZeile: View {
+    let text: String
+    let explicit: Bool
+    @State private var breite: CGFloat = 0
+    private let schrift = Font.system(size: 13.8, weight: .medium)
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Marquee(text: text, font: schrift, color: .white)
+                .frame(maxWidth: explicit && breite > 0 ? breite + 1 : .infinity, alignment: .leading)
+            if explicit { ExplicitZeichen().layoutPriority(1) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Text(text).font(schrift).lineLimit(1).fixedSize().hidden()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { breite = $0 })
+    }
+}
+
+/// Graues Kästchen mit „E“ wie in Apple Music
+struct ExplicitZeichen: View {
+    var body: some View {
+        Text("E")
+            .font(.system(size: 9.5, weight: .heavy))
+            .foregroundStyle(.black)
+            .frame(width: 13, height: 13)
+            .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color(white: 0.56)))
+            .padding(.top, 1)
+            .accessibilityLabel("Explicit")
+    }
+}
+
 struct Marquee: View {
     @Environment(\.notchActive) private var active
     let text: String

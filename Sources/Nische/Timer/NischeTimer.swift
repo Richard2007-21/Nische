@@ -38,6 +38,22 @@ final class NischeTimer: ObservableObject {
     private static var eigener: NSSound?
     /// Abgelaufen und klingelt: Notch zeigt „Timer“ mit Neustart und X
     @Published private(set) var klingelt = false
+
+    /// Pomodoro (Richard 11.12.2026): Arbeitszeit, dann Pause, so viele Sitzungen wie eingestellt. Nach der letzten
+    /// Sitzung klingelt es wie beim normalen Timer (ohne Pause danach).
+    struct Pomodoro: Equatable, Codable {
+        /// Laufende Sitzung, ab 1
+        var sitzung: Int
+        var von: Int
+        /// Gerade Pause statt Arbeitszeit
+        var pause: Bool
+        var arbeit: TimeInterval
+        var pauseDauer: TimeInterval
+    }
+    /// Läuft gerade ein Pomodoro (nil: normaler Timer)
+    @Published private(set) var pomodoro: Pomodoro?
+    /// Zuletzt gestarteter Pomodoro: Neustart in der Alarm-Anzeige beginnt ihn von vorn
+    private(set) var letzterPomodoro: Pomodoro?
     private var ablauf: DispatchWorkItem?
     private var klang: Timer?
 
@@ -57,16 +73,49 @@ final class NischeTimer: ObservableObject {
         let d = UserDefaults.standard
         let ende = d.double(forKey: "timerEnde"), rest = d.double(forKey: "timerRest")
         dauer = d.double(forKey: "timerDauer")
+        if let daten = d.data(forKey: "timerPomodoro"), let p = try? JSONDecoder().decode(Pomodoro.self, from: daten) {
+            pomodoro = p; letzterPomodoro = p
+        }
         if ende > Date().timeIntervalSince1970 { zustand = .laeuft(ende: Date(timeIntervalSince1970: ende)); planen() }
         else if rest > 0 { zustand = .pausiert(rest: rest) }
+        if zustand == .aus { pomodoro = nil }
     }
 
-    func starten(_ sekunden: TimeInterval) {
+    /// `pomodoro`: mit Pause und Sitzungen aus den Einstellungen starten, die Sekunden sind dann die Arbeitszeit
+    func starten(_ sekunden: TimeInterval, pomodoro an: Bool = false) {
         guard sekunden >= 1 else { return }
+        if an {
+            let n = UserDefaults.standard.integer(forKey: Pref.pomodoroSitzungen)
+            pomodoroStarten(Pomodoro(sitzung: 1, von: min(12, max(1, n)), pause: false, arbeit: sekunden,
+                                     pauseDauer: max(0, Pref.double(Pref.pomodoroPause))))
+            return
+        }
         klingelnBeenden()
-        dauer = sekunden
         letzteDauer = sekunden
         entwurf = nil
+        pomodoro = nil; letzterPomodoro = nil
+        laufen(sekunden)
+    }
+
+    private func pomodoroStarten(_ p: Pomodoro) {
+        klingelnBeenden()
+        letzteDauer = p.arbeit
+        entwurf = nil
+        var p = p; p.sitzung = 1; p.pause = false
+        pomodoro = p; letzterPomodoro = p
+        Probe.log("timer: Pomodoro \(Int(p.arbeit)) s, Pause \(Int(p.pauseDauer)) s, \(p.von) Sitzungen")
+        laufen(p.arbeit)
+    }
+
+    /// Nur für RenderCheck: Pomodoro in die Pause (bzw. Sitzung) setzen
+    func probePhase(pause: Bool) {
+        guard var p = pomodoro else { return }
+        p.pause = pause; p.sitzung = 2; pomodoro = p
+        laufen(pause ? p.pauseDauer : p.arbeit)
+    }
+
+    private func laufen(_ sekunden: TimeInterval) {
+        dauer = sekunden
         zustand = .laeuft(ende: Date().addingTimeInterval(sekunden))
         planen(); merken()
     }
@@ -85,6 +134,7 @@ final class NischeTimer: ObservableObject {
 
     func abbrechen() {
         zustand = .aus
+        pomodoro = nil
         planen(); merken()
         stopKlang()
     }
@@ -99,6 +149,24 @@ final class NischeTimer: ObservableObject {
     }
 
     private func fertig() {
+        // Pomodoro: Arbeitszeit vorbei → Pause, Pause vorbei → nächste Sitzung. Ein kurzer Ton, kein Alarm.
+        if var p = pomodoro {
+            if !p.pause, p.sitzung < p.von, p.pauseDauer >= 1 {
+                p.pause = true
+            } else if p.sitzung < p.von {
+                p.pause = false; p.sitzung += 1
+            } else {
+                p.sitzung = 0
+            }
+            if p.sitzung > 0 {
+                pomodoro = p
+                Probe.log("timer: Pomodoro \(p.pause ? "Pause" : "Sitzung") \(p.sitzung)/\(p.von)")
+                if !Diktat.shared.aktiv { Self.klingeln() }
+                laufen(p.pause ? p.pauseDauer : p.arbeit)
+                return
+            }
+            pomodoro = nil
+        }
         zustand = .aus
         merken()
         klingelt = true
@@ -180,6 +248,7 @@ final class NischeTimer: ObservableObject {
 
     /// Neustart in der Notch: dieselbe Dauer noch einmal
     func neuStarten() {
+        if let p = letzterPomodoro { pomodoroStarten(p); return }
         starten(dauer > 0 ? dauer : letzteDauer)
     }
 
@@ -192,6 +261,8 @@ final class NischeTimer: ObservableObject {
     private func merken() {
         let d = UserDefaults.standard
         d.set(dauer, forKey: "timerDauer")
+        if zustand != .aus, let p = pomodoro, let daten = try? JSONEncoder().encode(p) { d.set(daten, forKey: "timerPomodoro") }
+        else { d.removeObject(forKey: "timerPomodoro") }
         switch zustand {
         case .aus: d.removeObject(forKey: "timerEnde"); d.removeObject(forKey: "timerRest")
         case .laeuft(let e): d.set(e.timeIntervalSince1970, forKey: "timerEnde"); d.removeObject(forKey: "timerRest")

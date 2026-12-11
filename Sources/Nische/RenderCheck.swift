@@ -196,4 +196,35 @@ enum RenderCheck {
             try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("kalender-monat.png"))
         }
     }
+
+    /// Timer und Pomodoro als PNG (Nische --render-timer <Ordner>). Startet den Timer kurz und bricht ihn wieder ab;
+    /// die zuletzt gestellte Dauer bleibt, wie sie war.
+    static func timer(outDir: String) {
+        Pref.registerDefaults()
+        let d = UserDefaults.standard
+        let alt = (d.object(forKey: Pref.timerLetzteDauer), d.object(forKey: Pref.pomodoroAn))
+        let media = NowPlayingService()
+        let model = NotchModel(media: media, agents: AgentMonitor())
+        let notch = CGSize(width: 185, height: 32)
+        func shot<V: View>(_ name: String, _ v: V, _ w: CGFloat, _ h: CGFloat) {
+            let r = ImageRenderer(content: v.frame(width: w, height: h).background(Color.black).environment(\.colorScheme, .dark))
+            r.scale = 2
+            if let img = r.nsImage, let tiff = img.tiffRepresentation,
+               let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+            }
+        }
+        d.set(true, forKey: Pref.pomodoroAn)
+        shot("t1-stellen-pomodoro", TimerStellenView(model: model, notch: notch), 345, notch.height + 143)
+        let t = NischeTimer.shared
+        t.starten(25 * 60, pomodoro: true)
+        shot("t2-lauf-sitzung", TimerLaufView(notch: notch), 345, notch.height + 143)
+        shot("t3-kompakt-sitzung", TimerCompactView(notch: notch, wing: 52), notch.width + 104, notch.height)
+        t.probePhase(pause: true)
+        shot("t4-lauf-pause", TimerLaufView(notch: notch), 345, notch.height + 143)
+        shot("t5-kompakt-pause", TimerCompactView(notch: notch, wing: 52), notch.width + 104, notch.height)
+        t.abbrechen()
+        if let a = alt.0 { d.set(a, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
+        if let a = alt.1 { d.set(a, forKey: Pref.pomodoroAn) } else { d.removeObject(forKey: Pref.pomodoroAn) }
+    }
 }

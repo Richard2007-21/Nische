@@ -4,6 +4,12 @@ import SwiftUI
 /// Orange wie der Timer auf dem iPhone
 let timerOrange = Color(red: 1, green: 0.58, blue: 0.16)
 
+extension NischeTimer {
+    /// Farbe der laufenden Phase: auch die Pomodoro-Pause bleibt orange (Richard 11.12.2026: grün gefiel ihm nicht),
+    /// die Pause erkennt man an „Pause · 2 von 4“
+    var farbe: Color { timerOrange }
+}
+
 // MARK: - Stellen (geöffnete Notch, kein Timer läuft)
 
 /// Lineal wie beim Timer im Kontrollzentrum des iPhones (Aufnahme von Richard, 07.12.2026): Ziehen stellt die Minuten,
@@ -16,6 +22,7 @@ struct TimerStellenView: View {
     let notch: CGSize
 
     @State private var wert: Double = NischeTimer.shared.entwurf ?? NischeTimer.shared.letzteDauer
+    @AppStorage(Pref.pomodoroAn) private var pomodoroAn = false
     /// Sekundenanteil des eingestellten Werts (beim Ziehen 0: grob rastet auf volle Minuten)
     @State private var versatz: Double = 0
     @State private var zoom: Double = 0
@@ -55,8 +62,8 @@ struct TimerStellenView: View {
             }
             .frame(height: 56)
             HStack(alignment: .center) {
-                Button { timer.starten(gerastert); Haptics.tap() } label: {
-                    Text("Timer starten")
+                Button { timer.starten(gerastert, pomodoro: pomodoroAn); Haptics.tap() } label: {
+                    Text(pomodoroAn ? "Pomodoro starten" : "Timer starten")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(timerOrange)
                         .padding(.horizontal, 13).frame(height: 30)
@@ -73,6 +80,18 @@ struct TimerStellenView: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
+        }
+        // Pomodoro: Pause und Sitzungen links und rechts neben der Kamera (Richard 11.12.2026: unten war es zu eng)
+        .overlay(alignment: .top) {
+            if pomodoroAn {
+                let ohr = max(0, (345 - notch.width) / 2)
+                HStack(spacing: 0) {
+                    PomodoroWahl.Pause().frame(width: ohr, height: notch.height).offset(x: 3)
+                    Spacer(minLength: notch.width)
+                    PomodoroWahl.Sitzungen().frame(width: ohr, height: notch.height).offset(x: -3)
+                }
+                .transition(.opacity)
+            }
         }
         .onAppear { wert = timer.entwurf ?? timer.letzteDauer; versatz = wert.truncatingRemainder(dividingBy: 60) }
         // Abgebrochenes Ziehen sauber beenden, sonst bliebe die Notch festgehalten
@@ -293,7 +312,7 @@ struct TimerLaufView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
             HStack(spacing: 10) {
-                Knopf(symbol: timer.pausiert ? "play.fill" : "pause.fill", grund: timerOrange.opacity(0.25), farbe: timerOrange) {
+                Knopf(symbol: timer.pausiert ? "play.fill" : "pause.fill", grund: timer.farbe.opacity(0.25), farbe: timer.farbe) {
                     timer.pausiert ? timer.fortsetzen() : timer.pause(); Haptics.tap()
                 }
                 Knopf(symbol: "xmark", grund: Color.white.opacity(0.16), farbe: .white) {
@@ -302,18 +321,26 @@ struct TimerLaufView: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: -3) {
-                Text("Timer")
+                Text(titel)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(timerOrange)
+                    .foregroundStyle(timer.farbe)
+                    .contentTransition(.opacity)
                 Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
                     Text(NischeTimer.text(timer.rest(ctx.date)))
                         .font(.system(size: 40, weight: .light).monospacedDigit())
-                        .foregroundStyle(timerOrange.opacity(timer.pausiert ? 0.6 : 1))
+                        .foregroundStyle(timer.farbe.opacity(timer.pausiert ? 0.6 : 1))
                 }
             }
         }
         .padding(.horizontal, 22)
         .padding(.top, notch.height + 30)
+        .animation(.easeInOut(duration: 0.3), value: timer.pomodoro)
+    }
+
+    /// „Timer“, beim Pomodoro „Sitzung 2 von 4“ bzw. „Pause · 2 von 4“
+    private var titel: String {
+        guard let p = timer.pomodoro else { return "Timer" }
+        return p.pause ? "Pause · \(p.sitzung) von \(p.von)" : "Sitzung \(p.sitzung) von \(p.von)"
     }
 
     private struct Knopf: View {
@@ -374,7 +401,7 @@ struct TimerCompactView: View {
             // Ring: läuft rückwärts bis 12 Uhr leer, der Zeiger zeigt aufs Ende
             // So oft neu zeichnen, dass der Ring höchstens ein halbes Grad springt (kurze Timer weich, lange sparsam)
             Bildtakt(intervall: min(1, max(1.0 / 30, timer.dauer / 720)), pausiert: !aktiv || timer.pausiert) { ctx in
-                TimerRing(anteil: timer.anteil(ctx.date))
+                TimerRing(anteil: timer.anteil(ctx.date), farbe: timer.farbe)
                     .frame(width: 15, height: 15)
             }
             .padding(.leading, 9)
@@ -383,7 +410,7 @@ struct TimerCompactView: View {
             Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
                 Text(NischeTimer.text(timer.rest(ctx.date)))
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(timerOrange)
+                    .foregroundStyle(timer.farbe)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -398,6 +425,7 @@ struct TimerCompactView: View {
 /// in der Mitte ein kurzer Zeiger auf das Ende des Rests
 struct TimerRing: View {
     var anteil: Double
+    var farbe: Color = timerOrange
     var strich: CGFloat = 2.2
 
     var body: some View {
@@ -405,19 +433,19 @@ struct TimerRing: View {
             let r = min(size.width, size.height) / 2 - strich / 2
             let m = CGPoint(x: size.width / 2, y: size.height / 2)
             var spur = Path(); spur.addArc(center: m, radius: r, startAngle: .zero, endAngle: .degrees(360), clockwise: false)
-            ctx.stroke(spur, with: .color(timerOrange.opacity(0.32)), lineWidth: strich)
+            ctx.stroke(spur, with: .color(farbe.opacity(0.32)), lineWidth: strich)
             let ende = Angle.degrees(-90 + 360 * anteil)
             if anteil > 0.001 {
                 var rest = Path()
                 rest.addArc(center: m, radius: r, startAngle: .degrees(-90), endAngle: ende, clockwise: false)
-                ctx.stroke(rest, with: .color(timerOrange), style: StrokeStyle(lineWidth: strich, lineCap: .round))
+                ctx.stroke(rest, with: .color(farbe), style: StrokeStyle(lineWidth: strich, lineCap: .round))
             }
             // Zeiger: beginnt knapp neben der Mitte und reicht bis gut zur Hälfte des Rings
             let c = CGFloat(cos(ende.radians)), s = CGFloat(sin(ende.radians))
             var zeiger = Path()
             zeiger.move(to: CGPoint(x: m.x + c * r * 0.12, y: m.y + s * r * 0.12))
             zeiger.addLine(to: CGPoint(x: m.x + c * r * 0.58, y: m.y + s * r * 0.58))
-            ctx.stroke(zeiger, with: .color(timerOrange), style: StrokeStyle(lineWidth: strich, lineCap: .round))
+            ctx.stroke(zeiger, with: .color(farbe), style: StrokeStyle(lineWidth: strich, lineCap: .round))
         }
     }
 }
@@ -473,4 +501,80 @@ enum LinealWisch {
     static var ende: (() -> Void)?
 
     static func abmelden() { rahmen = nil; bewegen = nil; ende = nil }
+}
+
+/// Pomodoro (Richard 11.12.2026): Pause und Sitzungen in den Ohren neben der Kamera, je mit Minus und Plus
+enum PomodoroWahl {
+    /// Wählbare Pausen in Minuten
+    static let pausen: [Double] = [1, 2, 3, 4, 5, 10, 15, 20, 25, 30]
+
+    /// Nächster Wert in `pausen` in Richtung `r` (auch wenn der jetzige nicht in der Liste steht)
+    static func naechste(_ m: Double, _ r: Int) -> Double {
+        r > 0 ? (pausen.first { $0 > m + 0.01 } ?? pausen.last!) : (pausen.last { $0 < m - 0.01 } ?? pausen.first!)
+    }
+
+    struct Pause: View {
+        @AppStorage(Pref.pomodoroPause) private var pause = 300.0
+        var body: some View {
+            Stufe(titel: "PAUSE", wert: "\(Int(pause / 60)) Min", farbe: timerOrange,
+                  weniger: pause > 60 ? { pause = PomodoroWahl.naechste(pause / 60, -1) * 60 } : nil,
+                  mehr: pause < 30 * 60 ? { pause = PomodoroWahl.naechste(pause / 60, 1) * 60 } : nil)
+        }
+    }
+
+    struct Sitzungen: View {
+        @AppStorage(Pref.pomodoroSitzungen) private var sitzungen = 4
+        var body: some View {
+            Stufe(titel: "SITZUNGEN", wert: "\(sitzungen)", farbe: timerOrange,
+                  weniger: sitzungen > 1 ? { sitzungen -= 1 } : nil,
+                  mehr: sitzungen < 12 ? { sitzungen += 1 } : nil)
+        }
+    }
+
+    /// Kleine Überschrift, darunter Minus, Wert, Plus
+    private struct Stufe: View {
+        let titel: String
+        let wert: String
+        let farbe: Color
+        let weniger: (() -> Void)?
+        let mehr: (() -> Void)?
+        @State private var hover = false
+
+        var body: some View {
+            VStack(spacing: 0) {
+                Text(titel)
+                    .font(.system(size: 8, weight: .bold))
+                    .tracking(0.4)
+                    .foregroundStyle(Palette.secondary)
+                HStack(spacing: 1) {
+                    knopf("minus", weniger)
+                    Text(wert)
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(farbe)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minWidth: 34)
+                    knopf("plus", mehr)
+                }
+            }
+            .onHover { hover = $0 }
+        }
+
+        private func knopf(_ symbol: String, _ tun: (() -> Void)?) -> some View {
+            Button {
+                Haptics.tick()
+                withAnimation(.snappy(duration: 0.2)) { tun?() }
+            } label: {
+                Image(systemName: symbol)
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .foregroundStyle(.white.opacity(tun == nil ? 0.15 : hover ? 0.85 : 0.4))
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(tun == nil)
+            .animation(.easeOut(duration: 0.15), value: hover)
+        }
+    }
 }

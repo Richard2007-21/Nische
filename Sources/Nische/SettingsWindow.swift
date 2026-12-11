@@ -755,6 +755,9 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.idleDuration) var idle = 3.0
     @AppStorage(Pref.liveWaveform) var liveWave = true
     @AppStorage(Pref.trackPeek) var peek = true
+    @AppStorage(Pref.trackPeekWechsel) var peekWechsel = true
+    @AppStorage(Pref.trackPeekDauer) var peekDauer = 2.0
+    @AppStorage(Pref.titelZeichen) var titelZeichen = "explicit"
     @AppStorage(Pref.nowPlayingColor) var color = "artwork"
     @AppStorage(Pref.waveformColor) var wellenFarbe = "artwork"
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
@@ -798,6 +801,14 @@ private struct NowPlayingPane: View {
                               selection: $source, options: quellen, menu: true,
                               zusatz: [("Andere App …", appWaehlen)])
                     SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
+                    // Zeichen neben dem Titel in der geöffneten Notch (Richard 11.12.2026)
+                    VStack(spacing: 0) {
+                        KachelTitel("Neben dem Titel")
+                        TilePicker(selection: $titelZeichen, options: [("keins", "Keins"), ("explicit", "Explicit")]) { v, _ in
+                            if v == "explicit" { ExplicitZeichen().scaleEffect(1.25) }
+                            else { Image(systemName: "circle.slash").font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary) }
+                        }
+                    }
                     // Grau, eine Farbe des Covers oder ein Verlauf aus zwei Farben des Covers. Wellenform und
                     // Fortschrittsbalken einzeln, frei kombinierbar (Richard 11.12.2026)
                     // Titel und Kacheln je als ein Stück, sonst zieht die Karte eine Linie dazwischen
@@ -816,7 +827,6 @@ private struct NowPlayingPane: View {
                     ToggleRow("Live-Wellenform", isOn: $liveWave)
                         .help("Die Striche folgen dem Ton, der gerade läuft. macOS fragt einmal nach der Erlaubnis.")
                         .onChange(of: liveWave) { _, _ in LiveAudio.shared.neuStarten() }
-                    ToggleRow("Neuen Titel kurz anzeigen", isOn: $peek)
                     ToggleRow("Bei offener App ausblenden", isOn: $hideFront)
                     // Wechselt man die Seiten der offenen Notch schon zur Seite, ist die Geste vergeben
                     if seitenWechsel != "horizontal" {
@@ -826,6 +836,16 @@ private struct NowPlayingPane: View {
                         Image(systemName: v == "none" ? "circle.slash" : v == "shuffle" ? "shuffle" : v == "repeat" ? "repeat" : "link")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(on ? Color(nsColor: .controlAccentColor) : .secondary)
+                    }
+                }
+            }
+            // Erweiterung (Richard 11.12.2026): Unter der Notch erscheint kurz der Titel
+            if enabled {
+                SettingsSection("Erweiterung") {
+                    ToggleRow("Schnellvorschau", info: "Unter der Notch erscheint kurz eine Zeile mit Titel und Interpret, ohne dass du die Notch öffnest.", isOn: $peek)
+                    if peek {
+                        ToggleRow("Bei Titelwechsel", isOn: $peekWechsel)
+                        SliderRow("Vorschau-Dauer", value: $peekDauer, range: 1...6, step: 1) { "\(Int($0)) s" }
                     }
                 }
             }
@@ -1114,6 +1134,7 @@ private struct TimerPane: View {
     @AppStorage(Pref.timerLautstaerke) var lautstaerke = 1.0
     @AppStorage(Pref.timerWiederholen) var wiederholen = true
     @AppStorage(Pref.timerKlingelDauer) var klingelDauer = 30.0
+    @AppStorage(Pref.pomodoroAn) var pomodoro = false
 
     /// „Stumm“, „Wiedergabe stoppen“ (wie beim iPhone), die Töne des Systems und, falls gewählt, der eigene Ton
     private var toene: [(String, String)] {
@@ -1145,6 +1166,9 @@ private struct TimerPane: View {
                 MasterToggle(pane: .timer, isOn: $enabled)
             }
             if enabled {
+                SettingsSection("Pomodoro") {
+                    ToggleRow("Pomodoro-Timer", info: "In der geöffneten Notch stehen dann links und rechts neben der Kamera Pause und Sitzungen. Das Lineal stellt die Arbeitszeit. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer.", isOn: $pomodoro)
+                }
                 SettingsSection("Klingeln") {
                     PickerRow("Ton",
                               info: "„Wiedergabe stoppen“ klingelt nicht, sondern hält an, was gerade läuft (Musik, Podcast, Video), wie beim Timer des iPhones. „Eigener Ton …“ nimmt eine Tondatei von dir (MP3, M4A, WAV, AIFF).",

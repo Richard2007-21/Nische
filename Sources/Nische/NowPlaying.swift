@@ -19,6 +19,8 @@ struct Track: Equatable {
     /// Tempi, die die Quelle anbietet (Podcasts: 0,8 … 2), und das eingestellte
     var rates: [Double] = []
     var preferredRate: Double?
+    /// Als „Explicit“ gekennzeichnet (Apple Music): „E“ neben dem Titel
+    var explicit = false
 
     /// Bietet die Quelle Sprünge an (Videos, Podcasts), gibt es -15/+15 s, sonst Titel zurück/weiter.
     var prefersSeconds: Bool { commands.contains(17) || commands.contains(18) }
@@ -156,6 +158,7 @@ final class NowPlayingService: ObservableObject {
             playing: p["playing"] as? Bool ?? false
         )
         var t2 = t0
+        t2.explicit = p["isExplicit"] as? Bool ?? false
         for c in p["supportedCommands"] as? [[String: Any]] ?? [] {
             guard (c["enabled"] as? Bool) ?? true, let id = c["id"] as? Int else { continue }
             t2.commands.insert(id)

@@ -236,7 +236,12 @@ final class NotchModel: ObservableObject {
         case .peek: return agents.alert?.id ?? ""
         case .notice: return notice?.id.uuidString ?? ""
         // Ohne laufenden Timer leer: Sonst bliebe ein neuer Timer mit derselben Dauer weggewischt
-        case .timer: return NischeTimer.shared.aktiv ? "\(NischeTimer.shared.dauer)" : ""
+        // Pomodoro: jede neue Phase (Pause, nächste Sitzung) zeigt sich wieder, auch wenn die vorige weggewischt war
+        case .timer:
+            let t = NischeTimer.shared
+            guard t.aktiv else { return "" }
+            if let p = t.pomodoro { return "\(t.dauer)|\(p.sitzung)|\(p.pause)" }
+            return "\(t.dauer)"
         case .download: return DownloadWaechter.shared.eintraege.map(\.id.uuidString).joined()
         case .termin: return calendar.aktiv?.id ?? ""
         default: return ""
@@ -438,12 +443,13 @@ final class NotchModel: ObservableObject {
 
     /// Neuer Titel: die Musik-Anzeige nennt ihn kurz, wenn das eingeschaltet ist.
     func trackChanged() {
-        guard Pref.bool(Pref.trackPeek), !wantsExpanded else { return }
+        guard Pref.bool(Pref.trackPeek), Pref.bool(Pref.trackPeekWechsel), !wantsExpanded else { return }
         trackPeekHide?.cancel()
         trackPeek = true
         let w = DispatchWorkItem { [weak self] in self?.trackPeek = false; self?.update() }
         trackPeekHide = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.trackStay, execute: w)
+        let dauer = Pref.double(Pref.trackPeekDauer)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (dauer >= 1 ? dauer + 0.03 : Motion.trackStay), execute: w)
         update()
     }
 
