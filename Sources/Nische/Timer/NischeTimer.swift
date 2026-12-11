@@ -27,6 +27,17 @@ final class NischeTimer: ObservableObject {
     var entwurf: TimeInterval?
     /// Abgelaufen: Mitteilung zeigen (setzt main.swift)
     var beiFertig: () -> Void = {}
+    /// „Wiedergabe stoppen“ statt Klingeln: hält an, was gerade läuft (setzt main.swift)
+    var wiedergabeStoppen: () -> Void = {}
+    /// Statt eines Tons: beim Ablauf die Wiedergabe stoppen (wie „Wiedergabe stoppen“ beim Timer des iPhones)
+    static let tonStopp = "stopp"
+    /// Eigener Klingelton: „datei:<Pfad>“ (die Datei liegt als Kopie in `tonOrdner`)
+    static let eigenerPraefix = "datei:"
+    static var tonOrdner: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Nische/Toene", isDirectory: true)
+    }
+    /// Eigener Ton, der gerade spielt (kann lang sein: wird nicht übereinander gestartet und beim Stoppen angehalten)
+    private static var eigener: NSSound?
     /// Abgelaufen und klingelt: Notch zeigt „Timer“ mit Neustart und X (wie die Dynamic Island)
     @Published private(set) var klingelt = false
     private var ablauf: DispatchWorkItem?
@@ -96,30 +107,68 @@ final class NischeTimer: ObservableObject {
         // Wie ein Wecker: der Ton kommt immer wieder, bis man Neustart oder X drückt,
         // nach der eingestellten Zeit hört er von selbst auf und die Anzeige verschwindet
         var n = 0
+        let stoppen = Pref.string(Pref.timerTon) == Self.tonStopp
+        // „Wiedergabe stoppen“: kein Ton, dafür hält an, was gerade läuft; die Anzeige bleibt kurz stehen
+        if stoppen { Probe.log("timer: abgelaufen, Wiedergabe stoppen"); wiedergabeStoppen() }
         // Während diktiert wird, kein Ton: er käme sonst mit in die Aufnahme
-        if !Diktat.shared.aktiv { Self.klingeln() }
-        let wiederholen = Pref.bool(Pref.timerWiederholen)
+        else if !Diktat.shared.aktiv { Self.klingeln() }
+        let wiederholen = Pref.bool(Pref.timerWiederholen) && !stoppen
         let dauer = Pref.double(Pref.timerKlingelDauer)
         // Ohne Wiederholen klingt es einmal, die Anzeige bleibt trotzdem eine halbe Minute
-        let mal = max(1, Int((wiederholen && dauer > 0 ? dauer : 30) / 1.4))
+        let mal = max(1, Int((stoppen ? 8 : wiederholen && dauer > 0 ? dauer : 30) / 1.4))
         klang = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] t in
             n += 1
             MainActor.assumeIsolated {
                 if n >= mal { self?.klingelnBeenden() }
-                else if wiederholen, !Diktat.shared.aktiv { Self.klingeln() }
+                else if wiederholen, !Diktat.shared.aktiv { Self.klingeln(wiederholung: true) }
             }
         }
     }
 
-    /// Eingestellten Ton in der eingestellten Lautstärke spielen (auch als Vorschau in den Einstellungen)
-    static func klingeln(_ name: String = Pref.string(Pref.timerTon)) {
-        guard !name.isEmpty, let ton = NSSound(named: name)?.copy() as? NSSound else { return }
+    /// Eingestellten Ton in der eingestellten Lautstärke spielen (auch als Vorschau in den Einstellungen).
+    /// `wiederholung`: das Klingeln läuft schon; ein eigener (womöglich langer) Ton beginnt dann erst neu,
+    /// wenn er zu Ende ist, statt sich alle 1,4 s zu überlagern.
+    static func klingeln(_ name: String = Pref.string(Pref.timerTon), wiederholung: Bool = false) {
+        guard !name.isEmpty, name != tonStopp else { return }
         let l = UserDefaults.standard.object(forKey: Pref.timerLautstaerke) as? Double ?? 1
+        if name.hasPrefix(eigenerPraefix) {
+            if wiederholung, eigener?.isPlaying == true { return }
+            eigener?.stop()
+            eigener = NSSound(contentsOfFile: String(name.dropFirst(eigenerPraefix.count)), byReference: true)
+            eigener?.volume = Float(min(1, max(0.05, l)))
+            Probe.log("timer: eigener Ton \(eigener == nil ? "nicht lesbar" : "spielt") (\(String(format: "%.1f", eigener?.duration ?? 0)) s)")
+            eigener?.play()
+            return
+        }
+        guard let ton = NSSound(named: name)?.copy() as? NSSound else { return }
         ton.volume = Float(min(1, max(0.05, l)))
         ton.play()
     }
 
-    func stopKlang() { klang?.invalidate(); klang = nil }
+    /// Eigenen Ton übernehmen: Die Datei wird in den Ordner von Nische kopiert (bleibt da, auch wenn das Original
+    /// verschwindet). Rückgabe: Wert für die Einstellung `timerTon`, nil bei einem Fehler.
+    static func eigenenTonSetzen(_ quelle: URL) -> String? {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: tonOrdner, withIntermediateDirectories: true)
+            let ziel = tonOrdner.appendingPathComponent(quelle.lastPathComponent)
+            if ziel.standardizedFileURL != quelle.standardizedFileURL {
+                if fm.fileExists(atPath: ziel.path) { try fm.removeItem(at: ziel) }
+                try fm.copyItem(at: quelle, to: ziel)
+            }
+            guard NSSound(contentsOfFile: ziel.path, byReference: true) != nil else { try? fm.removeItem(at: ziel); return nil }
+            // Frühere eigene Töne aufräumen: es gibt immer nur einen
+            for alt in (try? fm.contentsOfDirectory(at: tonOrdner, includingPropertiesForKeys: nil)) ?? [] where alt.lastPathComponent != ziel.lastPathComponent {
+                try? fm.removeItem(at: alt)
+            }
+            return eigenerPraefix + ziel.path
+        } catch {
+            Probe.log("timer: eigener Ton nicht übernommen: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    func stopKlang() { klang?.invalidate(); klang = nil; Self.eigener?.stop() }
 
     /// X in der Notch (oder Wegwischen): Ton aus, Anzeige weg
     func klingelnBeenden() {

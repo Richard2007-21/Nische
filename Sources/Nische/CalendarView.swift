@@ -3,7 +3,8 @@ import SwiftUI
 import EventKit
 
 /// Termine wie Alcoves Kalender: große Ansicht (Tag, nächste Termine oder Monat), Live-Aktivität vor und während
-/// eines Termins, kurze Vorschau darunter („Quick Peek“), Ton, stündlicher Gong. Einstellungen → Kalender.
+/// eines Termins (was links und rechts steht, ist einstellbar), Ton, stündlicher Gong. Einstellungen → Kalender.
+/// Die Schnellvorschau („Quick Peek“) ist seit 11.12.2026 abgeschaltet (Richard); `peek` setzt nur noch der Probelauf.
 @MainActor
 final class CalendarService: ObservableObject {
     private(set) static weak var shared: CalendarService?
@@ -22,6 +23,34 @@ final class CalendarService: ObservableObject {
         let ort: String?
         let lat: Double?
         let lon: Double?
+        /// Kennung des Termins in der Kalender-App (zum Öffnen per Klick); nil bei Probeterminen
+        var kennung: String? = nil
+        /// Gehört zu einer Serie: Die Kalender-App braucht dann auch den Tag
+        var serie = false
+
+        /// Adresse, die den Termin in der Kalender-App zeigt (`ical://ekevent/…`); ohne Kennung der Tag (`calshow:`)
+        var adresse: URL? {
+            guard let kennung, let k = kennung.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+                return URL(string: "calshow:\(Int(start.timeIntervalSinceReferenceDate))")
+            }
+            if serie {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+                return URL(string: "ical://ekevent/\(f.string(from: start))/\(k)?method=show&options=more")
+            }
+            return URL(string: "ical://ekevent/\(k)?method=show&options=more")
+        }
+    }
+
+    /// Termin in der Kalender-App öffnen (Klick auf den Termin in der großen Ansicht, Richard 11.12.2026)
+    static func oeffnen(_ e: Item) {
+        guard let u = e.adresse else { return }
+        Probe.log("kalender: öffne Termin (\(u.scheme ?? "")\(e.serie ? ", Serie" : ""))")
+        // Kalender nach vorn holen; kann er mit der Adresse nichts anfangen, wenigstens den Tag zeigen
+        NSWorkspace.shared.open(u, configuration: NSWorkspace.OpenConfiguration()) { _, fehler in
+            guard fehler != nil, let tag = URL(string: "calshow:\(Int(e.start.timeIntervalSinceReferenceDate))") else { return }
+            DispatchQueue.main.async { NSWorkspace.shared.open(tag) }
+        }
     }
 
     /// Ein Kalender für die Einstellungen
@@ -42,6 +71,9 @@ final class CalendarService: ObservableObject {
     @Published private(set) var aktiv: Item?
     /// Kurze Vorschau unter der Live-Aktivität
     @Published private(set) var peek: (item: Item, text: String)?
+    /// Ändert sich, wenn die kleine Anzeige eine andere Breite braucht (Termin beginnt, die Restzeit bekommt eine
+    /// Stelle mehr oder weniger, andere Auswahl für die Seiten): die Notch passt sich dann an
+    @Published private(set) var form = ""
     @Published private(set) var kalender: [Kalender] = []
     @Published private(set) var authorized = false
 
@@ -151,7 +183,8 @@ final class CalendarService: ObservableObject {
                         title: e.title ?? "Termin", start: e.startDate, end: e.endDate,
                         allDay: e.isAllDay, color: farbe ? k : .accentColor, kalenderFarbe: k,
                         kalender: e.calendar.calendarIdentifier, ort: e.location,
-                        lat: geo?.coordinate.latitude, lon: geo?.coordinate.longitude)
+                        lat: geo?.coordinate.latitude, lon: geo?.coordinate.longitude,
+                        kennung: e.calendarItemIdentifier, serie: e.hasRecurrenceRules)
         }
         let pred = store.predicateForEvents(withStart: startToday, end: endTomorrow, calendars: erlaubte)
         let events = store.events(matching: pred).sorted { $0.startDate < $1.startDate }.map(item)
@@ -197,19 +230,18 @@ final class CalendarService: ObservableObject {
         let laeuft = waehrendAus ? [] : live.filter { $0.start <= now && $0.end > now }
         let neu = an ? (probe ?? bald.first ?? laeuft.last) : probe
         if neu != aktiv { aktiv = neu }
+        let f = neu.map { "\($0.id)|\($0.start > now)|\(TerminSlot.restText($0, now).count)|\(Pref.string(Pref.calendarLinks))|\(Pref.string(Pref.calendarRechts))" } ?? ""
+        if f != form { form = f }
 
         if an {
-            let peekAn = Pref.bool(Pref.calendarPeek)
             for e in bald where !angekuendigt.contains(e.id) {
                 angekuendigt.insert(e.id)
                 if Pref.bool(Pref.calendarSound) { KalenderTon.termin() }
-                if peekAn, Pref.bool(Pref.peekBefore) { zeigePeek(e, Self.inText(e, now)) }
             }
             for e in live where e.start <= now && now.timeIntervalSince(e.start) < 60 && !begonnen.contains(e.id) {
                 begonnen.insert(e.id)
                 angekuendigt.insert(e.id)
                 if Pref.bool(Pref.calendarSound) { KalenderTon.termin() }
-                if peekAn, Pref.bool(Pref.peekStarting) { zeigePeek(e, "Jetzt") }
             }
             Losgehen.shared.pruefen(alle)
         }
@@ -232,20 +264,22 @@ final class CalendarService: ObservableObject {
         peekWeg?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.peek = nil }
         peekWeg = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, Pref.double(Pref.calendarPeekDuration)), execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
     }
 
-    /// Probelauf: „termin:bald“ (in 10 Minuten, mit Vorschau), „termin:jetzt“ (läuft seit 5 Minuten), „termin:aus“
-    func probe(_ art: String) {
+    /// Probelauf: „termin:bald“ (in 10 Minuten), „termin:jetzt“ (läuft seit 5 Minuten), „termin:lang“ (läuft, noch
+    /// gut zwei Stunden, langer Name), „termin:aus“; mit „:peek“ dahinter dazu die frühere Schnellvorschau
+    func probe(_ art: String, peek mitPeek: Bool = false) {
         let now = Date()
         switch art {
-        case "bald", "jetzt":
+        case "bald", "jetzt", "lang":
             let s = art == "bald" ? now.addingTimeInterval(600) : now.addingTimeInterval(-300)
-            let e = Item(id: "probe-\(art)", title: "Teammeeting", start: s, end: s.addingTimeInterval(1800), allDay: false,
+            let e = Item(id: "probe-\(art)", title: art == "lang" ? "Mathe Zulassungsklausur Analysis" : "Teammeeting",
+                         start: s, end: s.addingTimeInterval(art == "lang" ? 8100 : 1800), allDay: false,
                          color: Color(red: 0.35, green: 0.78, blue: 0.98), kalenderFarbe: Color(red: 0.35, green: 0.78, blue: 0.98),
                          kalender: "", ort: nil, lat: nil, lon: nil)
             probe = e
-            zeigePeek(e, art == "bald" ? Self.inText(e, now) : "Jetzt")
+            if mitPeek { zeigePeek(e, art == "bald" ? Self.inText(e, now) : "Jetzt") }
         default:
             probe = nil
             peek = nil
@@ -330,22 +364,7 @@ struct CalendarIdleView: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Palette.secondary)
                 .padding(.bottom, 5.5)
-            ForEach(list.prefix(2)) { e in
-                HStack(spacing: 5) {
-                    Capsule().fill(e.color).frame(width: 2.5)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(e.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(e.color).lineLimit(1)
-                        Text("\(Self.time.string(from: e.start)) – \(Self.time.string(from: e.end))")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(e.color.opacity(0.75))
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 3)
-                .padding(.leading, 4)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(e.color.opacity(0.14)))
-            }
+            ForEach(list.prefix(2)) { e in TerminKachel(termin: e) }
             if list.count > 2 {
                 HStack(spacing: 4) {
                     HStack(spacing: 1.5) { ForEach(0..<2, id: \.self) { _ in Capsule().fill(list[2].color).frame(width: 2.5, height: 11) } }
@@ -360,6 +379,40 @@ struct CalendarIdleView: View {
             Spacer(minLength: 0)
         }
         .frame(width: 147)
+    }
+}
+
+/// Ein Termin in der großen Ansicht: Strich und Schrift in seiner Farbe. Ein Klick öffnet ihn in der Kalender-App.
+private struct TerminKachel: View {
+    let termin: CalendarService.Item
+    @State private var zeigerDarauf = false
+    private static let time: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "H:mm"; return f
+    }()
+
+    var body: some View {
+        let e = termin
+        HStack(spacing: 5) {
+            Capsule().fill(e.color).frame(width: 2.5)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(e.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(e.color).lineLimit(1)
+                Text("\(Self.time.string(from: e.start)) – \(Self.time.string(from: e.end))")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(e.color.opacity(0.75))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .padding(.leading, 4)
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(e.color.opacity(zeigerDarauf ? 0.24 : 0.14)))
+        .contentShape(Rectangle())
+        .alwaysHover { h in withAnimation(.easeOut(duration: 0.12)) { zeigerDarauf = h } }
+        .onTapGesture {
+            Haptics.tap()
+            CalendarService.oeffnen(e)
+        }
+        .help("Im Kalender öffnen")
     }
 }
 
@@ -431,44 +484,143 @@ struct MonatsAnsicht: View {
 
 // MARK: - Live-Aktivität
 
-/// Klein: links das Kalendersymbol in der Farbe des Termins, rechts die Minuten bis zum Beginn
-/// (läuft er schon, ein Ring, wie weit er ist)
+/// Was ein Flügel der Termin-Anzeige zeigt (Einstellungen → Kalender → „Anzeige in der Notch“, Richard 11.12.2026)
+enum KalenderSlot: String, CaseIterable {
+    case name, symbol, uhrzeit, rest, beides, fortschritt, nichts
+    var titel: String {
+        switch self {
+        case .name: "Name mit Farbpunkt"
+        case .symbol: "Kalendersymbol"
+        case .uhrzeit: "Uhrzeit"
+        case .rest: "Restzeit"
+        case .beides: "Uhrzeit und Restzeit"
+        case .fortschritt: "Minuten und Ring"
+        case .nichts: "Nichts"
+        }
+    }
+    static var links: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarLinks)) ?? .name }
+    static var rechts: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarRechts)) ?? .rest }
+}
+
+/// Klein: links und rechts je, was in den Einstellungen gewählt ist. Voreinstellung: links ein Punkt in der
+/// Farbe des Kalenders und der Name des Termins, rechts die Restzeit (vor Beginn: wie lange noch bis dahin).
 struct TerminCompactView: View {
     @ObservedObject var calendar: CalendarService
     let notch: CGSize
     let wing: CGFloat
+    @AppStorage(Pref.calendarLinks) private var links = "name"
+    @AppStorage(Pref.calendarRechts) private var rechts = "rest"
 
     var body: some View {
-        let e = calendar.aktiv
-        let c = e?.color ?? .white
         HStack(spacing: 0) {
-            Image(systemName: "calendar")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(c)
-                .padding(.leading, 9)
-                .frame(width: wing, alignment: .leading)
-            Spacer(minLength: 0)
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Group {
-                    if let e, e.start > ctx.date {
-                        let m = Int((e.start.timeIntervalSince(ctx.date) / 60).rounded(.up))
-                        Text("\(m)m").font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(c)
-                            .lineLimit(1).fixedSize()
-                    } else if let e {
-                        let anteil = min(1, max(0, ctx.date.timeIntervalSince(e.start) / max(60, e.end.timeIntervalSince(e.start))))
-                        ZStack {
-                            Circle().stroke(c.opacity(0.25), lineWidth: 2.4)
-                            Circle().trim(from: 0, to: anteil).stroke(c, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                        }
-                        .frame(width: 13, height: 13)
-                    }
-                }
+            if let e = calendar.aktiv {
+                TerminSlot(art: KalenderSlot(rawValue: links) ?? .name, termin: e)
+                    .padding(.leading, TerminSlot.rand)
+                    .frame(width: wing, alignment: .leading)
+                Spacer(minLength: 0)
+                TerminSlot(art: KalenderSlot(rawValue: rechts) ?? .rest, termin: e)
+                    .padding(.trailing, TerminSlot.rand)
+                    .frame(width: wing, alignment: .trailing)
             }
-            .padding(.trailing, 9.3)
-            .frame(width: wing, alignment: .trailing)
         }
         .frame(height: notch.height)
+    }
+}
+
+/// Ein Flügel der Termin-Anzeige
+struct TerminSlot: View {
+    let art: KalenderSlot
+    let termin: CalendarService.Item
+
+    /// Abstand zum äußeren Rand
+    static let rand: CGFloat = 9.3
+    /// Länger wird der Name nicht (danach „…“)
+    static let nameMax: CGFloat = 92
+    private static let schrift = Font.system(size: 12, weight: .semibold)
+    private static let ziffern = Font.system(size: 12, weight: .semibold).monospacedDigit()
+    private static let uhr: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "H:mm"; return f
+    }()
+
+    var body: some View {
+        switch art {
+        case .name:
+            HStack(spacing: 5) {
+                Circle().fill(termin.color).frame(width: 6, height: 6)
+                Text(termin.title).font(Self.schrift).foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
+            }
+        case .symbol:
+            Image(systemName: "calendar").font(.system(size: 13, weight: .semibold)).foregroundStyle(termin.color)
+        case .uhrzeit:
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in uhrzeit(ctx.date) }
+        case .rest:
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in rest(ctx.date) }
+        case .beides:
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                HStack(spacing: 6) {
+                    rest(ctx.date)
+                    uhrzeit(ctx.date).opacity(0.55)
+                }
+            }
+        case .fortschritt:
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in fortschritt(ctx.date) }
+        case .nichts:
+            EmptyView()
+        }
+    }
+
+    /// Vor Beginn die Uhrzeit des Beginns, danach das Ende. Nur die Zahl, ohne „bis“ (Richard 11.12.2026)
+    private func uhrzeit(_ jetzt: Date) -> some View {
+        Text(Self.uhr.string(from: termin.start <= jetzt ? termin.end : termin.start))
+            .font(Self.ziffern).foregroundStyle(.white).lineLimit(1).fixedSize()
+    }
+
+    /// Läuft rückwärts: vor Beginn bis zum Beginn, danach bis zum Ende. Nur die Zahl, ohne „in“
+    private func rest(_ jetzt: Date) -> some View {
+        Text(Self.restText(termin, jetzt)).font(Self.ziffern).foregroundStyle(.white).lineLimit(1).fixedSize()
+    }
+
+    /// Wie bisher: vor Beginn die Minuten in der Farbe des Termins, danach ein Ring, wie weit er ist
+    @ViewBuilder private func fortschritt(_ jetzt: Date) -> some View {
+        let c = termin.color
+        if termin.start > jetzt {
+            let m = Int((termin.start.timeIntervalSince(jetzt) / 60).rounded(.up))
+            Text("\(m)m").font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(c)
+                .lineLimit(1).fixedSize()
+        } else {
+            let anteil = min(1, max(0, jetzt.timeIntervalSince(termin.start) / max(60, termin.end.timeIntervalSince(termin.start))))
+            ZStack {
+                Circle().stroke(c.opacity(0.25), lineWidth: 2.4)
+                Circle().trim(from: 0, to: anteil).stroke(c, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 13, height: 13)
+        }
+    }
+
+    /// 09:41, 1:12:30 – bis zum Beginn, läuft der Termin schon, bis zum Ende
+    static func restText(_ e: CalendarService.Item, _ jetzt: Date) -> String {
+        NischeTimer.text(max(0, (e.start > jetzt ? e.start : e.end).timeIntervalSince(jetzt)))
+    }
+
+    /// Breite des Inhalts: daraus ergibt sich, wie breit die Flügel sein müssen
+    @MainActor static func breite(_ art: KalenderSlot, _ e: CalendarService.Item, _ jetzt: Date = Date()) -> CGFloat {
+        func text(_ s: String, ziffern: Bool = false) -> CGFloat {
+            let f = ziffern ? NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold) : NSFont.systemFont(ofSize: 12, weight: .semibold)
+            return ceil((s as NSString).size(withAttributes: [.font: f]).width)
+        }
+        let laeuft = e.start <= jetzt
+        let uhrzeit = text(uhr.string(from: laeuft ? e.end : e.start), ziffern: true)
+        let rest = text(restText(e, jetzt), ziffern: true)
+        switch art {
+        case .name: return 6 + 5 + min(nameMax, text(e.title) + 1)
+        case .symbol: return 16
+        case .uhrzeit: return uhrzeit
+        case .rest: return rest
+        case .beides: return rest + 6 + uhrzeit
+        case .fortschritt: return laeuft ? 13 : text("00m", ziffern: true)
+        case .nichts: return 0
+        }
     }
 }
 
@@ -476,7 +628,6 @@ struct TerminCompactView: View {
 /// farbigen Markierung des Kalenders davor
 struct TerminPeekView: View {
     @ObservedObject var calendar: CalendarService
-    @AppStorage(Pref.peekColoredIndicator) private var farbig = true
     let width: CGFloat
     @State private var letzte: (item: CalendarService.Item, text: String)?
 
@@ -484,7 +635,7 @@ struct TerminPeekView: View {
         let p = calendar.peek ?? letzte
         HStack(spacing: 6) {
             if let p {
-                Capsule().fill(farbig ? p.item.kalenderFarbe : Color(white: 0.5)).frame(width: 3, height: 13)
+                Capsule().fill(p.item.kalenderFarbe).frame(width: 3, height: 13)
                 Text(p.item.title).font(.system(size: 13.4, weight: .medium)).foregroundStyle(Color(white: 0.85)).lineLimit(1)
                 Text(p.text).font(.system(size: 13.4, weight: .medium).monospacedDigit()).foregroundStyle(Color(white: 0.5))
                     .lineLimit(1).fixedSize()

@@ -7,18 +7,18 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Beim Anmelden öffnen
 - [x] Im Vollbild ausblenden
 - [x] In Mission Control ausblenden
-- [x] Beim Spielen ausblenden (App-Kategorie Spiele)
+- [-] Beim Spielen ausblenden: gab es, auf Richards Wunsch am 11.12.2026 entfernt
 - [x] In Aufnahmen ausblenden (hideFromScreenCapture)
 - [x] Notch simulieren
 - [x] Einstellungsfenster (Nische, 11.12.2026): Seitenleiste mit gleich großen Zeilen: Allgemein, Funktionen, Akku, Kopfhörer, Display, Ton, Jetzt läuft, Kalender, Timer, KI-Status, Diktat, Plugins, Erweitert. „Erweitert“ ist eine Seite mit Fokus, Downloads und Sperrbildschirm untereinander (diese drei stehen nicht einzeln in der Leiste)
 - [x] Anzeigen auf (Hauptdisplay / integriert; Alcove zusätzlich: bestimmtes Display, alle Displays)
-- [x] Ruhe-Aktivität Kalender/Keine (zuletzt, Musik, Duo fehlen)
+- [-] Ruhe-Aktivität wählbar: gab es (Kalender/Keine), auf Richards Wunsch am 11.12.2026 entfernt; in Ruhe zeigt die geöffnete Notch immer den Kalender
 - [x] Heller Rand (Contrast outline): Automatisch (nur vor dunklem Hintergrund), Aus, Immer an
 - [ ] Fortlaufende Unschärfe (progressiveBlur)
 - [x] Haptik
 - [x] Beim Darüberfahren öffnen, Verzögerung
-- [x] Wischen zum Öffnen
-- [x] Wischen zum Überspringen
+- [x] Wischen zum Öffnen: immer an (Schalter am 11.12.2026 entfernt)
+- [x] Wischen zum Überspringen: Schalter steht seit 11.12.2026 unter „Jetzt läuft“
 - [x] Nach oben wischen zum Ausblenden der Aktivität
 - [ ] Wischen zum Wechseln der Aktivität (swipeToCycleActivity)
 - [ ] Natürliche Bewegung (naturalMovement)
@@ -28,8 +28,9 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 ## Mitteilungen
 ### Akku
 - [x] Akku-Aktivität (enableBattery): Laden, schwacher Akku, Stromsparmodus
-- [x] Prozent ausblenden, Name ausblenden
-- [x] Warnen bei schwachem Akku, Schwelle, Ton
+- [x] Prozent ausblenden, Name ausblenden. Seit 11.12.2026 richtet sich die Breite nach dem, was zu sehen ist: ohne Name steht die Prozentzahl links und der Akku rechts, ohne beides nur der Akku (so schmal wie möglich, beide Seiten gleich)
+- [x] Warnen bei schwachem Akku, Schwelle, Ton. Neben jedem „Ton“ in den Einstellungen (Akku, Kopfhörer, Sperrbildschirm, Timer, KI-Status) spielt ein kleiner Knopf den Ton zur Probe (`AbspielKnopf` in `SettingsStyle.swift`)
+- [x] Blitz im Akku, sobald der Mac am Strom hängt (auch bei „schwacher Akku“)
 - [x] Bei Stromsparmodus melden
 ### Verbindungen (Kopfhörer)
 - [x] Verbunden (über Wechsel der Tonausgabe), Dauer; Akkustand der Kopfhörer fehlt noch. Standardmäßig aus (sah nicht gut aus, 2026-12-03); die eingebauten Mac-Lautsprecher werden nie gemeldet
@@ -42,37 +43,42 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [-] Ton beim Schlaf-Fokus, Wellenform im Fokus ersetzen: gab es, auf Richards Wunsch am 11.12.2026 entfernt
 - [-] Erlaubte Mitteilungen im Fokus (allow…WhenFocused): gab es, auf Richards Wunsch am 11.12.2026 entfernt; Akku, Kopfhörer, Display und Ton erscheinen auch während eines Fokus
 ### Display (Helligkeit)
-- [x] Ersetzen, Dauer, Balken (Weiß/Akzent/Leuchten), Prozent, Name ausblenden, Übergang
+- [x] Ersetzen, Dauer (1 bis 4 s), Balken (Weiß/Akzent/Leuchten), Prozent, Name ausblenden, Übergang. „Leuchten“ seit 11.12.2026 deutlicher: Balken läuft von Grau nach Weiß und strahlt. Alle Regler der Einstellungen zeigen unter der Spur einen Punkt je Raststelle
 - [x] Eigene Dauer und eigener Balkenstil
 ### Ton (Lautstärke)
-- [x] Ersetzen, Dauer, Prozent, Name ausblenden, Symbol/Gerät
+- [x] Ersetzen, Dauer, Prozent, Name ausblenden, Symbol/Gerät (die Kachel „Gerät“ zeigt wie bei Alcove mehrere Geräte im Wechsel)
 - [x] Balken „Dezibel“ (eigener Stil für Ton)
 - [x] Eigene Dauer
 
 ## Live-Aktivitäten
 ### Now Playing
-- [x] Anzeige, Ruhedauer (hideIdleDuration), Wellenform-Farbe, Wellenform, Cover drehen
-- [x] Bei offener App ausblenden, Titelzusätze ausblenden, Extra-Knopf
+- [x] Anzeige, Ruhedauer (hideIdleDuration), Farbe (Monochrom / Farbig / Verlauf). Die Wellenform ist immer da und das Cover dreht sich immer (Schalter am 11.12.2026 entfernt)
+- [x] Bei offener App ausblenden, Extra-Knopf
+- [-] Titelzusätze ausblenden: gab es, auf Richards Wunsch am 11.12.2026 entfernt
 - [x] Neuen Titel beim Titelwechsel kurz unter der Notch zeigen (abschaltbar)
 - [x] Stern (Favorit) links im Player, immer wenn Apple Music läuft; setzt `favorited` des Titels in Musik (bei Alcove die Wahl `controlChoice = like`)
 - [-] Titel-Abzeichen: MediaRemote liefert über den Adapter keine Explicit-/Format-Angabe
-- [ ] Verlauf als Farbe (Gradient wie Alcove)
+- [x] Verlauf als Farbe (11.12.2026): Wellenform und Fortschrittsbalken laufen von der einen kräftigen Farbe des Covers in die andere (`NSImage.verlaufsfarben` in `NowPlaying.swift`); hat das Cover nur eine Farbe, in einen Nachbarton
 - [ ] Live-Wellenform aus dem Ton (braucht Audioaufnahme-Freigabe)
 - [x] Quelle: Jetzt läuft (System) / Apple Music / Spotify. Bei Musik und Spotify fragt Nische die App direkt (Mitteilungen der App und AppleScript, siehe MediaApps.swift), braucht einmal die Freigabe unter Automation. Spotify ist ungetestet (auf Richards Mac nicht installiert). „Automatisch“ fehlt noch. Seit 11.12.2026 auch „Andere App …“: jede App, die ihre Wiedergabe an macOS meldet (Einstellung `mediaSource` = `app:<Bundle-ID>`); die Notch zeigt „Jetzt läuft“ dann nur, wenn es von dieser App kommt, sonst nichts.
 - [-] Menü zur Wahl der Tonausgabe im Player: vorerst abgeschaltet (erschien verschwommen hinter dem Hof), das Symbol ist nur Anzeige
-- [x] Restzeit oder Länge (auch per Klick auf die Zeit)
+- [x] Restzeit oder Länge: nur noch per Klick auf die Zeit im Player (Schalter in den Einstellungen am 11.12.2026 entfernt)
 - [ ] Rechtsklickmenü der Medien (Zurück, Weiter, Quelle, Geschwindigkeit, Link kopieren)
 ### Kalender
 - [x] Kalender-Ruhe-Ansicht (Tag, nächste Termine, „Keine weiteren Termine“)
 - [x] Zeit vor Termin (Hinweis, Ton), Kalenderfarbe, stündlicher Gong
 - [x] Während Terminen Aktivität aus, Wetter an leeren Tagen (Open-Meteo), Terminmarkierungen, Monatsansicht
 - [x] „Zeit zu gehen“ mit Verkehrsmittel, Puffer, Dauer und Ton (Apple Karten)
-- [x] Kalender auswählen (Beide / Live-Aktivität / Große Ansicht), Live-Aktivität vor und während Terminen, Schnellvorschau vor/zu Beginn mit Dauer und farbiger Markierung
+- [x] Kalender auswählen (Beide / Live-Aktivität / Große Ansicht), Live-Aktivität vor und während Terminen
+- [-] Schnellvorschau vor/zu Beginn: gab es, auf Richards Wunsch am 11.12.2026 aus den Einstellungen entfernt und nicht mehr ausgelöst (`TerminPeekView` und `.terminPeek` liegen noch im Code, nur der Probelauf zeigt sie)
+- [x] Anzeige in der Notch je Seite wählbar (Nische, 11.12.2026, `KalenderSlot` und `TerminSlot` in `CalendarView.swift`): Name mit Farbpunkt, Kalendersymbol, Uhrzeit, Restzeit, Uhrzeit und Restzeit, Minuten und Ring, nichts. Voreinstellung links der Name mit Punkt in der Kalenderfarbe, rechts die Restzeit. Nur Zahlen, ohne „in“ und „bis“
+- [x] Klick auf einen Termin in der großen Ansicht öffnet ihn in der Kalender-App (`CalendarService.oeffnen`, Adresse `ical://ekevent/…`, sonst der Tag über `calshow:`)
 ### Timer
 - [-] bei Alcove noch „Soon“
+- [x] Nische (11.12.2026): Ton wählbar, auch „Wiedergabe stoppen“ (hält an, was läuft, statt zu klingeln) und ein eigener Klingelton (Datei wählen, Kopie in `~/Library/Application Support/Nische/Toene`)
 ### Sperrbildschirm
 - [ ] Widgets (Akku, Kopfhörer, Fokus, Kalender, Now Playing, Wetter), Reihenfolge
-- [x] Ton beim Entsperren (Voreinstellung an) und beim Sperren (aus): Alcoves `unlock.caf` / `lock.caf` aus der installierten App (nur lesen), ohne Alcove die Schloss-Töne von macOS (`SperrTon` in `Sperrbildschirm.swift`)
+- [x] Ton beim Entsperren (Voreinstellung an) und beim Sperren (aus), beide direkt in der Karte des Sperrbildschirms mit Probeknopf: Alcoves `unlock.caf` / `lock.caf` aus der installierten App (nur lesen), ohne Alcove die Schloss-Töne von macOS (`SperrTon` in `Sperrbildschirm.swift`)
 - [ ] Wach halten, auf Bildschirmschoner zeigen, Now-Playing-Stil
 
 ## Eigene Ergänzung
@@ -82,10 +88,10 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
   - [x] Punkte-Animationen 1:1 aus Threepoint 0.2.0 (github.com/zzuuuiii/Threepoint): `KI/Punkte.swift` enthält Threepoints `Morph` unverändert (Schimmer beim Denken, Karussell bei Werkzeugen, Verschmelzen bei Fertig, Figuren für Wartet, Fehler, Limit, Anstupsen alle 5 Minuten), gezeichnet in Weiß in der Notch, in der Liste und in der Meldung
   - [x] Claude Code außerhalb von T3 über seine Sitzungsprotokolle (`KI/ClaudeCode.swift`, aus Threepoint)
   - [x] Töne wie Threepoint: je einer für Wartet, Fertig, Fehler oder Limit, wählbar oder aus (Hauptschalter „Töne“, Voreinstellung aus)
-  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Symbol (Symbol des Anbieters: Claude, ChatGPT bei Codex …), KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; je Seite die Farbe (Standard, Farbe der KI, Weiß). Die Flügel werden so breit wie nötig. Was die andere Seite schon zeigt, ist im Menü grau (keine Anzeige doppelt; „Sitzung und Woche“ sperrt auch die einzelnen Limits, „Nichts“ geht auf beiden Seiten).
+  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Symbol (Symbol des Anbieters: Claude, ChatGPT bei Codex …), KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; eine Farbe für beide Seiten (Standard, Farbe der KI, Weiß; seit 11.12.2026 nur noch eine Einstellung, Abschnitt „Aussehen“ steht oben). Die Flügel werden so breit wie nötig. Was die andere Seite schon zeigt, ist im Menü grau (keine Anzeige doppelt; „Sitzung und Woche“ sperrt auch die einzelnen Limits, „Nichts“ geht auf beiden Seiten).
   - [x] KI-Symbol ohne Kachel: Aus dem Symbol der App des Anbieters wird der Hintergrund herausgerechnet, übrig bleibt das Zeichen (Claude-Stern, ChatGPT-Knoten). Ohne die App der Anfangsbuchstabe in der Farbe des Anbieters.
   - [x] Das KI-Symbol „atmet“, solange die KI arbeitet: einmal in 2,4 s größer und heller, dann kleiner und dunkler (Größe 85 bis 100 %, Deckkraft 70 bis 100 %, 13,5 pt), an einer Aufnahme einer anderen Notch-App gemessen, die Richard als Vorbild geschickt hat
-  - [x] Vorschau: Solange Einstellungen → KI-Status offen ist, zeigt die Notch die KI-Anzeige, auch wenn nichts läuft (dann mit Beispielwerten) oder Musik läuft
+  - [x] Vorschau: Solange Einstellungen → KI-Status offen ist, zeigt die Notch die KI-Anzeige, auch wenn nichts läuft (dann mit Beispielwerten) oder Musik läuft. Beim Erscheinen steht 2,5 s lang „Demo“ darunter, in der Form der Titelwechsel-Zeile (`Activity.aiDemo`, `NotchModel.kiVorschau`)
   - [x] Geöffnet oben links neben der Kamera: Töne an/aus (Lautsprecher im Kreis, gleicher Stil wie „Wach“ rechts)
   - [x] Limits (Sitzung 5 h, Woche) und Modell aus T3 Codes Protokollen `~/.t3/userdata/logs/provider` (nur Claude über T3 Code), geöffnet als zwei Balken mit Zeit bis zum Zurücksetzen unter den Chats
   - [ ] Limits anderer Anbieter (Codex, Gemini) und von Claude Code außerhalb von T3
@@ -101,6 +107,8 @@ Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Di
 - [x] Ausgabe: am Cursor einfügen (über die Zwischenablage und ⌘V, alter Inhalt kommt danach zurück) oder nur kopieren; Leerzeichen anhängen
 - [x] Sprache: automatisch oder fest. Modelle, die die Sprache nicht selbst erkennen (Canary, Cohere, Granite), bekommen bei „Automatisch“ die Sprache des Macs.
 - [x] Sprachmodelle aus Handys Katalog laden, wählen, löschen (72 Modelle, gezeigt werden zuerst die empfohlenen mit Deutsch). Download von Hugging Face („handy-computer“) mit Prüfsumme und Platzprüfung, Ablage in `~/Library/Application Support/Nische/Diktat/Modelle`. Der Download meldet seinen Fortschritt höchstens 4-mal je Sekunde an die Ansicht (vorher jede Meldung auf dem Hauptfaden: 100 % CPU, jetzt etwa 24 %).
+- [x] Eigenes Modell (11.12.2026): am Ende von „Weitere Modelle“ ein Feld für den Link auf eine GGUF-Datei (https, Hugging-Face-Seiten mit `/blob/` gehen auch). Nach dem Laden prüft Nische, ob die Engine die Datei öffnen kann; eigene Modelle lassen sich wieder aus der Liste löschen (`DiktatModelle.eigenesLaden`)
+- [x] Farbe der Anzeige: Weiß oder Akzentfarbe des Macs (`diktatFarbe`)
 - [x] Modelle, die Handy schon geladen hat (`~/.cache/huggingface/hub`), werden mitbenutzt (nur gelesen)
 - [x] Verlauf der Texte in den Einstellungen (kopieren, löschen, leeren, Anzahl begrenzen)
 - [x] Modell bleibt 5 Minuten geladen, danach wird der Speicher frei

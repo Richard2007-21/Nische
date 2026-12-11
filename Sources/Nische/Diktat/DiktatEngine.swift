@@ -22,6 +22,15 @@ final class DiktatEngine: @unchecked Sendable {
         queue.async { _ = self.oeffnen(pfad) }
     }
 
+    /// Lässt sich diese Datei als Modell öffnen? (eigenes Modell nach dem Laden; danach wieder freigeben)
+    func pruefen(_ pfad: String, done: @escaping @MainActor (Bool) -> Void) {
+        queue.async {
+            let ok = self.oeffnen(pfad)
+            self.schliessen()
+            Task { @MainActor in done(ok) }
+        }
+    }
+
     private func oeffnen(_ pfad: String) -> Bool {
         entladen?.cancel()
         if geladen == pfad, session != nil { return true }

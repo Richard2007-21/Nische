@@ -12,11 +12,12 @@ enum Activity: Equatable {
     /// `timerAlarm`: Timer abgelaufen, klingelt (links „Timer“, rechts Neustart und X)
     /// `download`: Browser lädt etwas herunter (links Symbol, rechts Ring, am Ende Haken; Downloads.swift)
     /// `termin`: Termin bald oder gerade (links Kalender, rechts Minuten oder Ring), `terminPeek`: dazu Titel darunter
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download, termin, terminPeek
+    /// `aiDemo`: KI-Anzeige als Vorschau, solange Einstellungen → KI-Status offen ist, mit der Zeile „Demo“ darunter
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download, termin, terminPeek, aiDemo
 
     var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download || self == .termin }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
-    var isPeek: Bool { self == .track || self == .pluginPeek || self == .terminPeek }
+    var isPeek: Bool { self == .track || self == .pluginPeek || self == .terminPeek || self == .aiDemo }
     /// Anzeigen mit denselben Maßen: Zwischen ihnen wechselt nur der Inhalt, die Form bleibt stehen
     var mediaSized: Bool { self == .media || self == .ai || self == .dictation }
 }
@@ -126,7 +127,7 @@ struct Fade {
 @MainActor
 final class NotchModel: ObservableObject {
     @Published private(set) var shown: Activity = .closed {
-        didSet { if shown == .media || shown == .ai { compactKind = shown } }
+        didSet { if shown == .media || shown == .ai { compactKind = shown } else if shown == .aiDemo { compactKind = .ai } }
     }
     @Published var hovering = false
     /// Wann zuletzt zugeklappt wurde: Die kompakte Anzeige blendet danach später ein (Motion.fadeInAfterClose)
@@ -276,7 +277,7 @@ final class NotchModel: ObservableObject {
         switch shown {
         case .media, .track: return "media"
         case .timer: return "timer"
-        case .ai: return "ai"
+        case .ai, .aiDemo: return "ai"
         case .download: return "download"
         case .termin, .terminPeek: return "kalender"
         case .plugin, .pluginPeek: return PluginHost.shared.gezeigt.map { "plugin:" + $0.id }
@@ -307,8 +308,9 @@ final class NotchModel: ObservableObject {
         // Abgelaufener Timer klingt wie ein Wecker: geht allem anderen vor, bis man ihn wegdrückt
         if Pref.bool(Pref.timerAn), NischeTimer.shared.klingelt { return .timerAlarm }
         if notice != nil { return .notice }
-        // Einstellungen → KI-Status ist offen: die Anzeige als Vorschau zeigen, egal was sonst läuft
-        if agents.vorschau, Pref.bool(Pref.aiEnabled) { return .ai }
+        // Einstellungen → KI-Status ist offen: die Anzeige als Vorschau zeigen, egal was sonst läuft; am Anfang
+        // steht kurz „Demo“ darunter, wie die Zeile beim Titelwechsel (Richard 11.12.2026)
+        if agents.vorschau, Pref.bool(Pref.aiEnabled) { return demoZeile ? .aiDemo : .ai }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
         // Plugins: die Zeile darunter kommt sofort; die Anzeige selbst nach Musik und KI, außer sie hat Vorrang
         let plugins = PluginHost.shared
@@ -410,6 +412,27 @@ final class NotchModel: ObservableObject {
         }
     }
 
+    /// Zeile „Demo“ unter der KI-Vorschau: nur kurz, wenn die Vorschau beginnt
+    private var demoZeile = false
+    private var demoWeg: DispatchWorkItem?
+
+    /// Einstellungen → KI-Status geht auf oder zu: die KI-Anzeige als Vorschau zeigen. Beim Einschalten steht
+    /// so lange wie beim Titelwechsel „Demo“ darunter, danach bleibt nur die Anzeige.
+    func kiVorschau(_ an: Bool) {
+        let war = agents.vorschau
+        agents.vorschau = an
+        demoWeg?.cancel()
+        if an, !war {
+            demoZeile = true
+            let w = DispatchWorkItem { [weak self] in self?.demoZeile = false; self?.update() }
+            demoWeg = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: w)
+        } else if !an {
+            demoZeile = false
+        }
+        update()
+    }
+
     /// Neuer Titel: die Musik-Anzeige nennt ihn kurz (wie Alcove), wenn das eingeschaltet ist.
     func trackChanged() {
         guard Pref.bool(Pref.trackPeek), !wantsExpanded else { return }
@@ -425,7 +448,7 @@ final class NotchModel: ObservableObject {
         switch a {
         case .expanded: Motion.open
         case .media, .ai, .dictation, .plugin: Motion.growMedia
-        case .track, .pluginPeek, .terminPeek: Motion.trackGrow
+        case .track, .pluginPeek, .terminPeek, .aiDemo: Motion.trackGrow
         case .termin: Motion.growMedia
         default: Motion.grow
         }
@@ -477,6 +500,11 @@ final class NotchModel: ObservableObject {
     var aiWing: CGFloat {
         max(mediaWing, max(KISlot.breite(.links, agents), KISlot.breite(.rechts, agents)) + 13)
     }
+    /// Termin: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
+    var terminWing: CGFloat {
+        guard let e = calendar.aktiv else { return mediaWing }
+        return max(mediaWing, min(118, max(TerminSlot.breite(.links, e), TerminSlot.breite(.rechts, e)) + TerminSlot.rand + 7))
+    }
 
     /// Größe einer Anzeige in Ruhe (ohne Zeiger, Dehnen, Ziehen). Für diese Breite ist ihr Inhalt gebaut.
     func restSize(_ a: Activity) -> CGSize {
@@ -488,8 +516,9 @@ final class NotchModel: ObservableObject {
         case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
         case .timerAlarm: return CGSize(width: n.width + Self.timerAlarmWing * 2, height: n.height)
         case .download: return CGSize(width: n.width + downloadWing * 2, height: n.height)
-        case .termin: return CGSize(width: n.width + mediaWing * 2, height: n.height)
-        case .terminPeek: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
+        case .termin: return CGSize(width: n.width + terminWing * 2, height: n.height)
+        case .terminPeek: return CGSize(width: n.width + terminWing * 2 + 19, height: 73.5)
+        case .aiDemo: return CGSize(width: n.width + aiWing * 2 + 19, height: 73.5)
         // Alcove: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
@@ -528,7 +557,7 @@ final class NotchModel: ObservableObject {
         switch rounded {
         case .closed: hovering ? 7 : 5.63
         case .expanded: openIdle ? 18.5 : 22
-        case .track, .pluginPeek, .terminPeek: 11.3
+        case .track, .pluginPeek, .terminPeek, .aiDemo: 11.3
         default: hovering ? 10.3 : 9.1
         }
     }
@@ -539,7 +568,7 @@ final class NotchModel: ObservableObject {
         switch rounded {
         case .closed: hovering ? 14.6 : 14.1
         case .expanded: openIdle ? 39.7 : 41.5
-        case .track, .pluginPeek, .terminPeek: 25.7
+        case .track, .pluginPeek, .terminPeek, .aiDemo: 25.7
         default: hovering ? 16.6 : 16.1
         }
     }
@@ -728,7 +757,7 @@ final class NotchModel: ObservableObject {
         // Läuft Musik, kommt Musik – unabhängig von der eigenen Reihenfolge (Richard 09.12.2026)
         if mediaLive, da.contains(.media) { return .media }
         if let a = da.first(where: funktionAktiv) { return a }
-        if da.contains(.kalender), Pref.string(Pref.idleActivity) == "calendar" { return .kalender }
+        if da.contains(.kalender) { return .kalender }
         return da.first ?? .rest
     }
 
@@ -772,7 +801,7 @@ final class NotchModel: ObservableObject {
         case .timer, .timerAlarm: return .timer
         case .download: return .download
         case .termin, .terminPeek: return moeglich(.kalender) ? .kalender : .rest
-        case .ai, .peek: return agents.relevant.isEmpty ? .rest : .ai
+        case .ai, .peek, .aiDemo: return agents.relevant.isEmpty ? .rest : .ai
         case .plugin, .pluginPeek:
             if let g = PluginHost.shared.gezeigt, g.aktivitaet.expanded != nil { return .plugin(g.id) }
             fallthrough

@@ -143,7 +143,8 @@ final class MediaAppScripts: @unchecked Sendable {
             if let data, !data.isEmpty, let image = NSImage(data: data), image.size.width > 0 {
                 var h = Hasher()
                 h.combine(app.rawValue); h.combine(s.id)
-                s.artwork = PreparedArtwork(key: h.finalize(), image: image, color: image.averageColor ?? .white)
+                let farbe = image.averageColor ?? .white
+                s.artwork = PreparedArtwork(key: h.finalize(), image: image, color: farbe, verlauf: image.verlaufsfarben(grund: farbe))
             }
         }
         return s

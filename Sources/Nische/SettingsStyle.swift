@@ -314,12 +314,17 @@ struct SettingsRow<Control: View>: View {
     let title: String
     var subtitle: String?
     var info: String?
+    /// Kleiner Abspielknopf hinter dem Titel: spielt den Ton dieser Zeile zur Probe (Richard 11.12.2026:
+    /// überall, wo es einen Ton gibt)
+    var abspielen: (() -> Void)?
     let control: Control
 
-    init(_ title: String, subtitle: String? = nil, info: String? = nil, @ViewBuilder control: () -> Control) {
+    init(_ title: String, subtitle: String? = nil, info: String? = nil, abspielen: (() -> Void)? = nil,
+         @ViewBuilder control: () -> Control) {
         self.title = title
         self.subtitle = subtitle
         self.info = info
+        self.abspielen = abspielen
         self.control = control()
     }
 
@@ -335,6 +340,7 @@ struct SettingsRow<Control: View>: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if let abspielen { AbspielKnopf(action: abspielen) }
                 if let info { InfoButton(info) }
             }
             Spacer(minLength: 8)
@@ -345,20 +351,43 @@ struct SettingsRow<Control: View>: View {
     }
 }
 
+/// Kleiner runder Abspielknopf hinter dem Namen einer Ton-Einstellung (wie bei Alcove): spielt den Ton zur Probe
+struct AbspielKnopf: View {
+    var hilfe = "Ton abspielen"
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "play.circle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.secondary.opacity(hovering ? 1 : 0.8))
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(hilfe)
+        .accessibilityLabel(hilfe)
+    }
+}
+
 /// Zeile mit Schalter.
 struct ToggleRow: View {
     let title: String
     var info: String?
+    var abspielen: (() -> Void)?
     @Binding var isOn: Bool
 
-    init(_ title: String, info: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, info: String? = nil, abspielen: (() -> Void)? = nil, isOn: Binding<Bool>) {
         self.title = title
         self.info = info
+        self.abspielen = abspielen
         self._isOn = isOn
     }
 
     var body: some View {
-        SettingsRow(title, info: info) {
+        SettingsRow(title, info: info, abspielen: abspielen) {
             // Der Schalter selbst hat keinen Text: VoiceOver liest sonst nur „Schalter, ein“
             KlackSwitch(isOn: $isOn)
                 .accessibilityLabel(title)
@@ -423,11 +452,13 @@ struct PickerRow<Value: Hashable>: View {
     var gesperrt: Set<Value> = []
     /// Weitere Einträge unter einer Linie, die etwas tun statt einen Wert zu setzen (z. B. „Andere App …“)
     var zusatz: [(String, () -> Void)] = []
+    var abspielen: (() -> Void)?
 
-    init(_ title: String, info: String? = nil, selection: Binding<Value>, options: [(Value, String)],
+    init(_ title: String, info: String? = nil, abspielen: (() -> Void)? = nil, selection: Binding<Value>, options: [(Value, String)],
          menu: Bool = false, gesperrt: Set<Value> = [], zusatz: [(String, () -> Void)] = []) {
         self.title = title
         self.info = info
+        self.abspielen = abspielen
         self._selection = selection
         self.options = options
         self.menu = menu
@@ -447,7 +478,7 @@ struct PickerRow<Value: Hashable>: View {
     }
 
     var body: some View {
-        SettingsRow(title, info: info) {
+        SettingsRow(title, info: info, abspielen: abspielen) {
             if inline {
                 SegmentedValue(selection: $selection, options: options)
             } else {
@@ -889,17 +920,15 @@ struct SliderRow: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0
-    var jederSchritt = false
     var format: (Double) -> String
 
     init(_ title: String, info: String? = nil, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 0,
-         jederSchritt: Bool = false, format: @escaping (Double) -> String) {
+         format: @escaping (Double) -> String) {
         self.title = title
         self.info = info
         self._value = value
         self.range = range
         self.step = step
-        self.jederSchritt = jederSchritt
         self.format = format
     }
 
@@ -919,7 +948,7 @@ struct SliderRow: View {
                     .background(Capsule().fill(Color.primary.opacity(0.03)))
                     .overlay(Capsule().strokeBorder(SettingsTheme.separator, lineWidth: 1))
             }
-            KlackSlider(value: $value, range: range, step: step, jederSchritt: jederSchritt)
+            KlackSlider(value: $value, range: range, step: step)
         }
         .padding(.horizontal, SettingsTheme.rowPadding)
         .padding(.top, 10)
@@ -936,8 +965,6 @@ struct KlackSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0
-    /// Ein Punkt je Schritt statt nur an den Enden (Alcoves Kalender: bis zu neun Schritte)
-    var jederSchritt = false
     @Environment(\.isEnabled) private var isEnabled
 
     private let knobWidth: CGFloat = 22
@@ -958,9 +985,8 @@ struct KlackSlider: View {
         // Punkte rechts)
         let every = max(1, Int((Double(count) / Double(maxTicks)).rounded(.up)))
         let intervals = every == 1 ? count : max(1, Int((Double(count) / Double(every)).rounded()))
-        if jederSchritt, intervals <= 9 { return (0...intervals).map { CGFloat($0) / CGFloat(intervals) } }
-        // Nische: wie bei Alcove nur Punkte an den Enden
-        return intervals > 0 ? [0, 1] : []
+        // Überall ein Punkt, wo der Regler einrastet (Richard 11.12.2026; vorher meist nur an den Enden)
+        return intervals > 0 ? (0...intervals).map { CGFloat($0) / CGFloat(intervals) } : []
     }
 
     var body: some View {
@@ -1018,8 +1044,7 @@ struct KlackSlider: View {
     }
 
     private func set(_ raw: Double) {
-        // Mit Schritten: auf den nächsten Schritt einrasten. Die Punkte stehen seit „wie bei Alcove nur an den Enden“
-        // nur noch an den Enden, deshalb wird nicht mehr auf die Punkte gerastet (sonst gingen nur Anfang und Ende, 06.12.2026)
+        // Mit Schritten: auf den nächsten Schritt einrasten (bei sehr vielen Schritten steht nicht an jedem ein Punkt)
         let v: Double
         if step > 0 {
             let schritte = ((raw - range.lowerBound) / step).rounded()

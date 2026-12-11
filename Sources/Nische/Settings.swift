@@ -8,7 +8,6 @@ enum Pref {
     static let expandOnHover = "expandOnHover"
     static let hoverDuration = "hoverDuration"
     static let haptics = "haptics"
-    static let swipeToToggle = "swipeToToggle"
     static let hideInFullscreen = "hideInFullscreen"
     static let showMenuBarIcon = "showMenuBarIcon"
     static let forceSimulatedNotch = "forceSimulatedNotch"
@@ -20,7 +19,6 @@ enum Pref {
     static let soundIcon = "soundIcon" // symbol, device
     static let idleDuration = "idleDuration"
     static let hideWhenSourceFront = "hideWhenSourceFront"
-    static let hideTitleExtras = "hideTitleExtras"
     static let extraControl = "extraControl" // none, shuffle, repeat, copy
     static let mediaSource = "mediaSource" // system (Jetzt läuft), music, spotify
     static let enableBattery = "enableBattery"
@@ -46,12 +44,9 @@ enum Pref {
     static let volumeDuration = "volumeDuration"
     static let brightnessDuration = "brightnessDuration"
     static let enableCalendar = "enableCalendar"
-    static let calendarPeek = "calendarPeek"
     static let timeBeforeEvent = "timeBeforeEvent"
     static let useCalendarColor = "useCalendarColor"
-    static let idleActivity = "idleActivity" // calendar, none
     static let hideInMissionControl = "hideInMissionControl"
-    static let hideWhileGaming = "hideWhileGaming"
     static let hideBatteryLabel = "hideBatteryLabel"
     static let volumeStyle = "volumeStyle" // white, accent, decibel
     static let brightnessStyle = "brightnessStyle" // white, accent, stylized
@@ -72,10 +67,9 @@ enum Pref {
     /// Ausgeschaltete Kalender (Kennungen) und je Kalender „both“, „live“ oder „expanded“
     static let calendarExcluded = "calendarExcluded"
     static let calendarModes = "calendarModes"
-    static let peekBefore = "calendarPeekBefore"
-    static let peekStarting = "calendarPeekStarting"
-    static let calendarPeekDuration = "calendarPeekDuration"
-    static let peekColoredIndicator = "calendarPeekColored"
+    /// Was die kleine Termin-Anzeige links und rechts zeigt (siehe KalenderSlot)
+    static let calendarLinks = "calendarLinks"
+    static let calendarRechts = "calendarRechts"
 
     // Now Playing
     static let enableNowPlaying = "enableNowPlaying"
@@ -97,14 +91,12 @@ enum Pref {
     static let timerLetzteDauer = "timerLetzteDauer"
     /// Klingeln, wenn der Timer abläuft (Richard 09.12.2026): Ton ("" = stumm), Lautstärke 0…1,
     /// wiederholen bis gestoppt und wie lange höchstens (Sekunden)
-    static let timerTon = "timerTon"
+    static let timerTon = "timerTon" // Systemton, "" = stumm, "stopp" = Wiedergabe stoppen, "datei:<Pfad>" = eigener Ton
     static let timerLautstaerke = "timerLautstaerke"
     static let timerWiederholen = "timerWiederholen"
     static let timerKlingelDauer = "timerKlingelDauer"
     /// Aussehen des Einstellungsfensters: "system", "hell" oder "dunkel"
-    static let artworkFlip = "artworkFlip"
-    static let nowPlayingColor = "nowPlayingColor" // artwork, mono
-    static let compactWaveform = "compactWaveform"
+    static let nowPlayingColor = "nowPlayingColor" // mono, artwork (eine Farbe des Covers), gradient (Verlauf aus zwei)
     static let liveWaveform = "liveWaveform"
     /// Beim Titelwechsel kurz den neuen Titel unter der Notch zeigen
     static let trackPeek = "trackPeek"
@@ -132,8 +124,9 @@ enum Pref {
     static let aiTonFehler = "aiTonFehler"
     static let aiLinks = "aiLinks" // Inhalt des linken Flügels, siehe KISlotArt
     static let aiRechts = "aiRechts"
-    static let aiLinksFarbe = "aiLinksFarbe" // standard, ki, weiss (siehe KISlotFarbe)
-    static let aiRechtsFarbe = "aiRechtsFarbe"
+    /// Farbe der KI-Anzeige, für beide Seiten zusammen: standard, ki, weiss (siehe KISlotFarbe).
+    /// Der Schlüssel heißt noch wie früher die linke Seite, damit die bisherige Wahl bleibt.
+    static let aiFarbe = "aiLinksFarbe"
     static let aiKeepAwake = "aiKeepAwake"
     static let aiWachZugeklappt = "aiWachZugeklappt"
     static let aiChatApps = "aiChatApps"
@@ -147,6 +140,7 @@ enum Pref {
     static let diktatZwischenablage = "diktatZwischenablage"
     static let diktatModell = "diktatModell"
     static let diktatStumm = "diktatStumm" // Ton des Macs während der Aufnahme stumm
+    static let diktatFarbe = "diktatFarbe" // weiss, akzent: Mikrofon und Striche in der Notch
     static let diktatAlleModelle = "diktatAlleModelle"
     static let diktatVerlaufGrenze = "diktatVerlaufGrenze"
     /// Kürzel für das Verlaufsfenster: „k:<Taste>:<Sondertasten>“ wie DiktatKuerzel, leer = aus
@@ -161,7 +155,6 @@ enum Pref {
             expandOnHover: true,
             hoverDuration: 0.1,
             haptics: true,
-            swipeToToggle: true,
             hideInFullscreen: true,
             showMenuBarIcon: true,
             forceSimulatedNotch: false,
@@ -172,7 +165,6 @@ enum Pref {
             soundIcon: "device",
             idleDuration: 3.0,
             hideWhenSourceFront: false,
-            hideTitleExtras: false,
             extraControl: "none",
             mediaSource: "system",
             enableBattery: true,
@@ -197,12 +189,9 @@ enum Pref {
             volumeDuration: 1.5,
             brightnessDuration: 1.5,
             enableCalendar: true,
-            calendarPeek: true,
             timeBeforeEvent: 15.0,
             useCalendarColor: true,
-            idleActivity: "calendar",
             hideInMissionControl: true,
-            hideWhileGaming: false,
             hideBatteryLabel: false,
             volumeStyle: "white",
             brightnessStyle: "white",
@@ -219,10 +208,8 @@ enum Pref {
             leaveDuration: 8.0,
             leaveSound: true,
             leaveTransport: "drive",
-            peekBefore: false,
-            peekStarting: true,
-            calendarPeekDuration: 4.0,
-            peekColoredIndicator: true,
+            calendarLinks: "name",
+            calendarRechts: "rest",
             enableNowPlaying: true,
             swipeToPage: true,
             seitenWechsel: "vertikal",
@@ -233,9 +220,7 @@ enum Pref {
             timerLautstaerke: 1.0,
             timerWiederholen: true,
             timerKlingelDauer: 30.0,
-            artworkFlip: true,
             nowPlayingColor: "artwork",
-            compactWaveform: true,
             liveWaveform: true,
             trackPeek: true,
             enableVolume: true,
@@ -257,8 +242,7 @@ enum Pref {
             aiTonFehler: "Basso",
             aiLinks: "symbol",
             aiRechts: "punkte",
-            aiLinksFarbe: "standard",
-            aiRechtsFarbe: "standard",
+            aiFarbe: "standard",
             aiKeepAwake: false,
             aiWachZugeklappt: true,
             aiChatApps: true,
@@ -272,12 +256,16 @@ enum Pref {
             diktatModell: "",
             diktatVerlaufTaste: "k:9:786432",   // ⌃⌥V
             diktatStumm: true,
+            diktatFarbe: "weiss",
             diktatAlleModelle: false,
             diktatVerlaufGrenze: 50.0,
             kiSprechenAn: true,
             kiSprechenTaste: "m:786432",   // ⌃⌥
             kiSprechenZiel: "t3",
         ])
+        // Die kürzeste Dauer für Ton und Display ist jetzt 1 s (Richard 11.12.2026): ältere 0,5 s anheben
+        let d = UserDefaults.standard
+        for k in [volumeDuration, brightnessDuration] where d.object(forKey: k) != nil && d.double(forKey: k) < 1 { d.set(1.0, forKey: k) }
     }
 
     static func bool(_ k: String) -> Bool { UserDefaults.standard.bool(forKey: k) }

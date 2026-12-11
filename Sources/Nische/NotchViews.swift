@@ -115,7 +115,7 @@ struct NotchRootView: View {
                 DownloadCompactView(notch: notch, wing: model.downloadWing)
             }
             layer(.termin) {
-                TerminCompactView(calendar: model.calendar, notch: notch, wing: model.mediaWing)
+                TerminCompactView(calendar: model.calendar, notch: notch, wing: model.terminWing)
             }
             // Vorschau eines Termins unter seiner Anzeige (Alcove „Quick Peek“), in der Form des Titelwechsels
             TerminPeekView(calendar: model.calendar, width: model.restSize(.terminPeek).width)
@@ -128,6 +128,12 @@ struct NotchRootView: View {
                 .frame(width: model.restSize(.pluginPeek).width, height: model.restSize(.pluginPeek).height, alignment: .top)
                 .modifier(BlurFade(active: model.shown != .pluginPeek, fade: model.shown == .pluginPeek ? Motion.fadeIn : Motion.fadeOut))
                 .modifier(FollowShape(width: width, full: model.restSize(.pluginPeek).width, anchor: .top))
+                .allowsHitTesting(false)
+            // Einstellungen → KI-Status: unter der Vorschau steht, dass es eine Demo ist
+            DemoPeekView(width: model.restSize(.aiDemo).width)
+                .frame(width: model.restSize(.aiDemo).width, height: model.restSize(.aiDemo).height, alignment: .top)
+                .modifier(BlurFade(active: model.shown != .aiDemo, fade: model.shown == .aiDemo ? Motion.fadeIn : Motion.fadeOut))
+                .modifier(FollowShape(width: width, full: model.restSize(.aiDemo).width, anchor: .top))
                 .allowsHitTesting(false)
             // Titelwechsel: Zeile mit dem neuen Titel unter der Musik-Anzeige, die dabei stehen bleibt
             TrackPeekView(media: media, width: model.restSize(.track).width, shown: model.shown == .track)
@@ -147,6 +153,7 @@ struct NotchRootView: View {
         let on = model.shown == activity || (activity == .media && model.shown == .track)
             || (activity == .plugin && model.shown == .pluginPeek)
             || (activity == .termin && model.shown == .terminPeek)
+            || (activity == .ai && model.shown == .aiDemo)
         let full = model.restSize(activity).width
         // Wie Alcove: Klappt die Notch auf, verschwimmt die kleine Anzeige sofort und wächst kurz mit der Form mit;
         // nach dem Zuklappen kommt sie erst gegen Ende der Bewegung.
@@ -294,8 +301,8 @@ struct CompactView: View {
                 } else if let ai, ai != .done {
                     // Musik und KI zugleich: rechts Threepoints Punkte statt der Wellenform
                     PunkteView(lauf: model.agents.punkte, hoehe: 13)
-                } else if Pref.bool(Pref.compactWaveform) {
-                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1)
+                } else {
+                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1, verlauf: waveVerlauf(media))
                         .scaleEffect(peek ? 1.11 : 1, anchor: .trailing)
                         .offset(x: peek ? -0.48 : 0, y: peek ? 2.1 : 0)
                 }
@@ -366,7 +373,7 @@ struct TrackPeekView: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Color(white: 0.4))
             HStack(spacing: 7) {
-                Text(cleanTitle(media.track?.title ?? ""))
+                Text(media.track?.title ?? "")
                 if let artist = media.track?.artist, !artist.isEmpty {
                     Circle().fill(Color(white: 0.3)).frame(width: 2.5, height: 2.5)
                     Text(artist)
@@ -377,6 +384,22 @@ struct TrackPeekView: View {
         .foregroundStyle(Color(white: 0.68))
         .lineLimit(1)
         .fixedSize()
+    }
+}
+
+/// Zeile unter der KI-Anzeige, kurz nachdem sie als Vorschau erscheint (Einstellungen → KI-Status): in der Form
+/// der Titelwechsel-Zeile, damit klar ist, dass gerade keine echte KI arbeitet
+struct DemoPeekView: View {
+    let width: CGFloat
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "eye.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4))
+            Text("Demo").font(.system(size: 13.4, weight: .medium)).foregroundStyle(Color(white: 0.68))
+        }
+        .lineLimit(1)
+        .frame(width: width)
+        .padding(.top, 45.25)
     }
 }
 
@@ -470,7 +493,9 @@ struct LevelBar: View {
             LevelFill(level: level)
                 .fill(fill)
                 .clipShape(Capsule())
-                .shadow(color: glow, radius: 5)
+                // „Leuchten“: ein enger heller Schein und ein weiter weicher (klarer als vorher, Richard 11.12.2026)
+                .shadow(color: glow, radius: 2.5)
+                .shadow(color: glow.opacity(0.55), radius: 7)
         }
         .animation(.spring(response: 0.26, dampingFraction: 1), value: level)
     }
@@ -480,11 +505,14 @@ struct LevelBar: View {
         case "accent": return AnyShapeStyle(Color.accentColor)
         // „Dezibel“ wie Alcove: grün, zum Ende hin gelb
         case "decibel": return AnyShapeStyle(LinearGradient(colors: [AlcoveColor.charging, AlcoveColor.amber], startPoint: .leading, endPoint: .trailing))
+        // „Leuchten“ wie Alcoves „Glow“: der Balken wird zum Ende hin heller
+        case "stylized": return AnyShapeStyle(LinearGradient(colors: [Color(white: 0.55), .white], startPoint: .leading,
+                                                             endPoint: UnitPoint(x: max(0.1, min(1, level)), y: 0.5)))
         default: return AnyShapeStyle(Color.white)
         }
     }
 
-    private var glow: Color { style == "stylized" ? .white.opacity(0.55) : .clear }
+    private var glow: Color { style == "stylized" ? .white.opacity(0.9) : .clear }
 }
 
 /// Füllung des Balkens, läuft mit dem Wert mit. Sie endet rund und ist nie schmaler als hoch (bei der kleinsten
@@ -702,14 +730,14 @@ struct ExpandedMediaView: View {
                     .frame(width: 55.5, height: 44, alignment: .top)
                 // Schrift an Alcove gemessen: Titel 13,8 pt mittelstark, darunter 13,4 pt in Grau (0,5)
                 VStack(alignment: .leading, spacing: -3.25) {
-                    Marquee(text: cleanTitle(track.title), font: .system(size: 13.8, weight: .medium), color: .white)
+                    Marquee(text: track.title, font: .system(size: 13.8, weight: .medium), color: .white)
                     Marquee(text: track.artist.isEmpty ? track.album : track.artist,
                             font: .system(size: 13.4), color: Color(white: 0.505))
                 }
                 .padding(.leading, 17)
                 .padding(.top, 8)
                 Spacer(minLength: 10)
-                Waveform(playing: track.playing, color: waveColor, height: 15, bar: 2.5, gap: 1.5)
+                Waveform(playing: track.playing, color: waveColor, height: 15, bar: 2.5, gap: 1.5, verlauf: waveVerlauf(media))
                     .padding(.top, 5.5)
                     .padding(.trailing, 25)
             }
@@ -735,6 +763,11 @@ struct ExpandedMediaView: View {
     case "artwork", "gradient": return media.artworkColor
     default: return Palette.secondary
     }
+}
+
+/// „Verlauf“ (wie Alcoves „Gradient“): Wellenform und Fortschritt laufen von einer Farbe des Covers in eine zweite
+@MainActor func waveVerlauf(_ media: NowPlayingService) -> [Color]? {
+    Pref.string(Pref.nowPlayingColor) == "gradient" ? media.artworkVerlauf : nil
 }
 
 struct ControlsRow: View {
@@ -816,10 +849,16 @@ struct ProgressRow: View {
                     let p = track.duration > 0 ? min(max(elapsed / track.duration, 0), 1) : 0
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color(white: 0.147))
-                        // Füllung in der Coverfarbe, wenn die Wellenform sie auch trägt (Alcove: „Gradient“)
-                        Capsule().fill(dragValue != nil || hovering ? Color.white
-                                       : Pref.string(Pref.nowPlayingColor) == "mono" ? Palette.fill : waveTint(media))
-                            .frame(width: g.size.width * p)
+                        // Füllung in der Coverfarbe, wenn die Wellenform sie auch trägt. „Verlauf“: von der einen Farbe
+                        // am Anfang zur anderen am Ende des gefüllten Teils (wie Alcoves Vorschau von „Gradient“)
+                        if let verlauf = waveVerlauf(media), dragValue == nil, !hovering {
+                            Capsule().fill(LinearGradient(colors: verlauf, startPoint: .leading, endPoint: .trailing))
+                                .frame(width: g.size.width * p)
+                        } else {
+                            Capsule().fill(dragValue != nil || hovering ? Color.white
+                                           : Pref.string(Pref.nowPlayingColor) == "mono" ? Palette.fill : waveTint(media))
+                                .frame(width: g.size.width * p)
+                        }
                     }
                     .frame(height: hovering || dragValue != nil ? 8 : 6)
                     .frame(maxHeight: .infinity)
@@ -973,7 +1012,6 @@ struct Artwork: View {
     /// Karte hochkant steht (siehe `ArtworkCard`), nicht nach einer Uhr; so sieht man den Tausch nie.
     private func flip(to new: NSImage?) {
         guard current !== new else { return }
-        guard Pref.bool(Pref.artworkFlip) else { faces[position % 3] = new; return }
         faces[(position + 1) % 3] = new
         withAnimation(.spring(duration: 0.55, bounce: 0.22)) { position += 1 }
     }
@@ -1028,6 +1066,8 @@ struct Waveform: View {
     let height: CGFloat
     var bar: CGFloat = 2
     var gap: CGFloat = 2
+    /// Farbverlauf über alle Striche statt einer Farbe (Einstellung „Verlauf“)
+    var verlauf: [Color]? = nil
     private let speeds: [Double] = [4.7, 6.9, 5.6, 7.8, 5.1, 6.3]
     private let phases: [Double] = [0, 1.3, 2.9, 4.1, 0.7, 3.6]
     /// Jeder Balken hat bei Alcove seinen eigenen Bereich (Anteil der Höhe, an 95 Bildern gemessen):
@@ -1037,25 +1077,36 @@ struct Waveform: View {
     var body: some View {
         Bildtakt(intervall: 1 / 60, pausiert: !playing || !active) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: gap) {
-                let live = Pref.bool(Pref.liveWaveform) && LiveAudio.shared.liefert ? LiveAudio.shared.pegel : nil
-                ForEach(0..<6, id: \.self) { i in
-                    // Live: echter Pegel des Bands; sonst die nachgebildete Bewegung
-                    let n = live?[i] ?? abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
-                    let v = playing ? ranges[i].lo + (ranges[i].hi - ranges[i].lo) * n : 0
-                    // Pausiert bleibt je Balken ein Punkt, etwas schmaler als der Balken (Alcove: 1,5 × 2 pt bei 2,5 pt)
-                    Capsule()
-                        .fill(color)
-                        .frame(width: playing ? bar : bar * 0.6, height: max(bar * 0.8, height * v))
-                        .frame(width: bar)
-                }
+            if let verlauf {
+                // Der Verlauf liegt über allen Strichen zusammen, die Striche schneiden ihn aus
+                LinearGradient(colors: verlauf, startPoint: .leading, endPoint: .trailing)
+                    .frame(width: bar * 6 + gap * 5, height: height)
+                    .mask { striche(t, farbe: .white) }
+            } else {
+                striche(t, farbe: color)
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: playing)
         }
         .frame(height: height)
         // Den Audio-Tap nur, solange eine Wellenform läuft
         .onChange(of: playing && active, initial: true) { _, an in liveAnmelden(an) }
         .onDisappear { liveAnmelden(false) }
+    }
+
+    private func striche(_ t: Double, farbe: Color) -> some View {
+        HStack(alignment: .center, spacing: gap) {
+            let live = Pref.bool(Pref.liveWaveform) && LiveAudio.shared.liefert ? LiveAudio.shared.pegel : nil
+            ForEach(0..<6, id: \.self) { i in
+                // Live: echter Pegel des Bands; sonst die nachgebildete Bewegung
+                let n = live?[i] ?? abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
+                let v = playing ? ranges[i].lo + (ranges[i].hi - ranges[i].lo) * n : 0
+                // Pausiert bleibt je Balken ein Punkt, etwas schmaler als der Balken (Alcove: 1,5 × 2 pt bei 2,5 pt)
+                Capsule()
+                    .fill(farbe)
+                    .frame(width: playing ? bar : bar * 0.6, height: max(bar * 0.8, height * v))
+                    .frame(width: bar)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: playing)
     }
 
     @State private var angemeldet = false

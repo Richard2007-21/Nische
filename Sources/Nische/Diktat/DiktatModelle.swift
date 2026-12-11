@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 
 /// Ein Sprachmodell aus Handys Katalog (GGUF-Datei auf Hugging Face, Sammlung „handy-computer“).
-struct DiktatModell: Identifiable, Decodable, Equatable {
+struct DiktatModell: Identifiable, Codable, Equatable {
     let id: String
     let name: String
     let beschreibung: String
@@ -16,11 +16,20 @@ struct DiktatModell: Identifiable, Decodable, Equatable {
     let sprachErkennung: Bool
     let empfohlen: Bool
     let datei: String
-    let groesse: Int64
+    /// Bei eigenen Modellen erst nach dem Laden bekannt (vorher 0)
+    var groesse: Int64
     let sha256: String
+    /// Eigenes Modell (nicht aus dem Katalog, Richard 11.12.2026): die ganze Adresse der Datei; sonst nil
+    var url: String? = nil
 
+    var eigen: Bool { url != nil }
     var kannDeutsch: Bool { sprachen.contains("de") }
-    var adresse: URL { URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)/\(datei)")! }
+    var adresse: URL { url.flatMap { URL(string: $0) } ?? URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)/\(datei)")! }
+    /// Zeile unter dem Namen
+    var zeile: String {
+        if eigen { return groesse > 0 ? "Eigenes Modell · \(groesseText)" : "Eigenes Modell" }
+        return "\(groesseText) · \(sprachenText)"
+    }
     var groesseText: String {
         groesse >= 1_000_000_000 ? String(format: "%.1f GB", Double(groesse) / 1e9).replacingOccurrences(of: ".", with: ",")
                                  : "\(Int((Double(groesse) / 1e6).rounded())) MB"
@@ -82,6 +91,48 @@ final class DiktatModelle: NSObject, ObservableObject {
                 break
             }
         }
+        alle += eigene
+    }
+
+    // MARK: Eigene Modelle
+
+    /// Selbst hinzugefügte Modelle (Link zu einer GGUF-Datei), gemerkt in den Einstellungen
+    private static let eigeneSchluessel = "diktatEigeneModelle"
+    private var eigene: [DiktatModell] {
+        get { UserDefaults.standard.data(forKey: Self.eigeneSchluessel).flatMap { try? JSONDecoder().decode([DiktatModell].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.eigeneSchluessel) }
+    }
+
+    /// Eigenes Modell laden: Link zu einer GGUF-Datei für transcribe.cpp (z. B. von Hugging Face; auch der Link
+    /// zur Seite der Datei geht). Rückgabe: Fehlertext, oder nil, wenn das Laden begonnen hat.
+    func eigenesLaden(_ eingabe: String) -> String? {
+        var text = eingabe.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Hugging Face: Seite der Datei („blob“) → die Datei selbst („resolve“)
+        if text.contains("huggingface.co/") { text = text.replacingOccurrences(of: "/blob/", with: "/resolve/") }
+        guard let u = URL(string: text), u.scheme == "https", let host = u.host, !host.isEmpty else { return "Das ist kein Link (https://…)." }
+        guard u.pathExtension.lowercased() == "gguf" else { return "Der Link muss auf eine GGUF-Datei zeigen (endet auf .gguf)." }
+        let name = u.deletingPathExtension().lastPathComponent
+        let kennung = "eigen-" + String(name.lowercased().map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? $0 : "-" })
+        // Schon bekannt (Katalog oder früher hinzugefügt): dieses laden
+        if let da = alle.first(where: { $0.id == kennung || $0.adresse == u }) {
+            if istDa(da) { return "Dieses Modell ist schon da." }
+            laden(da)
+            return nil
+        }
+        let m = DiktatModell(id: kennung, name: name, beschreibung: "", repository: "", revision: "", familie: "eigen", parameter: "",
+                             sprachen: [], live: false, sprachErkennung: true, empfohlen: false, datei: kennung + ".gguf",
+                             groesse: 0, sha256: "", url: u.absoluteString)
+        alle.append(m)
+        eigene.append(m)
+        laden(m)
+        return nil
+    }
+
+    /// Eigenes Modell nach dem Laden: Größe merken
+    private func eigenesGeladen(_ id: String, groesse: Int64) {
+        if let i = alle.firstIndex(where: { $0.id == id }) { alle[i].groesse = groesse }
+        var e = eigene
+        if let i = e.firstIndex(where: { $0.id == id }) { e[i].groesse = groesse; eigene = e }
     }
 
     // MARK: Dateien
@@ -151,6 +202,13 @@ final class DiktatModelle: NSObject, ObservableObject {
 
     func loeschen(_ m: DiktatModell) {
         try? FileManager.default.removeItem(at: eigen(m))
+        // Ein eigenes Modell verschwindet auch aus der Liste
+        if m.eigen {
+            abbrechen(m)
+            fehler[m.id] = nil
+            alle.removeAll { $0.id == m.id }
+            eigene = eigene.filter { $0.id != m.id }
+        }
         pfadMerker = [:]
         stand += 1
     }
@@ -204,17 +262,30 @@ extension DiktatModelle: URLSessionDownloadDelegate {
             guard let m = self.alle.first(where: { $0.id == id }) else { return }
             if let problem { self.fertig(id, fehler: problem); return }
             let ziel = self.eigen(m)
-            // Prüfsumme im Hintergrund (liest die ganze Datei), mit niedrigem Vorrang
+            // Prüfsumme im Hintergrund (liest die ganze Datei), mit niedrigem Vorrang. Ein eigenes Modell hat keine:
+            // dort zählt, ob es eine GGUF-Datei ist und ob die Engine sie öffnen kann.
             DispatchQueue.global(qos: .background).async {
-                let stimmt = Self.sha256(teil) == m.sha256
+                let stimmt = m.eigen ? Self.istGGUF(teil) : Self.sha256(teil) == m.sha256
                 DispatchQueue.main.async {
-                    if stimmt {
-                        try? FileManager.default.removeItem(at: ziel)
-                        do { try FileManager.default.moveItem(at: teil, to: ziel); self.fertig(id, fehler: nil) }
-                        catch { self.fertig(id, fehler: error.localizedDescription) }
-                    } else {
+                    guard stimmt else {
                         try? FileManager.default.removeItem(at: teil)
-                        self.fertig(id, fehler: "Datei beschädigt (Prüfsumme stimmt nicht), bitte noch einmal laden")
+                        self.fertig(id, fehler: m.eigen ? "Das ist keine GGUF-Datei." : "Datei beschädigt (Prüfsumme stimmt nicht), bitte noch einmal laden")
+                        return
+                    }
+                    try? FileManager.default.removeItem(at: ziel)
+                    do { try FileManager.default.moveItem(at: teil, to: ziel) }
+                    catch { self.fertig(id, fehler: error.localizedDescription); return }
+                    guard m.eigen else { self.fertig(id, fehler: nil); return }
+                    self.fortschritt[id] = 0.99
+                    DiktatEngine.shared.pruefen(ziel.path) { lesbar in
+                        if lesbar {
+                            let groesse = ((try? FileManager.default.attributesOfItem(atPath: ziel.path))?[.size] as? Int64) ?? 0
+                            self.eigenesGeladen(id, groesse: groesse)
+                            self.fertig(id, fehler: nil)
+                        } else {
+                            try? FileManager.default.removeItem(at: ziel)
+                            self.fertig(id, fehler: "Nische kann diese Datei nicht als Sprachmodell lesen.")
+                        }
                     }
                 }
             }
@@ -227,6 +298,13 @@ extension DiktatModelle: URLSessionDownloadDelegate {
         let abgebrochen = (error as NSError).code == NSURLErrorCancelled
         let text = abgebrochen ? nil : error.localizedDescription
         DispatchQueue.main.async { MainActor.assumeIsolated { self.fertig(id, fehler: text) } }
+    }
+
+    /// Beginnt die Datei mit „GGUF“?
+    nonisolated private static func istGGUF(_ datei: URL) -> Bool {
+        guard let h = try? FileHandle(forReadingFrom: datei) else { return false }
+        defer { try? h.close() }
+        return (try? h.read(upToCount: 4)) == Data("GGUF".utf8)
     }
 
     nonisolated private static func sha256(_ datei: URL) -> String? {

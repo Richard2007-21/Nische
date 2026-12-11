@@ -5,25 +5,28 @@ import SwiftUI
 
 struct DiktatCompactView: View {
     @ObservedObject var diktat = Diktat.shared
+    @AppStorage(Pref.diktatFarbe) private var farbwahl = "weiss"
     let notch: CGSize
     let wing: CGFloat
 
     var body: some View {
         let erkennt = diktat.zustand == .erkennt
         let ki = diktat.ziel == .ki
+        // Mikrofon und Striche weiß oder in der Akzentfarbe des Systems (Einstellungen → Diktat)
+        let farbe = farbwahl == "akzent" ? Color(nsColor: .controlAccentColor) : Color.white
         HStack(spacing: 0) {
             // „Mit der KI sprechen“: Funkeln in den Farben des Leuchtens statt des Mikrofons
             Image(systemName: ki ? "sparkles" : "mic.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(ki ? AnyShapeStyle(LinearGradient(colors: KIFarben.verlauf, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    : AnyShapeStyle(Color.white))
+                                    : AnyShapeStyle(farbe))
                 // Blass, bis das Mikrofon wirklich offen ist (und beim Umsetzen)
                 .opacity(erkennt ? 0.55 : diktat.bereit ? 1 : 0.35)
                 .shadow(color: ki ? KIFarben.verlauf[1].opacity(0.4 + 0.6 * Double(diktat.pegel.last ?? 0)) : .clear, radius: 4)
                 .padding(.leading, 9)
                 .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
-            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt, ki: ki)
+            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt, ki: ki, farbe: farbe)
                 .padding(.trailing, 9.3)
                 .frame(width: wing, alignment: .trailing)
         }
@@ -48,6 +51,8 @@ struct DiktatStriche: View {
     let pegel: [Float]
     let erkennt: Bool
     var ki = false
+    /// Farbe der Striche beim normalen Diktat
+    var farbe = Color.white
 
     /// Lautstärke gerade eben (0…1), für die Stärke des Leuchtens; beim Umsetzen ruhig mittel
     private var laut: Float { erkennt ? 0.45 : min(1, (pegel.suffix(3).max() ?? 0) * 1.3) }
@@ -89,7 +94,8 @@ struct DiktatStriche: View {
                 }
             }
         } else {
-            form
+            // Die Striche sind weiß gezeichnet: Malnehmen mit der Farbe färbt sie ein
+            form.colorMultiply(farbe)
         }
     }
 }
@@ -106,6 +112,7 @@ struct DiktatPane: View {
     @AppStorage(Pref.diktatAlleModelle) var alleZeigen = false
     @AppStorage(Pref.diktatStumm) var stumm = true
     @AppStorage(Pref.diktatVerlaufGrenze) var grenze = 50.0
+    @AppStorage(Pref.diktatFarbe) var farbe = "weiss"
     @ObservedObject var modelle = DiktatModelle.shared
     @ObservedObject var verlauf = DiktatVerlauf.shared
 
@@ -125,13 +132,15 @@ struct DiktatPane: View {
 
     var body: some View {
         SettingsPage {
-            SettingsSection(note: an ? modusHinweis : nil) {
+            SettingsSection {
                 MasterToggle(pane: .dictation, isOn: $an)
                 if an {
                     SettingsRow("Tastenkürzel") { DiktatKuerzelFeld() }
-                    PickerRow("Auslösen", selection: $modus,
+                    PickerRow("Auslösen", info: modusHinweis, selection: $modus,
                               options: [("beides", "Halten oder tippen"), ("halten", "Gedrückt halten"), ("umschalten", "Einmal drücken")], menu: true)
                     ToggleRow("Ton beim Aufnehmen stumm", info: "Solange das Diktat aufnimmt, ist der Ton des Macs aus. Danach ist er wieder an.", isOn: $stumm)
+                    // Mikrofon und Striche in der Notch (Richard 11.12.2026)
+                    PickerRow("Farbe", selection: $farbe, options: [("weiss", "Weiß"), ("akzent", "Akzentfarbe")])
                 }
             }
             if an {
@@ -145,7 +154,7 @@ struct DiktatPane: View {
                 }
 
                 SettingsSection("Sprachmodelle",
-                                note: "Die Modelle kommen aus dem Katalog der App Handy und laufen ganz auf diesem Mac. Was Handy schon geladen hat, benutzt Nische mit.") {
+                                info: "Die Modelle kommen aus dem Katalog der App Handy und laufen ganz auf diesem Mac. Was Handy schon geladen hat, benutzt Nische mit.") {
                     ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
                     // Alles Weitere erst auf Wunsch (Richard 07.12.2026)
                     Button { withAnimation(.easeOut(duration: 0.2)) { alleZeigen.toggle() } } label: {
@@ -163,6 +172,8 @@ struct DiktatPane: View {
                     .frame(minHeight: SettingsTheme.rowHeight)
                     if alleZeigen {
                         ForEach(weitere) { m in DiktatModellZeile(modell: m, modelle: modelle) }
+                        // Ein Modell, das nicht im Katalog steht (Richard 11.12.2026)
+                        DiktatEigenesModellZeile(modelle: modelle)
                     }
                 }
 
@@ -171,7 +182,7 @@ struct DiktatPane: View {
                         Button("Leeren") { verlauf.leeren() }.buttonStyle(KlackButtonStyle())
                     }
                 }) {
-                    SettingsRow("Verlauf öffnen", subtitle: "Kleines Fenster zum Heraussuchen und Einfügen. ⌫ beim Aufnehmen schaltet es ab.") {
+                    SettingsRow("Verlauf öffnen", info: "Kleines Fenster zum Heraussuchen und Einfügen. ⌫ beim Aufnehmen schaltet es ab.") {
                         DiktatKuerzelFeld(schluessel: Pref.diktatVerlaufTaste, standard: "k:9:786432", nurMitTaste: true)
                     }
                     if verlauf.eintraege.isEmpty {
@@ -220,7 +231,7 @@ private struct DiktatModellZeile: View {
                     Text(modell.name).font(.system(size: 13.5))
                     if modell.live { marke("live") }
                 }
-                Text("\(modell.groesseText) · \(modell.sprachenText)")
+                Text(modell.zeile)
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 if let f = modelle.fehler[modell.id] {
                     Text(f).font(.system(size: 11)).foregroundStyle(.red)
@@ -246,6 +257,12 @@ private struct DiktatModellZeile: View {
                 }
             } else {
                 Button("Laden") { modelle.laden(modell) }.buttonStyle(KlackButtonStyle())
+                // Eigenes Modell, das nicht geladen ist (z. B. nach einem Fehler): wieder aus der Liste nehmen
+                if modell.eigen {
+                    Button { modelle.loeschen(modell) } label: { Image(systemName: "trash") }
+                        .buttonStyle(KlackButtonStyle())
+                        .help("Aus der Liste entfernen")
+                }
             }
         }
         .padding(.horizontal, SettingsTheme.rowPadding)
@@ -259,6 +276,41 @@ private struct DiktatModellZeile: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Capsule().fill(Color.primary.opacity(0.08)))
+    }
+}
+
+/// „Eigenes Modell“: Link zu einer GGUF-Datei einfügen und laden. Das Modell steht danach in der Liste.
+private struct DiktatEigenesModellZeile: View {
+    @ObservedObject var modelle: DiktatModelle
+    @State private var link = ""
+    @State private var fehler: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("Eigenes Modell").font(.system(size: 13.5))
+                InfoButton("Lädt ein Sprachmodell, das nicht im Katalog steht. Füge den Link zu einer GGUF-Datei ein, die zur Engine transcribe.cpp passt (zum Beispiel von Hugging Face, Sammlung „handy-computer“). Nach dem Laden prüft Nische, ob sich das Modell öffnen lässt; es steht dann in der Liste.")
+            }
+            HStack(spacing: 8) {
+                TextField("https://huggingface.co/…/modell.gguf", text: $link)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .onSubmit(laden)
+                Button("Laden", action: laden)
+                    .buttonStyle(KlackButtonStyle())
+                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let fehler {
+                Text(fehler).font(.system(size: 11)).foregroundStyle(.red)
+            }
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .padding(.vertical, 9)
+    }
+
+    private func laden() {
+        fehler = modelle.eigenesLaden(link)
+        if fehler == nil { link = "" }
     }
 }
 

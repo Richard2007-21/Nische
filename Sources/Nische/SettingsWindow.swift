@@ -519,14 +519,22 @@ struct TilePicker<Value: Hashable, Preview: View>: View {
 /// Vorschau eines Balkens für die Kacheln
 private struct BarPreview: View {
     let style: String
+    /// Beispielfarben eines Covers für „Farbig“ und „Verlauf“ (Jetzt läuft)
+    static let cover = [Color(red: 0.2, green: 0.8, blue: 0.72), Color(red: 0.96, green: 0.62, blue: 0.45)]
     var body: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(Color(white: 0.25))
             Capsule().fill(style == "accent" ? AnyShapeStyle(Color(nsColor: .controlAccentColor))
                            : style == "decibel" ? AnyShapeStyle(LinearGradient(colors: [AlcoveColor.charging, AlcoveColor.amber], startPoint: .leading, endPoint: .trailing))
+                           : style == "stylized" ? AnyShapeStyle(LinearGradient(colors: [Color(white: 0.55), .white], startPoint: .leading, endPoint: .trailing))
+                           : style == "mono" ? AnyShapeStyle(Color(white: 0.56))
+                           : style == "artwork" ? AnyShapeStyle(Self.cover[0])
+                           : style == "gradient" ? AnyShapeStyle(LinearGradient(colors: Self.cover, startPoint: .leading, endPoint: .trailing))
                            : AnyShapeStyle(Color.white))
                 .frame(width: 34)
-                .shadow(color: style == "stylized" ? .white.opacity(0.7) : .clear, radius: 4)
+                // „Leuchten“ wie im HUD: enger heller Schein und ein weiter weicher
+                .shadow(color: style == "stylized" ? .white.opacity(0.9) : .clear, radius: 2)
+                .shadow(color: style == "stylized" ? .white.opacity(0.5) : .clear, radius: 6)
         }
         .frame(width: 58, height: 4.5)
     }
@@ -544,15 +552,11 @@ private struct GeneralPane: View {
     @AppStorage(Pref.haptics) var haptics = true
     @AppStorage(Pref.animationTempo) var tempo = "fast"
     @AppStorage(Pref.outlineMode) var outline = "auto"
-    @AppStorage(Pref.swipeToToggle) var swipeToToggle = true
     @AppStorage(Pref.seitenWechsel) var seitenWechsel = "vertikal"
-    @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
-    @AppStorage(Pref.hideWhileGaming) var hideGaming = false
     @AppStorage(Pref.swipeToDismiss) var swipeDismiss = true
     @AppStorage(Pref.displayChoice) var display = "builtin"
-    @AppStorage(Pref.idleActivity) var idle = "calendar"
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -561,10 +565,7 @@ private struct GeneralPane: View {
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow("Beim Anmelden öffnen", isOn: $launchAtLogin)
                 ToggleRow("Im Vollbild ausblenden", isOn: $hideInFullscreen)
-                ToggleRow("Beim Spielen ausblenden", isOn: $hideGaming)
                 ToggleRow("In Aufnahmen ausblenden", isOn: $hideFromCapture)
-                PickerRow("Ruhe-Aktivität", selection: $idle,
-                          options: [("calendar", "Kalender"), ("none", "Keine")], menu: true)
                 PickerRow("Anzeigen auf", selection: $display,
                           options: [("builtin", "Integriertes Display"), ("main", "Hauptbildschirm")], menu: true)
             }
@@ -597,12 +598,8 @@ private struct GeneralPane: View {
             }
 
             SettingsSection("Gesten") {
-                ToggleRow("Wischen zum Öffnen", isOn: $swipeToToggle)
                 PickerRow("Seiten wechseln", selection: $seitenWechsel,
                           options: [("vertikal", "Nach unten wischen"), ("horizontal", "Zur Seite wischen"), ("aus", "Aus")], menu: true)
-                if seitenWechsel != "horizontal" {
-                    ToggleRow("Zur Seite wischen wechselt den Song", isOn: $swipeToSkip)
-                }
                 ToggleRow("Nach oben wischen zum Ausblenden", isOn: $swipeDismiss)
             }
         }
@@ -653,7 +650,7 @@ private struct DisplayPane: View {
             SettingsSection {
                 MasterToggle(pane: .display, isOn: $enabled)
                 if enabled {
-                    SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
+                    SliderRow("Dauer", value: $duration, range: 1...4, step: 0.5, format: seconds)
                     BarStylePicker(style: $style)
                     ToggleRow("Prozent", isOn: $percentage)
                     ToggleRow("Name ausblenden", isOn: $hideLabel)
@@ -677,14 +674,18 @@ private struct SoundPane: View {
             SettingsSection {
                 MasterToggle(pane: .sound, isOn: $enabled)
                 if enabled {
-                    SliderRow("Dauer", value: $duration, range: 0.5...4, step: 0.5, format: seconds)
+                    SliderRow("Dauer", value: $duration, range: 1...4, step: 0.5, format: seconds)
                     BarStylePicker(style: $style, third: ("decibel", "Dezibel"))
                     ToggleRow("Prozent", isOn: $percentage)
                     ToggleRow("Name ausblenden", isOn: $hideLabel)
                     TilePicker(selection: $icon, options: [("symbol", "Symbol"), ("device", "Gerät")]) { v, _ in
-                        Image(systemName: v == "symbol" ? "speaker.wave.2.fill" : "airpodspro")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
+                        if v == "symbol" {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                        } else {
+                            GeraeteWechsel()
+                        }
                     }
                 }
             }
@@ -692,19 +693,35 @@ private struct SoundPane: View {
     }
 }
 
+/// Kachel „Gerät“ (Ton): zeigt nacheinander mehrere Geräte, wie Alcoves „Show device“ (dort gemessen:
+/// AirPods Pro, AirPods, AirPods Max im Wechsel, jeweils mit weichem Übergang)
+private struct GeraeteWechsel: View {
+    private static let geraete = ["airpodspro", "airpods.gen3", "airpodsmax", "beats.headphones", "homepod.fill", "hifispeaker.fill"]
+    @State private var nr = 0
+    private let takt = Timer.publish(every: 1.8, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Image(systemName: Self.geraete[nr % Self.geraete.count])
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 24)
+            .id(nr)
+            .transition(.opacity.combined(with: .scale(scale: 0.85)).animation(.easeInOut(duration: 0.35)))
+            .onReceive(takt) { _ in withAnimation(.easeInOut(duration: 0.35)) { nr += 1 } }
+    }
+}
+
 private struct NowPlayingPane: View {
     @AppStorage(Pref.enableNowPlaying) var enabled = true
     @AppStorage(Pref.idleDuration) var idle = 3.0
-    @AppStorage(Pref.artworkFlip) var flip = true
-    @AppStorage(Pref.compactWaveform) var wave = true
     @AppStorage(Pref.liveWaveform) var liveWave = true
     @AppStorage(Pref.trackPeek) var peek = true
     @AppStorage(Pref.nowPlayingColor) var color = "artwork"
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
-    @AppStorage(Pref.hideTitleExtras) var extras = false
     @AppStorage(Pref.extraControl) var control = "none"
-    @AppStorage(Pref.showRemainingTime) var remaining = true
     @AppStorage(Pref.mediaSource) var source = "system"
+    @AppStorage(Pref.seitenWechsel) var seitenWechsel = "vertikal"
+    @AppStorage(Pref.swipeToSkip) var swipeToSkip = true
 
     /// „Jetzt läuft“, Apple Music, Spotify und, falls gewählt, die eigene App mit ihrem Namen
     private var quellen: [(String, String)] {
@@ -741,26 +758,19 @@ private struct NowPlayingPane: View {
                               selection: $source, options: quellen, menu: true,
                               zusatz: [("Andere App …", appWaehlen)])
                     SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
-                    TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Hell")]) { v, _ in
-                        HStack(spacing: 2.5) {
-                            ForEach(0..<6, id: \.self) { i in
-                                Capsule().fill(v == "mono" ? Palette.secondary
-                                               : v == "artwork" ? Color(red: 0.98, green: 0.45, blue: 0.3) : Color(red: 1, green: 0.72, blue: 0.6))
-                                    .frame(width: 2, height: [6, 12, 8, 14, 7, 10][i])
-                            }
-                        }
+                    // Wie Alcove: grau, eine Farbe des Covers oder ein Verlauf aus zwei Farben des Covers
+                    TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Verlauf")]) { v, _ in
+                        BarPreview(style: v)
                     }
-                    ToggleRow("Wellenform", isOn: $wave)
-                    if wave {
-                        ToggleRow("Live-Wellenform", isOn: $liveWave)
-                            .help("Die Striche folgen dem Ton, der gerade läuft. macOS fragt einmal nach der Erlaubnis.")
-                            .onChange(of: liveWave) { _, _ in LiveAudio.shared.neuStarten() }
-                    }
+                    ToggleRow("Live-Wellenform", isOn: $liveWave)
+                        .help("Die Striche folgen dem Ton, der gerade läuft. macOS fragt einmal nach der Erlaubnis.")
+                        .onChange(of: liveWave) { _, _ in LiveAudio.shared.neuStarten() }
                     ToggleRow("Neuen Titel kurz anzeigen", isOn: $peek)
-                    ToggleRow("Cover drehen", isOn: $flip)
                     ToggleRow("Bei offener App ausblenden", isOn: $hideFront)
-                    ToggleRow("Titelzusätze ausblenden", isOn: $extras)
-                    ToggleRow("Restzeit statt Länge", isOn: $remaining)
+                    // Wechselt man die Seiten der offenen Notch schon zur Seite, ist die Geste vergeben
+                    if seitenWechsel != "horizontal" {
+                        ToggleRow("Zur Seite wischen wechselt den Song", isOn: $swipeToSkip)
+                    }
                     TilePicker(selection: $control, options: [("none", "Keiner"), ("shuffle", "Mischen"), ("repeat", "Wiederholen"), ("copy", "Kopieren")], dark: false) { v, on in
                         Image(systemName: v == "none" ? "circle.slash" : v == "shuffle" ? "shuffle" : v == "repeat" ? "repeat" : "link")
                             .font(.system(size: 14, weight: .semibold))
@@ -797,12 +807,10 @@ private struct AIPane: View {
     @AppStorage(Pref.aiKeepAwake) var keepAwake = false
     @AppStorage(Pref.aiWachZugeklappt) var wachZugeklappt = true
     @State private var zugeklapptBereit = Zugeklappt.eingerichtet
-    @State private var zugeklapptFehler: String?
     @AppStorage(Pref.aiChatApps) var chatApps = true
     @AppStorage(Pref.aiLinks) var links = "symbol"
     @AppStorage(Pref.aiRechts) var rechts = "punkte"
-    @AppStorage(Pref.aiLinksFarbe) var linksFarbe = "standard"
-    @AppStorage(Pref.aiRechtsFarbe) var rechtsFarbe = "standard"
+    @AppStorage(Pref.aiFarbe) var farbe = "standard"
     @AppStorage(Pref.aiTonWartet) var tonWartet = "Pop"
     @AppStorage(Pref.aiTonFertig) var tonFertig = "Glass"
     @AppStorage(Pref.aiTonFehler) var tonFehler = "Basso"
@@ -827,6 +835,16 @@ private struct AIPane: View {
         (try? String(contentsOf: TerminalSitzungen.einstellungen, encoding: .utf8))?.contains("threepoint\" --hook") ?? false
     }
 
+    /// „Auch zugeklappt“ ist nur an, wenn es auch eingerichtet ist. Beim ersten Einschalten fragt macOS einmal
+    /// nach dem Passwort (legt die Regel an, siehe Zugeklappt); bricht man ab, bleibt der Schalter aus.
+    private var zugeklappt: Binding<Bool> {
+        Binding(get: { wachZugeklappt && zugeklapptBereit }, set: { an in
+            if an, !Zugeklappt.eingerichtet { _ = Zugeklappt.einrichten() }
+            zugeklapptBereit = Zugeklappt.eingerichtet
+            wachZugeklappt = an && zugeklapptBereit
+        })
+    }
+
     var body: some View {
         SettingsPage {
             SettingsSection {
@@ -836,49 +854,38 @@ private struct AIPane: View {
                     ToggleRow("Mac wach halten", info: "Solange eine KI arbeitet, geht der Mac nicht in den Ruhezustand. Auch in der geöffneten Notch umschaltbar.", isOn: $keepAwake)
                     if keepAwake {
                         ToggleRow("Auch zugeklappt",
-                                  info: "Das MacBook arbeitet weiter, wenn du es zuklappst, solange eine KI arbeitet. Danach schläft es wieder normal. Unter 10 % Akku ohne Netzteil schläft es trotzdem. Achtung: zugeklappt in der Tasche kann es warm werden.",
-                                  isOn: $wachZugeklappt)
-                        if wachZugeklappt {
-                            SettingsRow(zugeklapptBereit ? "Eingerichtet" : "Einmal einrichten",
-                                        subtitle: zugeklapptFehler ?? (zugeklapptBereit ? "Nische darf den Schlaf beim Zuklappen ab- und wieder einschalten."
-                                                                       : "Braucht einmal dein Passwort, weil nur der Administrator den Schlaf beim Zuklappen abschalten kann.")) {
-                                Button(zugeklapptBereit ? "Entfernen" : "Einrichten …") {
-                                    zugeklapptFehler = zugeklapptBereit ? Zugeklappt.entfernen() : Zugeklappt.einrichten()
-                                    zugeklapptBereit = Zugeklappt.eingerichtet
-                                }
-                            }
-                        }
+                                  info: "Das MacBook arbeitet weiter, wenn du es zuklappst, solange eine KI arbeitet. Danach schläft es wieder normal. Unter 10 % Akku ohne Netzteil schläft es trotzdem. Achtung: zugeklappt in der Tasche kann es warm werden.\n\nBeim ersten Einschalten fragt macOS einmal nach deinem Passwort, weil nur der Administrator den Schlaf beim Zuklappen abschalten kann.",
+                                  isOn: zugeklappt)
                     }
                 }
             }
-            KISprechenAbschnitt()
             if enabled {
+                // Eine Farbe für beide Seiten; was eine Seite zeigt, ist bei der anderen grau
+                SettingsSection("Aussehen") {
+                    PickerRow("Linke Seite", selection: $links, options: Self.slots, menu: true, gesperrt: Self.belegt(rechts))
+                    PickerRow("Rechte Seite", selection: $rechts, options: Self.slots, menu: true, gesperrt: Self.belegt(links))
+                    PickerRow("Farbe", selection: $farbe, options: Self.farben, menu: true)
+                }
                 SettingsSection("Was die Punkte bedeuten") {
                     ForEach(PunkteErklaerung.alle, id: \.titel) { e in
-                        SettingsRow(e.titel, subtitle: e.text) {
+                        SettingsRow(e.titel, info: e.text) {
                             PunkteStandView(stand: e.stand, hoehe: 15)
                                 .padding(.horizontal, 8).padding(.vertical, 5)
                                 .background(Capsule().fill(Color.black))
                         }
                     }
                 }
-                SettingsSection("Linke Seite", note: "Solange diese Seite offen ist, zeigt die Notch oben die Anzeige als Vorschau.") {
-                    PickerRow("Anzeige", selection: $links, options: Self.slots, menu: true, gesperrt: Self.belegt(rechts))
-                    PickerRow("Farbe", selection: $linksFarbe, options: Self.farben, menu: true)
-                }
-                SettingsSection("Rechte Seite",
-                                note: "„Standard“ ist weiß, Limits ab 75 % gelb und ab 90 % rot. „Farbe der KI“ färbt passend zum Anbieter, bei Claude orange. Bei geöffneter Notch stehen Sitzungs- und Wochenlimit unter den Chats. Die Limits kommen aus T3 Code (Claude).") {
-                    PickerRow("Anzeige", selection: $rechts, options: Self.slots, menu: true, gesperrt: Self.belegt(links))
-                    PickerRow("Farbe", selection: $rechtsFarbe, options: Self.farben, menu: true)
-                }
+            }
+            KISprechenAbschnitt()
+            if enabled {
                 SettingsSection("Töne") {
                     ToggleRow("Töne", isOn: $sound)
                     if sound {
-                        PickerRow("Wartet auf dich", selection: $tonWartet, options: Self.toene, menu: true)
+                        PickerRow("Wartet auf dich", abspielen: { NSSound(named: tonWartet)?.play() }, selection: $tonWartet, options: Self.toene, menu: true)
                             .onChange(of: tonWartet) { _, n in NSSound(named: n)?.play() }
-                        PickerRow("Fertig", selection: $tonFertig, options: Self.toene, menu: true)
+                        PickerRow("Fertig", abspielen: { NSSound(named: tonFertig)?.play() }, selection: $tonFertig, options: Self.toene, menu: true)
                             .onChange(of: tonFertig) { _, n in NSSound(named: n)?.play() }
-                        PickerRow("Fehler oder Limit", selection: $tonFehler, options: Self.toene, menu: true)
+                        PickerRow("Fehler oder Limit", abspielen: { NSSound(named: tonFehler)?.play() }, selection: $tonFehler, options: Self.toene, menu: true)
                             .onChange(of: tonFehler) { _, n in NSSound(named: n)?.play() }
                     }
                 }
@@ -911,12 +918,11 @@ private struct AIPane: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             if (n.object as? NSWindow)?.title == "Nische" { vorschau(true) }
         }
-        .onChange(of: [links, rechts, linksFarbe, rechtsFarbe]) { _, _ in AppDelegate.shared?.model.update() }
+        .onChange(of: [links, rechts, farbe]) { _, _ in AppDelegate.shared?.model.update() }
     }
 
     private func vorschau(_ an: Bool) {
-        AppDelegate.shared?.agents.vorschau = an
-        AppDelegate.shared?.model.update()
+        AppDelegate.shared?.model.kiVorschau(an)
     }
 }
 
@@ -945,7 +951,7 @@ private struct BatteryPane: View {
                     ToggleRow("Warnen", isOn: $warn)
                     if warn {
                         SliderRow("Schwelle", value: $threshold, range: 5...50, step: 5) { "\(Int($0)) %" }
-                        ToggleRow("Ton", isOn: $sound)
+                        ToggleRow("Ton", abspielen: { NSSound(named: "Funk")?.play() }, isOn: $sound)
                     }
                 }
             }
@@ -970,7 +976,7 @@ private struct ConnectivityPane: View {
                     ToggleRow("Bei schwachem Akku warnen", isOn: $warn)
                     if warn {
                         SliderRow("Schwelle", value: $threshold, range: 5...50, step: 5) { "\(Int($0)) %" }
-                        ToggleRow("Ton bei schwachem Akku", isOn: $sound)
+                        ToggleRow("Ton bei schwachem Akku", abspielen: { NSSound(named: "Funk")?.play() }, isOn: $sound)
                     }
                     TilePicker(selection: $style, options: [("3d", "3D-Modell"), ("symbol", "Symbol")]) { v, _ in
                         if v == "3d", let u = AlcoveAnimation.url(produkt: "0x2027", art: .pro) {
@@ -1031,15 +1037,9 @@ private struct LockScreenPane: View {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
                     ToggleRow("Schloss anzeigen", isOn: $lock)
-                }
-            }
-            if enabled {
-                // Wie bei Alcove; beim Einschalten spielt der Ton einmal zur Probe
-                SettingsSection("Töne") {
-                    ToggleRow("Ton beim Entsperren", isOn: $tonEntsperren)
-                        .onChange(of: tonEntsperren) { _, an in if an { SperrTon.entsperren() } }
-                    ToggleRow("Ton beim Sperren", isOn: $tonSperren)
-                        .onChange(of: tonSperren) { _, an in if an { SperrTon.sperren() } }
+                    // Töne wie bei Alcove, direkt beim Sperrbildschirm (Richard 11.12.2026); der Knopf spielt sie zur Probe
+                    ToggleRow("Ton beim Entsperren", abspielen: { SperrTon.entsperren() }, isOn: $tonEntsperren)
+                    ToggleRow("Ton beim Sperren", abspielen: { SperrTon.sperren() }, isOn: $tonSperren)
                 }
             }
         }
@@ -1054,7 +1054,29 @@ private struct TimerPane: View {
     @AppStorage(Pref.timerWiederholen) var wiederholen = true
     @AppStorage(Pref.timerKlingelDauer) var klingelDauer = 30.0
 
-    private static let toene: [(String, String)] = [("", "Stumm")] + KITon.auswahl.map { ($0, $0) }
+    /// „Stumm“, „Wiedergabe stoppen“ (wie beim iPhone), die Töne des Systems und, falls gewählt, der eigene Ton
+    private var toene: [(String, String)] {
+        var l = [("", "Stumm"), (NischeTimer.tonStopp, "Wiedergabe stoppen")] + KITon.auswahl.map { ($0, $0) }
+        if ton.hasPrefix(NischeTimer.eigenerPraefix) {
+            l.append((ton, ((String(ton.dropFirst(NischeTimer.eigenerPraefix.count)) as NSString).lastPathComponent as NSString).deletingPathExtension))
+        }
+        return l
+    }
+    /// Spielt ein Ton (nicht stumm, nicht „Wiedergabe stoppen“)?
+    private var klingt: Bool { !ton.isEmpty && ton != NischeTimer.tonStopp }
+
+    private func tonWaehlen() {
+        let panel = NSOpenPanel()
+        panel.title = "Eigener Klingelton"
+        panel.prompt = "Auswählen"
+        panel.allowedContentTypes = [.audio]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.begin { antwort in
+            guard antwort == .OK, let url = panel.url else { return }
+            if let wert = NischeTimer.eigenenTonSetzen(url) { ton = wert } else { NSSound.beep() }
+        }
+    }
 
     var body: some View {
         SettingsPage {
@@ -1063,22 +1085,27 @@ private struct TimerPane: View {
             }
             if enabled {
                 SettingsSection("Klingeln") {
-                    PickerRow("Ton", selection: $ton, options: Self.toene, menu: true)
+                    PickerRow("Ton",
+                              info: "„Wiedergabe stoppen“ klingelt nicht, sondern hält an, was gerade läuft (Musik, Podcast, Video), wie beim Timer des iPhones. „Eigener Ton …“ nimmt eine Tondatei von dir (MP3, M4A, WAV, AIFF).",
+                              abspielen: klingt ? { NischeTimer.klingeln() } : nil,
+                              selection: $ton, options: toene, menu: true,
+                              zusatz: [("Eigener Ton …", tonWaehlen)])
                         .onChange(of: ton) { _, n in NischeTimer.klingeln(n) }
-                    if !ton.isEmpty {
+                    if klingt {
                         SliderRow("Lautstärke", value: $lautstaerke, range: 0.1...1, step: 0.05) { "\(Int(($0 * 100).rounded())) %" }
                             .onChange(of: lautstaerke) { a, n in
                                 // Vorschau erst, wenn der Wert sich deutlich geändert hat: sonst klingt es beim Ziehen dauernd
                                 if Int(a * 10) != Int(n * 10) { NischeTimer.klingeln() }
                             }
-                    }
-                    ToggleRow("Wiederholen, bis gestoppt", isOn: $wiederholen)
-                    if wiederholen {
-                        SliderRow("Höchstens", value: $klingelDauer, range: 10...120, step: 5) { "\(Int($0)) s" }
+                        ToggleRow("Wiederholen, bis gestoppt", isOn: $wiederholen)
+                        if wiederholen {
+                            SliderRow("Höchstens", value: $klingelDauer, range: 10...120, step: 10) { "\(Int($0)) s" }
+                        }
                     }
                 }
             }
         }
+        .onDisappear { NischeTimer.shared.stopKlang() }
     }
 }
 
@@ -1090,10 +1117,9 @@ private struct DownloadsPane: View {
         Group {
             SettingsSection {
                 MasterToggle(pane: .downloads, isOn: $enabled,
-                             info: "Lädt der Browser etwas in einen der Ordner unten (Safari, Chrome, Arc, Ardia, Helium …), zeigt die Notch es wie AirDrop beim iPhone: links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein weißer Haken. Offen: Name, Größe und Tempo, Stopp bricht ab, Klick zeigt die fertige Datei im Finder.")
-            }
-            if enabled {
-                SettingsSection("Ordner", note: "Die Notch zeigt, was gerade in diese Ordner geladen wird. Ohne eigene Auswahl ist es der Ordner Downloads.") {
+                             info: "Lädt der Browser etwas in einen der Ordner unten (Safari, Chrome, Arc, Ardia, Helium …), zeigt die Notch es wie AirDrop beim iPhone: links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein weißer Haken. Offen: Name, Größe und Tempo, Stopp bricht ab, Klick zeigt die fertige Datei im Finder.\n\nDie Notch zeigt, was gerade in die Ordner darunter geladen wird. Ohne eigene Auswahl ist es der Ordner Downloads.")
+                // Die Ordner stehen direkt beim Schalter, in derselben Karte (Richard 11.12.2026)
+                if enabled {
                     ForEach(ordner, id: \.path) { u in
                         SettingsRow(FileManager.default.displayName(atPath: u.path), subtitle: Self.kurz(u)) {
                             Button("Entfernen") { setzen(ordner.filter { $0 != u }) }
@@ -1138,9 +1164,9 @@ private struct DownloadsPane: View {
     }
 }
 
-/// Kalender 1:1 wie Alcoves Seite „Calendar“ (Richard 10.12.2026): oben Kalender, Zeit vor Termin, Töne, Farbe,
-/// Verhalten und Ansicht; dann „Zeit zu gehen“; die Liste der Kalender je mit „Beide / Live-Aktivität / Große
-/// Ansicht“; unten „Erweiterung“ mit der Vorschau (Quick Peek).
+/// Kalender wie Alcoves Seite „Calendar“ (Richard 10.12.2026): oben Kalender, Zeit vor Termin, Töne, Farbe,
+/// Verhalten und Ansicht; dann „Zeit zu gehen“; was die kleine Anzeige links und rechts zeigt; die Liste der
+/// Kalender je mit „Beide / Live-Aktivität / Große Ansicht“. Die Schnellvorschau ist weg (Richard 11.12.2026).
 private struct CalendarPane: View {
     @ObservedObject private var standort = Standort.shared
     @AppStorage(Pref.enableCalendar) var enabled = true
@@ -1157,18 +1183,27 @@ private struct CalendarPane: View {
     @AppStorage(Pref.leaveDuration) var meldeDauer = 8.0
     @AppStorage(Pref.leaveSound) var losTon = true
     @AppStorage(Pref.leaveTransport) var verkehr = "drive"
-    @AppStorage(Pref.calendarPeek) var peek = true
-    @AppStorage(Pref.peekBefore) var peekVorher = false
-    @AppStorage(Pref.peekStarting) var peekBeginn = true
-    @AppStorage(Pref.calendarPeekDuration) var peekDauer = 4.0
-    @AppStorage(Pref.peekColoredIndicator) var peekFarbig = true
+    @AppStorage(Pref.calendarLinks) var links = "name"
+    @AppStorage(Pref.calendarRechts) var rechts = "rest"
+
+    private static let slots: [(String, String)] = KalenderSlot.allCases.map { ($0.rawValue, $0.titel) }
+    /// Was die andere Seite schon zeigt, ist hier grau. „Uhrzeit und Restzeit“ enthält beide, darum sperrt es
+    /// auch die einzelnen und umgekehrt. „Nichts“ geht auf beiden Seiten.
+    private static func belegt(_ andere: String) -> Set<String> {
+        switch KalenderSlot(rawValue: andere) {
+        case .nichts?, nil: []
+        case .beides?: ["beides", "uhrzeit", "rest"]
+        case .uhrzeit?, .rest?: [andere, "beides"]
+        default: [andere]
+        }
+    }
 
     var body: some View {
         SettingsPage {
             SettingsSection {
                 MasterToggle(pane: .calendar, isOn: $enabled)
                 if enabled {
-                    SliderRow("Zeit vor Termin", value: $before, range: 5...30, step: 5, jederSchritt: true) { "\(Int($0)) m" }
+                    SliderRow("Zeit vor Termin", value: $before, range: 5...30, step: 5) { "\(Int($0)) m" }
                     KalenderTonZeile(title: "Ton bei Kalendertermin", isOn: $sound) { KalenderTon.termin() }
                     KalenderTonZeile(title: "Stündlicher Gong", isOn: $chime) { KalenderTon.gong() }
                     ToggleRow("Kalenderfarbe verwenden", isOn: $color)
@@ -1189,7 +1224,7 @@ private struct CalendarPane: View {
                     }
                     if losgehen {
                         SliderRow("Puffer", value: $puffer, range: 5...15, step: 1) { "\(Int($0)) m" }
-                        SliderRow("Dauer der Meldung", value: $meldeDauer, range: 2...10, step: 1, jederSchritt: true) { "\(Int($0)) s" }
+                        SliderRow("Dauer der Meldung", value: $meldeDauer, range: 2...10, step: 1) { "\(Int($0)) s" }
                         KalenderTonZeile(title: "Ton bei Meldung", isOn: $losTon) { KalenderTon.losgehen() }
                         TilePicker(selection: $verkehr, options: [("drive", "Auto"), ("walk", "Zu Fuß"), ("transit", "ÖPNV")],
                                    dark: false) { v, an in
@@ -1199,28 +1234,13 @@ private struct CalendarPane: View {
                         }
                     }
                 }
-                KalenderListe()
-                SettingsSection("Erweiterung") {
-                    HStack(spacing: 10) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "eyeglasses")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(SettingsPane.calendar.glyphTint)
-                                .frame(width: 18)
-                            Text("Schnellvorschau").font(.system(size: 13.5))
-                        }
-                        Spacer(minLength: 8)
-                        KlackSwitch(isOn: $peek).accessibilityLabel("Schnellvorschau")
-                    }
-                    .padding(.horizontal, SettingsTheme.rowPadding)
-                    .frame(minHeight: SettingsTheme.rowHeight)
-                    if peek {
-                        ToggleRow("Vor Beginn", isOn: $peekVorher)
-                        ToggleRow("Bei Beginn", isOn: $peekBeginn)
-                        SliderRow("Vorschau-Dauer", value: $peekDauer, range: 1...6, step: 1, jederSchritt: true) { "\(Int($0)) s" }
-                        ToggleRow("Farbige Kalendermarkierung", isOn: $peekFarbig)
-                    }
+                // Kleine Anzeige vor und während eines Termins: je Seite wählbar (Richard 11.12.2026)
+                SettingsSection("Anzeige in der Notch",
+                                info: "Vor und während eines Termins zeigt die Notch links und rechts, was du hier wählst. „Uhrzeit“ ist vor dem Termin der Beginn, danach das Ende. „Restzeit“ läuft rückwärts: erst bis zum Beginn, dann bis zum Ende.") {
+                    PickerRow("Linke Seite", selection: $links, options: Self.slots, menu: true, gesperrt: Self.belegt(rechts))
+                    PickerRow("Rechte Seite", selection: $rechts, options: Self.slots, menu: true, gesperrt: Self.belegt(links))
                 }
+                KalenderListe()
             }
         }
         // Alcoves Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) passend runden

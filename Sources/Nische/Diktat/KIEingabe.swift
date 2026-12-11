@@ -220,8 +220,7 @@ struct KISprechenAbschnitt: View {
 
     var body: some View {
         SettingsSection("Mit der KI sprechen",
-                        info: "Wie das Diktat, aber der Text landet direkt im aktuellen Chat der gewählten App, auch wenn sie nicht vorne ist. Ist dort kein Chat offen, beginnt ein neuer. Während du sprichst, leuchtet der Rand der Notch farbig.",
-                        note: an ? hinweis : nil) {
+                        info: "Wie das Diktat, aber der Text landet direkt im aktuellen Chat der gewählten App, auch wenn sie nicht vorne ist. Ist dort kein Chat offen, beginnt ein neuer. Während du sprichst, leuchtet der Rand der Notch farbig.\n\n" + hinweis) {
             ToggleRow("Eingeschaltet", isOn: $an)
             if an {
                 PickerRow("Senden an", selection: $ziel, options: KIEingabe.Ziel.allCases.map { ($0.rawValue, $0.name) }, menu: true)

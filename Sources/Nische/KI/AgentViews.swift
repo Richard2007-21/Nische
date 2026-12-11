@@ -24,8 +24,9 @@ enum KISlotArt: String, CaseIterable {
 enum KISlotFarbe: String, CaseIterable {
     case standard, ki, weiss
     var titel: String { switch self { case .standard: "Standard"; case .ki: "Farbe der KI"; case .weiss: "Weiß" } }
-    static var links: KISlotFarbe { KISlotFarbe(rawValue: Pref.string(Pref.aiLinksFarbe)) ?? .standard }
-    static var rechts: KISlotFarbe { KISlotFarbe(rawValue: Pref.string(Pref.aiRechtsFarbe)) ?? .standard }
+    /// Eine Farbe für beide Seiten (Richard 11.12.2026)
+    static var links: KISlotFarbe { KISlotFarbe(rawValue: Pref.string(Pref.aiFarbe)) ?? .standard }
+    static var rechts: KISlotFarbe { links }
 }
 
 extension Anbieter {

@@ -428,7 +428,7 @@ final class NotchController {
 
         if vertical, model.expanded, wechsel == "vertikal", seitenWechselVertikal(dy) { return }
 
-        if Pref.bool(Pref.swipeToToggle), vertical {
+        if vertical {
             // Mitziehen bis zur Schwelle, dann auslösen
             let p = max(-1, min(1, dy / 40))
             let towardsOpen = !model.expanded && p > 0
@@ -552,13 +552,6 @@ final class NotchController {
         // Gesperrt: Der Sperrbildschirm sieht wie ein Vollbild aus, zählt aber nicht (Sperrbildschirm.swift)
         if model.gesperrt { model.hidden = !Pref.bool(Pref.enableLockScreen); return }
         guard let app = NSWorkspace.shared.frontmostApplication else { model.hidden = false; return }
-        // Beim Spielen ausblenden: App gehört zur Kategorie Spiele
-        if Pref.bool(Pref.hideWhileGaming), let url = app.bundleURL,
-           let cat = Bundle(url: url)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String,
-           cat.contains("games") {
-            if !model.hidden { model.hidden = true }
-            return
-        }
         guard Pref.bool(Pref.hideInFullscreen), let s = screen else { model.hidden = false; return }
         // Zuerst die Bedienungshilfen fragen: Auf Macs mit Notch liegt ein Vollbild-Fenster unter der Notch
         // (y = 33, nicht bildschirmhoch) und sieht dann genauso aus wie ein maximiertes Fenster.

@@ -82,9 +82,15 @@ enum Probe {
         case "update":
             // „update:suchen“, „update:los“ (Über Nische)
             if p.count > 1, p[1] == "los" { NischeUpdate.shared.aktualisieren() } else { NischeUpdate.shared.suchen() }
-        // Kalender ohne echten Termin: „termin:bald“, „termin:jetzt“, „termin:aus“
+        // Kalender ohne echten Termin: „termin:bald“, „termin:jetzt“, „termin:lang“, „termin:aus“ (mit „:peek“ die alte Schnellvorschau)
         case "termin":
-            model.calendar.probe(p.count > 1 ? p[1] : "aus")
+            // „termin:oeffnen“: den nächsten echten Termin in der Kalender-App zeigen (wie ein Klick darauf)
+            if p.count > 1, p[1] == "oeffnen" {
+                if let e = model.calendar.today.first ?? model.calendar.tomorrow.first { CalendarService.oeffnen(e) }
+                else { Probe.log("kalender: kein Termin zum Öffnen") }
+                break
+            }
+            model.calendar.probe(p.count > 1 ? p[1] : "aus", peek: p.count > 2 && p[2] == "peek")
         case "download":
             // „download:stopp“ bricht den neuesten laufenden Download ab (wie der Stopp-Knopf)
             // „download:ordner:<Pfad>“ nimmt genau diesen Ordner (wie in den Einstellungen gewählt), „download:ordner“ wieder Downloads
@@ -180,6 +186,9 @@ enum Probe {
                 let z = p.count > 2 ? p[2] : "ruhe"
                 Diktat.shared.probe(zustand: z == "aufnahme" ? .aufnahme : z == "erkennt" ? .erkennt : .ruhe,
                                     pegel: [0.15, 0.4, 0.75, 0.5, 0.95, 0.6, 0.3, 0.7, 0.2])
+            // „diktat:eigen:<Link>“: eigenes Modell laden wie über das Feld in den Einstellungen
+            case "eigen":
+                Probe.log("diktat eigen: \(DiktatModelle.shared.eigenesLaden(p.dropFirst(2).joined(separator: ":")) ?? "lädt")")
             case "laden", "waehlen", "loeschen", "stopp":
                 let ms = DiktatModelle.shared
                 guard p.count > 2, let m = ms.alle.first(where: { $0.id == p[2] }) else { Probe.log("diktat: Modell unbekannt, es gibt \(ms.alle.map { "\($0.id) (\($0.groesseText))" })"); break }
@@ -215,6 +224,15 @@ enum Probe {
             let t = model.media.track
             Probe.log("stand titel=\(t?.title ?? "–") app=\(t?.bundleID ?? "–") playing=\(t?.playing ?? false) pos=\(Int(t?.elapsed(at: Date()) ?? -1)) dauer=\(Int(t?.duration ?? -1)) cover=\(model.media.artwork != nil) stern=\(model.media.favorite.map { "\($0)" } ?? "–")", privat: true)
         case "cover":
+            // „cover:<Pfad>“: dieses Bild als Cover (prüft auch die beiden Farben für „Verlauf“)
+            if p.count > 1, let bild = NSImage(contentsOfFile: p[1...].joined(separator: ":")) {
+                model.media.probeArtwork(bild)
+                func rgb(_ c: Color) -> String {
+                    NSColor(c).usingColorSpace(.deviceRGB).map { String(format: "%.2f/%.2f/%.2f", $0.redComponent, $0.greenComponent, $0.blueComponent) } ?? "–"
+                }
+                Probe.log("cover farbig=\(rgb(model.media.artworkColor)) verlauf=\(model.media.artworkVerlauf.map(rgb).joined(separator: " → "))")
+                break
+            }
             // Einfarbiges Testbild, jedes Mal eine andere Farbe
             coverTurn += 1
             let img = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { r in

@@ -1,17 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Titel ohne Zusätze wie „(feat. …)“, „- Remastered 2011“ oder „[Official Video]“
-func cleanTitle(_ s: String) -> String {
-    guard Pref.bool(Pref.hideTitleExtras) else { return s }
-    var t = s
-    for p in [#"\s*[\(\[][^\)\]]*(feat\.|ft\.|official|video|audio|lyric|remaster|live|version|edit)[^\)\]]*[\)\]]"#,
-              #"\s+-\s+.*(remaster|version|edit|mix|live).*$"#] {
-        t = t.replacingOccurrences(of: p, with: "", options: [.regularExpression, .caseInsensitive])
-    }
-    return t.isEmpty ? s : t
-}
-
 struct Track: Equatable {
     var title: String
     var artist: String
@@ -52,6 +41,8 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var track: Track?
     @Published private(set) var artwork: NSImage?
     @Published private(set) var artworkColor: Color = .white
+    /// Zwei Farben des Covers für den Farbverlauf (Einstellung „Verlauf“, wie Alcoves „Gradient“)
+    @Published private(set) var artworkVerlauf: [Color] = [.white, .white]
     /// Wird bei jedem Titelwechsel hochgezählt (für die Cover-Drehung).
     @Published private(set) var trackChange = 0
     /// Wann zuletzt abgespielt wurde (für die Ruhedauer nach dem Pausieren)
@@ -60,7 +51,12 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var favorite: Bool?
 
     /// Nur für den Probelauf (`--probe`): ein anderes Cover einsetzen, um die Wende-Animation aufzunehmen.
-    func probeArtwork(_ image: NSImage?) { artwork = image }
+    func probeArtwork(_ image: NSImage?) {
+        artwork = image
+        if let image, let c = image.averageColor {
+            artworkColor = Color(nsColor: c); artworkVerlauf = image.verlaufsfarben(grund: c).map { Color(nsColor: $0) }
+        }
+    }
     /// Nur für `--render`: Player wie bei Apple Podcasts zeigen
     func probePodcast() { podcast = true; podcastRate = track?.preferredRate ?? 1 }
 
@@ -198,11 +194,12 @@ final class NowPlayingService: ObservableObject {
                 lastArtworkHash = art.key
                 artwork = art.image
                 artworkColor = Color(nsColor: art.color)
+                artworkVerlauf = art.verlauf.map { Color(nsColor: $0) }
             }
         } else if let key = p["artworkKey"] as? Int, key == lastArtworkHash {
             // Unverändertes Cover
         } else if changed {
-            artwork = nil; lastArtworkHash = nil; artworkColor = .white
+            artwork = nil; lastArtworkHash = nil; artworkColor = .white; artworkVerlauf = [.white, .white]
         }
     }
 
@@ -406,7 +403,7 @@ final class NowPlayingService: ObservableObject {
             if let art { p["artworkKey"] = art.key }
             // Kein Cover für diesen Titel: das (vorläufig behaltene) alte nicht stehen lassen
             if art == nil, p["artworkKey"] == nil, self.lastArtworkHash != nil, self.appArtwork?.id != state.id {
-                self.artwork = nil; self.lastArtworkHash = nil; self.artworkColor = .white
+                self.artwork = nil; self.lastArtworkHash = nil; self.artworkColor = .white; self.artworkVerlauf = [.white, .white]
             }
             self.apply(p, prepared: art)
             self.favorite = state.favorite
@@ -480,6 +477,13 @@ final class NowPlayingService: ObservableObject {
 
     /// Nach Play/Pause der erwartete Zustand, bis die Quelle ihn bestätigt (siehe `apply`)
     private var erwartet: (playing: Bool, identity: String, bis: Date)?
+
+    /// Anhalten, was gerade läuft (Timer mit „Wiedergabe stoppen“). Kennt Nische keinen laufenden Titel,
+    /// geht „Pause“ trotzdem an „Jetzt läuft“ des Systems.
+    func pause() {
+        guard let t = track else { send(1); return }
+        if t.playing { togglePlayPause() }
+    }
 
     func togglePlayPause() {
         // Gezielt Abspielen (0) oder Pause (1): Umschalten (2) bieten nicht alle Quellen an (YouTube in Safari)
@@ -568,6 +572,53 @@ extension NSImage {
         // (an zwei Covern mit Alcove abgeglichen, z. B. Mittel 195/68/59 → Alcove 212/56/31)
         return NSColor(hue: h, saturation: min(s * 1.25, 1), brightness: min(max(b * 1.09, 0.75), 0.84), alpha: 1)
     }
+
+    /// Zwei Farben des Covers für den Farbverlauf (wie Alcoves „Gradient“): die beiden kräftigsten Farbtöne, die
+    /// sich deutlich unterscheiden. Hat das Cover nur einen Farbton, `grund` und ein Nachbarton davon (bei grauen
+    /// Covern ein helleres Grau).
+    func verlaufsfarben(grund: NSColor) -> [NSColor] {
+        let e = grund.usingColorSpace(.deviceRGB) ?? grund
+        var h1: CGFloat = 0, s1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        e.getHue(&h1, saturation: &s1, brightness: &b1, alpha: &a1)
+        let ersatz = [grund, s1 < 0.12 ? NSColor(white: min(1, b1 + 0.12), alpha: 1)
+            : NSColor(hue: (h1 + 0.1).truncatingRemainder(dividingBy: 1), saturation: max(0.45, s1 * 0.85), brightness: min(0.95, b1 + 0.08), alpha: 1)]
+        let n = 16
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return ersatz }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        // Zwölf Töpfe rund um den Farbkreis; jeder Bildpunkt zählt mit Sättigung × Helligkeit
+        let toepfe = 12
+        var gewicht = [Double](repeating: 0, count: toepfe)
+        var sinus = [Double](repeating: 0, count: toepfe), cosinus = [Double](repeating: 0, count: toepfe)
+        var saettigung = [Double](repeating: 0, count: toepfe)
+        var summe = 0.0
+        for i in 0..<(n * n) {
+            let r = Double(px[i * 4]) / 255, g = Double(px[i * 4 + 1]) / 255, b = Double(px[i * 4 + 2]) / 255
+            let mx = max(r, g, b), mn = min(r, g, b), d = mx - mn
+            guard mx > 0.2, d / mx > 0.2 else { continue }
+            var h = mx == r ? (g - b) / d : mx == g ? 2 + (b - r) / d : 4 + (r - g) / d
+            h = (h / 6).truncatingRemainder(dividingBy: 1); if h < 0 { h += 1 }
+            let w = (d / mx) * mx
+            let t = min(toepfe - 1, Int(h * Double(toepfe)))
+            gewicht[t] += w; sinus[t] += sin(h * 2 * .pi) * w; cosinus[t] += cos(h * 2 * .pi) * w
+            saettigung[t] += (d / mx) * w
+            summe += w
+        }
+        func ton(_ t: Int) -> Double { let h = atan2(sinus[t], cosinus[t]) / (2 * .pi); return h < 0 ? h + 1 : h }
+        // Kräftig und auf Schwarz gut sichtbar, wie die eine Farbe bei „Farbig“
+        func farbe(_ t: Int) -> NSColor {
+            NSColor(hue: CGFloat(ton(t)), saturation: CGFloat(min(max(saettigung[t] / gewicht[t] * 1.15, 0.45), 1)), brightness: 0.86, alpha: 1)
+        }
+        let starke = (0..<toepfe).filter { gewicht[$0] > summe * 0.06 }.sorted { gewicht[$0] > gewicht[$1] }
+        guard let erster = starke.first,
+              let zweiter = starke.dropFirst().first(where: { min(abs(ton($0) - ton(erster)), 1 - abs(ton($0) - ton(erster))) > 0.09 })
+        else { return ersatz }
+        return [farbe(erster), farbe(zweiter)]
+    }
 }
 
 
@@ -575,6 +626,7 @@ struct PreparedArtwork: @unchecked Sendable {
     let key: Int
     let image: NSImage
     let color: NSColor
+    let verlauf: [NSColor]
 }
 
 /// Zerlegt den Datenstrom des Adapters zeilenweise, außerhalb des Hauptthreads.
@@ -593,7 +645,8 @@ final class StreamParser: @unchecked Sendable {
 
     static func decodeArtwork(_ b64: String) -> PreparedArtwork? {
         guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), let img = NSImage(data: data) else { return nil }
-        return PreparedArtwork(key: artworkKey(b64), image: img, color: img.averageColor ?? .white)
+        let farbe = img.averageColor ?? .white
+        return PreparedArtwork(key: artworkKey(b64), image: img, color: farbe, verlauf: img.verlaufsfarben(grund: farbe))
     }
 
     func feed(_ d: Data, emit: ([String: Any], PreparedArtwork?) -> Void) {

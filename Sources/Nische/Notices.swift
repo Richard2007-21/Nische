@@ -7,6 +7,24 @@ import CoreAudio
 struct Notice: Equatable {
     /// Breite eines Flügels: so breit, dass der Name ganz passt (mindestens wie die HUDs)
     var wing: CGFloat {
+        // Akku: nur so breit, wie das Gezeigte braucht (Richard 11.12.2026: sah mit ausgeblendetem Namen und
+        // Prozent riesig aus). Beide Flügel sind gleich breit, die Notch wächst also symmetrisch.
+        if case .battery(let level, _) = trailing {
+            func breite(_ s: String) -> CGFloat {
+                ceil((s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width)
+            }
+            let akku = BatteryGlyph.breite + 11.5 + 6
+            let prozent = breite("\(level) %") + 2
+            switch (akkuName, akkuProzent) {
+            // Name links, Prozent und Akku rechts
+            case (true, true): return min(150, max(breite(label) + 12 + 8, prozent + 5 + akku))
+            case (true, false): return min(150, max(breite(label) + 12 + 8, akku))
+            // Ohne Name: Prozent links, Akku rechts
+            case (false, true): return max(prozent + 12 + 6, akku)
+            // Nur der Akku
+            case (false, false): return akku
+            }
+        }
         // Nur Symbol und Haken (z. B. kopiert): direkt neben der Notch, nicht breiter
         if label.isEmpty, case .haken = trailing { return 34 }
         if label.isEmpty, case .symbol = trailing { return 34 }
@@ -48,6 +66,9 @@ struct Notice: Equatable {
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
     /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
     var ohneSymbol: Bool { isBattery }
+    /// Akku: Name und Prozent zeigen? (Einstellungen → Akku)
+    var akkuName: Bool { !label.isEmpty && !Pref.bool(Pref.hideBatteryLabel) }
+    var akkuProzent: Bool { !Pref.bool(Pref.hideBatteryPercentage) }
 }
 
 // MARK: - Akku
@@ -115,7 +136,7 @@ final class BatteryWatcher {
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         let level = Self.read()?.level ?? 0
         onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? "Stromsparmodus" : "Stromsparmodus aus",
-                         tint: Self.farbe(level: level, sonst: .white), trailing: .battery(level: level, charging: Self.read()?.charging ?? false)))
+                         tint: Self.farbe(level: level, sonst: .white), trailing: .battery(level: level, charging: Self.read()?.plugged ?? false)))
     }
 
     /// Farbe des Akkus wie beim iPhone (Richard 07.12.2026): Stromsparmodus an → immer gelb. Rot nur bei wenig Akku
@@ -207,11 +228,17 @@ struct NoticeView: View {
                         .symbolEffect(.bounce, value: notice.fokus ? notice.id : nil)
                         .frame(width: 18)
                 }
-                if !notice.label.isEmpty, !(notice.isBattery && Pref.bool(Pref.hideBatteryLabel)) {
+                if !notice.label.isEmpty, !notice.isBattery || notice.akkuName {
                     Text(notice.label)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
+                } else if case .battery(let level, _) = notice.trailing, notice.akkuProzent {
+                    // Ohne Name steht die Zahl links und der Akku allein rechts: so bleibt die Meldung schmal
+                    Text("\(level) %")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(notice.tint)
+                        .lineLimit(1).fixedSize()
                 }
             }
             .padding(.leading, notice.ohneSymbol ? 12 : 9)
@@ -222,7 +249,7 @@ struct NoticeView: View {
                 case .battery(let level, let charging):
                     // Wie auf dem iPhone: Zahl und Akku beide in der Farbe des Zustands
                     HStack(spacing: 5) {
-                        if !Pref.bool(Pref.hideBatteryPercentage) {
+                        if notice.akkuProzent, notice.akkuName {
                             Text("\(level) %")
                                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(notice.tint)
@@ -258,8 +285,10 @@ struct NoticeView: View {
 struct BatteryGlyph: View {
     let level: Int
     let tint: Color
-    /// Lädt: Blitz im Akku wie bei iOS
+    /// Am Strom: Blitz im Akku wie bei iOS
     var charging = false
+    /// Breite samt Pol
+    static let breite: CGFloat = 25.5
 
     var body: some View {
         HStack(spacing: 1) {

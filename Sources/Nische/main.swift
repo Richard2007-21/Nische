@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotchTasten.shared.zeigerDarueber = { [weak self] in self?.controller?.zeigerDarueber ?? false }
         if !CommandLine.arguments.contains("--probe") { NotchTasten.shared.start() }
         // Abgelaufen: Die Notch zeigt selbst „Timer“ mit Neustart und X (Activity .timerAlarm)
+        NischeTimer.shared.wiedergabeStoppen = { [weak self] in self?.model.media.pause() }
         battery.onNotice = { [weak self] n in self?.model.showNotice(n, duration: 4) }
         battery.start()
         // Downloads aus dem Browser (Downloads.swift): Fortschritt der Dateien im Ordner Downloads abonnieren
