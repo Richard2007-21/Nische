@@ -215,7 +215,7 @@ enum RenderCheck {
             }
         }
         d.set(true, forKey: Pref.pomodoroAn)
-        shot("t1-stellen-pomodoro", TimerStellenView(model: model, notch: notch), 345, notch.height + 143)
+        shot("t1-stellen-pomodoro", TimerStellenView(model: model, notch: notch, pomodoro: true), 345, notch.height + 143)
         let t = NischeTimer.shared
         t.starten(25 * 60, pomodoro: true)
         shot("t2-lauf-sitzung", TimerLaufView(notch: notch), 345, notch.height + 143)

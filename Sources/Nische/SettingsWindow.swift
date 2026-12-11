@@ -1190,7 +1190,7 @@ private struct TimerPane: View {
             }
             if enabled {
                 SettingsSection(L("Pomodoro")) {
-                    ToggleRow(L("Pomodoro-Timer"), info: L("In der geöffneten Notch stehen dann links und rechts neben der Kamera Pause und Sitzungen. Das Lineal stellt die Arbeitszeit. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
+                    ToggleRow(L("Pomodoro-Timer"), info: L("Eine eigene Seite „Pomodoro“ in der geöffneten Notch, zusätzlich zum Timer. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
                 }
                 SettingsSection(L("Klingeln")) {
                     PickerRow(L("Ton"),

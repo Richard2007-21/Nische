@@ -604,6 +604,8 @@ struct ExpandedView: View {
                 }
         case .timer:
             TimerSeite(model: model, notch: model.notchSize)
+        case .pomodoro:
+            TimerSeite(model: model, notch: model.notchSize, pomodoro: true)
         case .download:
             DownloadSeite(notch: model.notchSize)
         case .kalender:

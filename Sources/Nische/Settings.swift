@@ -96,6 +96,8 @@ enum Pref {
     static let pomodoroAn = "pomodoroAn"
     static let pomodoroPause = "pomodoroPause"
     static let pomodoroSitzungen = "pomodoroSitzungen"
+    /// Zuletzt gestartete Arbeitszeit des Pomodoro (Sekunden), so steht sein Lineal beim nächsten Mal
+    static let pomodoroArbeit = "pomodoroArbeit"
     /// Farbe des Fortschrittsbalkens im Player: mono, artwork (eine Farbe des Covers), gradient (Verlauf aus zwei)
     static let nowPlayingColor = "nowPlayingColor"
     /// Farbe der Wellenform, gleiche Werte; einzeln wählbar (Richard 11.12.2026), vorher galt `nowPlayingColor` für beides

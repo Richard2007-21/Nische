@@ -25,6 +25,17 @@ final class NischeTimer: ObservableObject {
     }
     /// Eingestellter, noch nicht gestarteter Wert: bleibt beim Wechsel zu einer anderen Funktion erhalten
     var entwurf: TimeInterval?
+    /// Dasselbe für die Seite „Pomodoro“: zuletzt gestartete Arbeitszeit (Standard 25 Minuten) und Entwurf
+    var pomodoroArbeit: TimeInterval {
+        get { let d = UserDefaults.standard.double(forKey: Pref.pomodoroArbeit); return d > 0 ? d : 25 * 60 }
+        set { UserDefaults.standard.set(newValue, forKey: Pref.pomodoroArbeit) }
+    }
+    var pomodoroEntwurf: TimeInterval?
+
+    /// Wert, auf dem das Lineal der Seite steht
+    func gestellt(pomodoro: Bool) -> TimeInterval {
+        pomodoro ? pomodoroEntwurf ?? pomodoroArbeit : entwurf ?? letzteDauer
+    }
     /// „Wiedergabe stoppen“ statt Klingeln: hält an, was gerade läuft (setzt main.swift)
     var wiedergabeStoppen: () -> Void = {}
     /// Statt eines Tons: beim Ablauf die Wiedergabe stoppen (wie „Wiedergabe stoppen“ beim Timer des iPhones)
@@ -99,8 +110,8 @@ final class NischeTimer: ObservableObject {
 
     private func pomodoroStarten(_ p: Pomodoro) {
         klingelnBeenden()
-        letzteDauer = p.arbeit
-        entwurf = nil
+        pomodoroArbeit = p.arbeit
+        pomodoroEntwurf = nil
         var p = p; p.sitzung = 1; p.pause = false
         pomodoro = p; letzterPomodoro = p
         Probe.log("timer: Pomodoro \(Int(p.arbeit)) s, Pause \(Int(p.pauseDauer)) s, \(p.von) Sitzungen")

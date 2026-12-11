@@ -270,6 +270,7 @@ final class NotchModel: ObservableObject {
             switch aktuelleSeite {
             case .media: return "media"
             case .timer: return "timer"
+            case .pomodoro: return "pomodoro"
             case .ai: return "ai"
             case .download: return "download"
             case .plugin(let id): return "plugin:" + id
@@ -279,7 +280,7 @@ final class NotchModel: ObservableObject {
         }
         switch shown {
         case .media, .track: return "media"
-        case .timer: return "timer"
+        case .timer: return NischeTimer.shared.pomodoro != nil ? "pomodoro" : "timer"
         case .ai, .aiDemo: return "ai"
         case .download: return "download"
         case .termin: return "kalender"
@@ -322,7 +323,8 @@ final class NotchModel: ObservableObject {
         // Downloads wie AirDrop beim iPhone: sofort zu sehen, auch vor Timer und Musik (Richard 10.12.2026)
         if Pref.bool(Pref.downloadsAn), DownloadWaechter.shared.zeigen, !isDismissed(.download), !aus("download") { return .download }
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
-        if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer), !aus("timer") { return .timer }
+        if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer),
+           !aus(NischeTimer.shared.pomodoro != nil ? "pomodoro" : "timer") { return .timer }
         // Termin bald oder gerade
         if Pref.bool(Pref.enableCalendar), calendar.aktiv != nil, !isDismissed(.termin), !aus("kalender") {
             if !showsCompactMedia || calendar.aktiv.map({ $0.start > Date() }) == true { return .termin }
@@ -706,7 +708,7 @@ final class NotchModel: ObservableObject {
     }
 
     /// Was die geöffnete Notch zeigt. Beim Öffnen festgelegt: das, was gerade kompakt zu sehen war.
-    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, download, rest }
+    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, pomodoro, download, rest }
     /// Während auf dem Timer-Lineal gezogen wird: Notch nicht schließen, auch wenn der Zeiger sie verlässt
     var festhalten = false
     @Published private(set) var openSource = OpenSource.rest
@@ -739,6 +741,7 @@ final class NotchModel: ObservableObject {
         case .media: Pref.bool(Pref.enableNowPlaying)
         case .kalender: Pref.bool(Pref.enableCalendar) && calendar.authorized
         case .timer: Pref.bool(Pref.timerAn)
+        case .pomodoro: Pref.bool(Pref.timerAn) && Pref.bool(Pref.pomodoroAn)
         case .download: Pref.bool(Pref.downloadsAn)
         case .ai, .plugin: true
         case .rest: false
@@ -751,7 +754,8 @@ final class NotchModel: ObservableObject {
         case .media: media.track != nil
         case .ai: !agents.relevant.isEmpty
         case .kalender: !calendar.today.isEmpty || !calendar.tomorrow.isEmpty
-        case .timer: NischeTimer.shared.aktiv
+        case .timer: NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro == nil
+        case .pomodoro: NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro != nil
         case .download: !DownloadWaechter.shared.eintraege.isEmpty
         case .plugin(let id): PluginHost.shared.aktivitaeten[id]?.expanded != nil
         case .rest: false
@@ -806,7 +810,11 @@ final class NotchModel: ObservableObject {
     private func sourceForOpening() -> OpenSource {
         switch shown {
         case .media, .track: return .media
-        case .timer, .timerAlarm: return .timer
+        // Ein laufender (bzw. eben fertiger) Pomodoro öffnet seine eigene Seite
+        case .timer, .timerAlarm:
+            let t = NischeTimer.shared
+            let pomodoro = shown == .timer ? t.pomodoro != nil : t.letzterPomodoro != nil
+            return pomodoro && moeglich(.pomodoro) ? .pomodoro : .timer
         case .download: return .download
         case .termin: return moeglich(.kalender) ? .kalender : .rest
         case .ai, .peek, .aiDemo: return agents.relevant.isEmpty ? .rest : .ai

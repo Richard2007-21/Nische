@@ -24,7 +24,7 @@ enum Funktionen {
     /// wie der Schalter auf ihrer eigenen Seite (Jetzt läuft, KI-Status, Kalender, Timer).
     static let schalter: [(id: String, pref: String)] = [
         ("media", Pref.enableNowPlaying), ("ai", Pref.aiEnabled), ("kalender", Pref.enableCalendar), ("timer", Pref.timerAn),
-        ("download", Pref.downloadsAn),
+        ("download", Pref.downloadsAn), ("pomodoro", Pref.pomodoroAn),
     ]
 
     static func liste() -> [FunktionEintrag] {
@@ -110,7 +110,7 @@ enum Funktionen {
     /// Eingebaute Funktionen und eingeschaltete Plugins
     static func verfuegbareIDs() -> [String] {
         let host = PluginHost.shared
-        return ["media", "ai", "kalender", "timer", "download"] + host.plugins.filter { host.istAn($0) }.map { "plugin:" + $0.id }
+        return ["media", "ai", "kalender", "timer", "pomodoro", "download"] + host.plugins.filter { host.istAn($0) }.map { "plugin:" + $0.id }
     }
 
     /// Wie Nische sich bisher verhielt: Musik, KI und Plugins nur wenn aktiv, Kalender und Timer immer
@@ -118,6 +118,7 @@ enum Funktionen {
         switch id {
         case "kalender": FunktionEintrag(id: id, modus: .immer, taste: "k")
         case "timer": FunktionEintrag(id: id, modus: .immer, taste: "t")
+        case "pomodoro": FunktionEintrag(id: id, modus: .immer, taste: "p")
         case "media": FunktionEintrag(id: id, modus: .aktiv, taste: "m")
         default: FunktionEintrag(id: id, modus: .aktiv, taste: nil)
         }
@@ -129,6 +130,7 @@ enum Funktionen {
         case "ai": return .ai
         case "kalender": return .kalender
         case "timer": return .timer
+        case "pomodoro": return .pomodoro
         case "download": return .download
         default:
             guard id.hasPrefix("plugin:") else { return nil }
@@ -142,6 +144,7 @@ enum Funktionen {
         case .ai: "ai"
         case .kalender: "kalender"
         case .timer: "timer"
+        case .pomodoro: "pomodoro"
         case .download: "download"
         case .plugin(let p): "plugin:" + p
         case .rest: nil
@@ -154,6 +157,7 @@ enum Funktionen {
         case "ai": return "KI"
         case "kalender": return L("Kalender")
         case "timer": return L("Timer")
+        case "pomodoro": return "Pomodoro"
         case "download": return L("Downloads")
         default:
             let p = String(id.dropFirst(7))
@@ -167,6 +171,7 @@ enum Funktionen {
         case "ai": return "text.bubble.fill"
         case "kalender": return KalenderIcon.name
         case "timer": return UhrIcon.name
+        case "pomodoro": return "repeat"
         case "download": return SettingsPane.downloads.symbol
         default:
             let p = String(id.dropFirst(7))
@@ -180,6 +185,7 @@ enum Funktionen {
         case "ai": return SettingsPane.ai.tint
         case "kalender": return SettingsPane.calendar.tint
         case "timer": return Color(red: 0.98, green: 0.62, blue: 0.2)
+        case "pomodoro": return Color(red: 0.94, green: 0.36, blue: 0.26)
         case "download": return SettingsPane.downloads.tint
         default:
             let p = String(id.dropFirst(7))

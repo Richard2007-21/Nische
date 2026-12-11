@@ -20,9 +20,15 @@ struct TimerStellenView: View {
     @ObservedObject var timer = NischeTimer.shared
     let model: NotchModel
     let notch: CGSize
+    /// Eigene Seite „Pomodoro“ (Richard 11.12.2026): Lineal für die Arbeitszeit, Pause und Sitzungen neben der Kamera
+    let pomodoro: Bool
 
-    @State private var wert: Double = NischeTimer.shared.entwurf ?? NischeTimer.shared.letzteDauer
-    @AppStorage(Pref.pomodoroAn) private var pomodoroAn = false
+    @State private var wert: Double
+
+    init(model: NotchModel, notch: CGSize, pomodoro: Bool = false) {
+        self.model = model; self.notch = notch; self.pomodoro = pomodoro
+        _wert = State(initialValue: NischeTimer.shared.gestellt(pomodoro: pomodoro))
+    }
     /// Sekundenanteil des eingestellten Werts (beim Ziehen 0: grob rastet auf volle Minuten)
     @State private var versatz: Double = 0
     @State private var zoom: Double = 0
@@ -62,8 +68,8 @@ struct TimerStellenView: View {
             }
             .frame(height: 56)
             HStack(alignment: .center) {
-                Button { timer.starten(gerastert, pomodoro: pomodoroAn); Haptics.tap() } label: {
-                    Text(pomodoroAn ? L("Pomodoro starten") : L("Timer starten"))
+                Button { timer.starten(gerastert, pomodoro: pomodoro); Haptics.tap() } label: {
+                    Text(pomodoro ? L("Pomodoro starten") : L("Timer starten"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(timerOrange)
                         .padding(.horizontal, 13).frame(height: 30)
@@ -83,7 +89,7 @@ struct TimerStellenView: View {
         }
         // Pomodoro: Pause und Sitzungen links und rechts neben der Kamera (Richard 11.12.2026: unten war es zu eng)
         .overlay(alignment: .top) {
-            if pomodoroAn {
+            if pomodoro {
                 let ohr = max(0, (345 - notch.width) / 2)
                 HStack(spacing: 0) {
                     PomodoroWahl.Pause().frame(width: ohr, height: notch.height).offset(x: 3)
@@ -93,7 +99,7 @@ struct TimerStellenView: View {
                 .transition(.opacity)
             }
         }
-        .onAppear { wert = timer.entwurf ?? timer.letzteDauer; versatz = wert.truncatingRemainder(dividingBy: 60) }
+        .onAppear { wert = timer.gestellt(pomodoro: pomodoro); versatz = wert.truncatingRemainder(dividingBy: 60) }
         // Abgebrochenes Ziehen sauber beenden, sonst bliebe die Notch festgehalten
         .onChange(of: gedrueckt) { _, an in if !an, start != nil { beenden(schwung: 0) } }
         .onDisappear {
@@ -170,7 +176,7 @@ struct TimerStellenView: View {
         let ziel = einrasten(wert - schwung, raster)
         versatz = ziel.truncatingRemainder(dividingBy: 60)
         start = nil
-        timer.entwurf = ziel
+        if pomodoro { timer.pomodoroEntwurf = ziel } else { timer.entwurf = ziel }
         Probe.log("Lineal: \(Int(ziel)) s")
         withAnimation(.spring(duration: 0.5, bounce: 0)) { wert = ziel }
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { zoom = 0; ziehen = false; spur = 0 }
@@ -369,21 +375,25 @@ struct TimerSeite: View {
     @ObservedObject var timer = NischeTimer.shared
     let model: NotchModel
     let notch: CGSize
+    /// Seite „Pomodoro“ statt „Timer“: Jede Seite zeigt nur ihren eigenen laufenden Timer, sonst das Lineal
+    var pomodoro = false
+
+    private var laeuft: Bool { timer.aktiv && (timer.pomodoro != nil) == pomodoro }
 
     var body: some View {
         // Die Überblendung „Stellen ↔ läuft“ gehört an die beiden Ansichten im ZStack, nicht an die Seite selbst:
         // Sonst ersetzt sie beim Wischen das seitliche Schieben (ExpandedView), und der Timer blendet nur aus,
         // statt wie Musik und Kalender hinauszugleiten (Richards Aufnahme, 09.12.2026).
         ZStack(alignment: .top) {
-            if timer.aktiv {
+            if laeuft {
                 TimerLaufView(notch: notch)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
-                TimerStellenView(model: model, notch: notch)
+                TimerStellenView(model: model, notch: notch, pomodoro: pomodoro)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
-        .animation(.spring(duration: 0.35, bounce: 0.1), value: timer.aktiv)
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: laeuft)
     }
 }
 

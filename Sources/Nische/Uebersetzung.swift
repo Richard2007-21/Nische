@@ -2,6 +2,7 @@
 /// Erzeugt aus Desktop/Ki/Nische-Sprache/en.json; neue Texte einfach hier ergänzen.
 enum Uebersetzung {
     static let englisch: [String: String] = [
+        "Eine eigene Seite „Pomodoro“ in der geöffneten Notch, zusätzlich zum Timer. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer.": "A separate “Pomodoro” page in the open notch, in addition to the timer. The ruler sets the work time; break and sessions sit left and right of the camera. After each session the break starts on its own, then the next session, each with a short sound. After the last session it rings like the regular timer.",
         "PAUSE": "BREAK",
         "SITZUNGEN": "SESSIONS",
         " %@ Commits im Projekt sind noch nicht auf GitHub (git push).": " %@ commits in the project aren't on GitHub yet (git push).",

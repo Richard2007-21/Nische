@@ -488,7 +488,7 @@ final class NotchController {
 
     /// Steht die Timer-Seite zum Stellen offen (und bei „horizontal“ der Zeiger auf dem Lineal)?
     private func linealWischbar(_ wechsel: String) -> Bool {
-        guard model.expanded, model.aktuelleSeite == .timer, !NischeTimer.shared.aktiv, LinealWisch.bewegen != nil else { return false }
+        guard model.expanded, [.timer, .pomodoro].contains(model.aktuelleSeite), !NischeTimer.shared.aktiv, LinealWisch.bewegen != nil else { return false }
         if wechsel != "horizontal" { return true }
         guard let r = LinealWisch.rahmen else { return false }
         // Zeiger in Fensterkoordinaten (unten links) → SwiftUI (oben links). Vom Zeiger aus gerechnet, nicht vom
