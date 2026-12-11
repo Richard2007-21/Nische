@@ -205,7 +205,6 @@ final class FokusWaechter: ObservableObject {
         // Wechsel von einem Fokus direkt zum nächsten: nur „An“ für den neuen
         if let f {
             onNotice?(Self.meldung(f, an: true))
-            if Pref.bool(Pref.focusSleepSound), f.kennung.contains("sleep") { NSSound(named: "Blow")?.play() }
         } else if let alt = vorher ?? zuletzt {
             onNotice?(Self.meldung(alt, an: false))
         }
@@ -217,12 +216,6 @@ final class FokusWaechter: ObservableObject {
                       tint: an ? f.farbe : grau,
                       trailing: .farbtext(an ? "An" : "Aus", an ? f.farbe : grau),
                       fokus: true)
-    }
-
-    /// Darf diese Mitteilung während eines Fokus erscheinen? (Einstellungen → Fokus → Erlaubte Mitteilungen)
-    func erlaubt(_ art: String) -> Bool {
-        guard aktiv != nil, Pref.bool(Pref.enableFocus) else { return true }
-        return UserDefaults.standard.object(forKey: "focusAllow." + art) as? Bool ?? true
     }
 }
 
@@ -239,18 +232,5 @@ private final class ZeilenLeser: @unchecked Sendable {
             puffer.removeSubrange(puffer.startIndex...i)
         }
         return aus
-    }
-}
-
-/// Symbol des Fokus statt der Wellenform (Einstellung „Wellenform während Fokus ersetzen“)
-struct FokusSymbol: View {
-    @ObservedObject var fokus = FokusWaechter.shared
-    var body: some View {
-        if let f = fokus.aktiv {
-            Image(systemName: f.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(f.farbe)
-                .contentTransition(.symbolEffect(.replace))
-        }
     }
 }

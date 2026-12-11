@@ -130,7 +130,23 @@ final class DiktatAufnahme: @unchecked Sendable {
 
     static var erlaubt: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
 
-    func start() throws {
+    /// Starten und Stoppen laufen nacheinander auf einem eigenen Faden: Das Mikrofon zu öffnen dauert spürbar
+    /// (eingebaut etwa 0,1 bis 0,3 s, mit Bluetooth länger) und hielt vorher den Hauptfaden an, bevor die Notch
+    /// überhaupt reagierte (Richard 11.12.2026: Die Animation beim Start des Diktats hakt).
+    private let queue = DispatchQueue(label: "Nische.DiktatAufnahme", qos: .userInteractive)
+
+    /// Mikrofon im Hintergrund öffnen; `fertig` kommt auf dem Hauptfaden (nil = läuft)
+    func start(fertig: @escaping @Sendable (Error?) -> Void) {
+        queue.async {
+            let t0 = Date()
+            var fehler: Error?
+            do { try self.oeffnen() } catch { fehler = error }
+            Probe.logAnywhere("diktat mikrofon \(fehler == nil ? "offen" : "fehler") nach \(String(format: "%.0f", Date().timeIntervalSince(t0) * 1000)) ms")
+            DispatchQueue.main.async { fertig(fehler) }
+        }
+    }
+
+    private func oeffnen() throws {
         // Jedes Mal ein frisches Gerät: Nach einem Wechsel der Ein- oder Ausgabe (AirPods) bliebe ein altes stumm
         let engine = AVAudioEngine()
         let ein = engine.inputNode
@@ -166,15 +182,31 @@ final class DiktatAufnahme: @unchecked Sendable {
         lock.lock(); toene.append(contentsOf: teil); lock.unlock()
     }
 
-    /// Aufnahme beenden und die Töne herausgeben
+    /// Aufnahme verwerfen, ohne darauf zu warten (Abbruch, oder das Mikrofon war noch gar nicht offen):
+    /// Sonst stünde der Hauptfaden, bis das Mikrofon fertig geöffnet ist (gemessen 0,36 s).
+    func verwerfen() {
+        queue.async {
+            self.engine?.inputNode.removeTap(onBus: 0)
+            self.engine?.stop()
+            self.engine = nil
+            self.converter = nil
+            self.lock.lock(); self.toene.removeAll(); self.lock.unlock()
+        }
+    }
+
+    /// Aufnahme beenden und die Töne herausgeben. Wartet, falls das Mikrofon gerade erst geöffnet wird.
     func stop() -> [Float] {
-        engine?.inputNode.removeTap(onBus: 0)
-        engine?.stop()
-        engine = nil
-        converter = nil
-        lock.lock(); defer { lock.unlock() }
-        let t = toene
-        toene.removeAll()
-        return t
+        let t0 = Date()
+        defer { Probe.logAnywhere("diktat mikrofon zu nach \(String(format: "%.0f", Date().timeIntervalSince(t0) * 1000)) ms") }
+        return queue.sync {
+            engine?.inputNode.removeTap(onBus: 0)
+            engine?.stop()
+            engine = nil
+            converter = nil
+            lock.lock(); defer { lock.unlock() }
+            let t = toene
+            toene.removeAll()
+            return t
+        }
     }
 }

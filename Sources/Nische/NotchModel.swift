@@ -52,6 +52,8 @@ enum Motion {
     static let grow = Animation.spring(duration: 0.46, bounce: -0.04)
     /// Musik und KI wachsen etwas ruhiger heraus (~0,5 s).
     static let growMedia = Animation.spring(duration: 0.48, bounce: -0.03)
+    /// Diktat: Antwort auf einen Tastendruck, darum zügig und ohne Nachlauf (~0,3 s; Richard 11.12.2026: „direkter“)
+    static let diktat = Animation.spring(duration: 0.3, bounce: 0)
     /// In die Notch zurückziehen: am Ende einer Anzeige und bevor eine andere kommt.
     static let shrink = Animation.spring(duration: 0.35, bounce: -0.198)
     static var shrinkDuration: Double { 0.3 * faktor }
@@ -355,11 +357,19 @@ final class NotchModel: ObservableObject {
             }
         }
         let target = desired
+        // Das Diktat wartet nicht, bis sich die Notch für etwas anderes zusammengezogen hat
+        if target == .dictation, shown != .dictation, let p = pending {
+            p.cancel()
+            pending = nil
+            hudSwap = false
+            if let hud { hudContent = hud }
+        }
         guard target != shown, pending == nil else { return }
         let from = shown
-        if from.mediaSized, target.mediaSized, from == .dictation || target == .dictation, restSize(from) == restSize(target) {
-            // Gleiche Form: Das Diktat erscheint sofort, ohne dass sich die Notch erst zusammenzieht
-            move(to: target, Motion.growMedia)
+        if from == .dictation || target == .dictation, from != .expanded, target != .expanded {
+            // Das Diktat kommt und geht direkt: Die Form geht in einem Zug von der einen Anzeige in die andere über,
+            // ohne sich dazwischen erst zusammenzuziehen (das kostete 0,3 s, bevor überhaupt etwas zu sehen war)
+            move(to: target, target == .closed ? Motion.shrink : Motion.diktat)
             return
         }
         if from.isCompact || from == .peek, target.isCompact || target == .peek {

@@ -14,6 +14,10 @@ final class Diktat: ObservableObject {
     @Published private(set) var pegel = [Float](repeating: 0, count: Diktat.striche)
     static let striche = 9
 
+    /// Das Mikrofon ist offen und nimmt auf. Bis dahin (eingebaut etwa 0,2 s, AirPods knapp 1 s) steht die Anzeige
+    /// schon, das Mikrofon-Zeichen ist aber noch blass: So sieht man, ab wann man sprechen kann.
+    @Published private(set) var bereit = false
+
     var aktiv: Bool { zustand != .ruhe }
     /// Wohin der Text geht: an den Cursor (Diktat) oder in den Chat einer KI-App (Kürzel „Mit der KI sprechen“)
     enum Ziel { case text, ki }
@@ -29,12 +33,17 @@ final class Diktat: ObservableObject {
 
     /// Nur für `--render`: Aufnahme mit Pegel zeigen, ohne Mikrofon (nil: wieder Ruhe)
     func fuerRender(_ z: Ziel?) {
+        bereit = true
         zustand = z == nil ? .ruhe : .aufnahme
         ziel = z ?? .text
         pegel = (0..<Diktat.striche).map { Float(0.25 + 0.6 * abs(sin(Double($0) * 0.9))) }
     }
 
     private let aufnahme = DiktatAufnahme()
+    /// Zählt die Aufnahmen: Eine späte Antwort des Mikrofons gilt nur für die Aufnahme, zu der sie gehört
+    private var lauf = 0
+    /// Die Aufnahme hat begonnen: Die Notch stellt sofort um, ohne den nächsten Durchlauf abzuwarten
+    var beiStart: () -> Void = {}
     private var haelt = false
     private var eingerastet = false
     /// Hat das Diktat den Ton des Macs stumm gestellt? Nur dann stellt es ihn danach wieder an.
@@ -63,6 +72,7 @@ final class Diktat: ObservableObject {
     private var modus: String { Pref.string(Pref.diktatModus) }
 
     func gedrueckt(ki: Bool = false) {
+        Probe.log("diktat taste")
         switch zustand {
         case .ruhe:
             guard Pref.bool(ki ? Pref.kiSprechenAn : Pref.diktatAn) else { return }
@@ -108,26 +118,52 @@ final class Diktat: ObservableObject {
             beiHinweis("mic.slash.fill", "Mikrofon gesperrt")
             return false
         }
-        do { try aufnahme.start() } catch {
-            beiHinweis("mic.slash.fill", "Kein Mikrofon")
-            return false
-        }
-        DiktatEngine.shared.vorbereiten(pfad.path)
+        // Zuerst die Anzeige: Die Notch reagiert sofort auf die Taste. Mikrofon und Sprachmodell kommen danach im
+        // Hintergrund. Vorher öffnete erst das Mikrofon auf dem Hauptfaden, dann erst begann die Animation, und
+        // gleichzeitig lud das Modell (Richard 11.12.2026: „laggt, muss flüssiger und direkter kommen“).
         pegel = [Float](repeating: 0, count: Self.striche)
+        bereit = false
         zustand = .aufnahme
-        // Ton des Macs für die Aufnahme stumm (wie Handys „Mute while recording“). Ohne Anzeige: Die Lautstärke-
-        // Anzeige reagiert nur auf die Tasten. War schon stumm, bleibt es danach auch so.
-        if Pref.bool(Pref.diktatStumm), !SystemVolume.muted {
-            SystemVolume.muted = true
-            stummGestellt = true
+        beiStart()
+        Probe.log("diktat anzeige an")
+        lauf += 1
+        let dieser = lauf
+        aufnahme.start { [weak self] fehler in
+            MainActor.assumeIsolated {
+                guard let self, self.lauf == dieser, self.zustand == .aufnahme else { return }
+                guard fehler != nil else {
+                    // Jetzt hört das Mikrofon wirklich zu: Mikrofon-Zeichen hell und ein Tippen im Trackpad
+                    self.bereit = true
+                    Haptics.tap()
+                    // Ton des Macs für die Aufnahme stumm (wie Handys „Mute while recording“). Ohne Anzeige: Die
+                    // Lautstärke-Anzeige reagiert nur auf die Tasten. War schon stumm, bleibt es danach auch so.
+                    // Erst jetzt, mit offenem Mikrofon: AirPods wechseln dafür die Betriebsart und merken sich
+                    // „stumm“ je Betriebsart. Vor dem Öffnen stumm gestellt, blieb der Ton danach aus (11.12.2026).
+                    if Pref.bool(Pref.diktatStumm), !SystemVolume.muted {
+                        SystemVolume.muted = true
+                        self.stummGestellt = true
+                    }
+                    return
+                }
+                // Kein Mikrofon: Anzeige wieder weg und sagen, warum
+                self.aufnahme.verwerfen()
+                self.tonWiederAn()
+                self.haelt = false; self.eingerastet = false
+                self.zustand = .ruhe
+                self.beiHinweis("mic.slash.fill", "Kein Mikrofon")
+            }
         }
-        Haptics.tap()
+        // Das Modell erst laden, wenn die Notch herausgewachsen ist (gebraucht wird es erst nach dem Sprechen)
+        let modellPfad = pfad.path
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DiktatEngine.shared.vorbereiten(modellPfad) }
         return true
     }
 
     /// Aufnahme abschließen und umsetzen
     func beenden() {
         guard zustand == .aufnahme else { return }
+        // Das Mikrofon war noch nicht offen: Es gibt nichts umzusetzen, und warten müsste hier der Hauptfaden
+        guard bereit else { abbrechen(); return }
         let toene = aufnahme.stop()
         tonWiederAn()
         let dauer = Double(toene.count) / 16000
@@ -162,7 +198,7 @@ final class Diktat: ObservableObject {
     /// Aufnahme verwerfen (Esc)
     func abbrechen() {
         guard zustand == .aufnahme else { return }
-        _ = aufnahme.stop()
+        aufnahme.verwerfen()
         tonWiederAn()
         haelt = false; eingerastet = false
         zustand = .ruhe
@@ -172,6 +208,16 @@ final class Diktat: ObservableObject {
         guard stummGestellt else { return }
         stummGestellt = false
         SystemVolume.muted = false
+        // Nachsehen: Schaltet das Ausgabegerät gerade um (AirPods nach dem Schließen des Mikrofons), kann das
+        // Einschalten verloren gehen. Der Ton darf nach dem Diktat nie aus bleiben.
+        let dieser = lauf
+        for warten in [0.5, 1.2, 2.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + warten) { [weak self] in
+                guard let self, self.lauf == dieser, self.zustand == .ruhe, SystemVolume.muted else { return }
+                SystemVolume.muted = false
+                Probe.log("diktat: Ton nach \(warten) s noch einmal eingeschaltet")
+            }
+        }
     }
 
     /// Im Probelauf: Tondatei statt Mikrofon
@@ -188,6 +234,7 @@ final class Diktat: ObservableObject {
 
     /// Im Probelauf: Zustand und Pegel von Hand setzen (für Bildschirmfotos der Anzeige)
     func probe(zustand z: Zustand, pegel p: [Float]? = nil) {
+        bereit = true
         zustand = z
         if let p { pegel = p }
     }

@@ -17,7 +17,8 @@ struct DiktatCompactView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(ki ? AnyShapeStyle(LinearGradient(colors: KIFarben.verlauf, startPoint: .topLeading, endPoint: .bottomTrailing))
                                     : AnyShapeStyle(Color.white))
-                .opacity(erkennt ? 0.55 : 1)
+                // Blass, bis das Mikrofon wirklich offen ist (und beim Umsetzen)
+                .opacity(erkennt ? 0.55 : diktat.bereit ? 1 : 0.35)
                 .shadow(color: ki ? KIFarben.verlauf[1].opacity(0.4 + 0.6 * Double(diktat.pegel.last ?? 0)) : .clear, radius: 4)
                 .padding(.leading, 9)
                 .frame(width: wing, alignment: .leading)
@@ -28,6 +29,7 @@ struct DiktatCompactView: View {
         }
         .frame(height: notch.height)
         .animation(.easeOut(duration: 0.15), value: erkennt)
+        .animation(.easeOut(duration: 0.18), value: diktat.bereit)
     }
 }
 

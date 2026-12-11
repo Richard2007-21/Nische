@@ -152,18 +152,17 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Seiten in der Seitenleiste, von oben nach unten: oben groß die Seiten, die man öfter braucht …
+    /// Seiten in der Seitenleiste, von oben nach unten. Fokus, Downloads und Sperrbildschirm stehen nicht
+    /// einzeln darin: Sie liegen zusammen auf der Seite „Erweitert“ (Richard 11.12.2026).
     static let seitenleiste: [SettingsPane] = [
-        .general, .funktionen, .nowPlaying, .calendar, .ai, .dictation, .plugins,
+        .general, .funktionen, .battery, .connectivity, .display, .sound,
+        .nowPlaying, .calendar, .timer, .ai, .dictation, .plugins, .erweitert,
     ]
-    /// … darunter klein unter „Erweitert“ die kleinen Anzeigen, die man einmal einstellt
-    /// (Richard 11.12.2026: „mehrere Punkte unter Erweitert, nur ganz klein angezeigt, z. B. Sperrbildschirm“)
-    static let erweiterteSeiten: [SettingsPane] = [
-        .battery, .connectivity, .display, .sound, .focus, .timer, .downloads, .lockScreen,
-    ]
+    /// Was auf der Seite „Erweitert“ liegt
+    static let erweiterteSeiten: [SettingsPane] = [.focus, .downloads, .lockScreen]
 
-    /// Eintrag in der Seitenleiste: „Erweitert“ gibt es nicht mehr, dort lag nur noch der Sperrbildschirm
-    var leiste: SettingsPane { self == .erweitert ? .lockScreen : self }
+    /// Eintrag in der Seitenleiste: Fokus, Downloads und Sperrbildschirm gehören zu „Erweitert“
+    var leiste: SettingsPane { Self.erweiterteSeiten.contains(self) ? .erweitert : self }
 
     /// Farbe des kleinen Zeichens im Hauptschalter
     /// Regel (Richard 09.12.2026): Wo man etwas an- und ausschaltet, ist das Zeichen ein schlichtes Symbol
@@ -333,19 +332,11 @@ struct SettingsRoot: View {
     }
 
     private var sidebar: some View {
-        // Ohne Scrollen (Richard 09.12.2026). Oben groß die Hauptseiten, darunter klein die Gruppe „Erweitert“
-        // (Richard 11.12.2026). Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
+        // Eine Liste ohne Gruppen und ohne Scrollen (Richard 09.12.2026), alle Zeilen gleich groß. Der letzte Eintrag
+        // „Erweitert“ fasst Fokus, Downloads und Sperrbildschirm auf einer Seite zusammen (Richard 11.12.2026).
+        // Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPane.seitenleiste) { row($0) }
-            Text("Erweitert")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 9)
-                .padding(.top, 14)
-                .padding(.bottom, 3)
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(SettingsPane.erweiterteSeiten) { row($0, klein: true) }
-            }
             Spacer(minLength: 0)
             // Ganz unten wie bei BarDrop (Richard 09.12.2026)
             row(.ueber)
@@ -355,8 +346,8 @@ struct SettingsRoot: View {
         .padding(.bottom, 14)
     }
 
-    private func row(_ item: SettingsPane, klein: Bool = false) -> some View {
-        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.markiert == item, klein: klein) {
+    private func row(_ item: SettingsPane) -> some View {
+        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.markiert == item) {
             navigation.plugin = nil
             navigation.pane = item
         }
@@ -396,11 +387,9 @@ struct SettingsRoot: View {
             case .funktionen: FunktionenPane()
             case .battery: BatteryPane()
             case .connectivity: ConnectivityPane()
-            case .focus: SettingsPage { FocusPane() }
-            case .lockScreen, .erweitert: ErweitertPane()
+            case .focus, .downloads, .lockScreen, .erweitert: ErweitertPane()
             case .calendar: CalendarPane()
             case .timer: TimerPane()
-            case .downloads: DownloadsPane()
             case .display: DisplayPane()
             case .sound: SoundPane()
             case .nowPlaying: NowPlayingPane()
@@ -432,25 +421,21 @@ private struct SidebarRow: View {
     let tint: Color
     let title: String
     let selected: Bool
-    /// Kleine Zeile der Gruppe „Erweitert“: kleineres Zeichen, kleinere Schrift, flacher
-    var klein = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: klein ? 8 : 10) {
-                SymbolTile(symbol: symbol, tint: tint, size: klein ? 16 : 22)
-                    .frame(width: klein ? 18 : 22)
-                Text(title).font(.system(size: klein ? 12.5 : 14))
-                    .foregroundStyle(klein && !selected ? Color.primary.opacity(0.78) : Color.primary).lineLimit(1)
+            HStack(spacing: 10) {
+                SymbolTile(symbol: symbol, tint: tint, size: 22)
+                Text(title).font(.system(size: 14)).foregroundStyle(.primary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, klein ? 9 : 8)
+            .padding(.leading, 8)
             .padding(.trailing, 8)
-            .frame(height: klein ? 27 : 38)
+            .frame(height: 38)
             .background(
-                RoundedRectangle(cornerRadius: klein ? 8 : 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(selected ? SettingsTheme.sidebarSelection : Color.primary.opacity(hovering ? 0.04 : 0))
             )
             .contentShape(Rectangle())
@@ -1005,9 +990,12 @@ private struct ConnectivityPane: View {
 }
 
 /// Sperrbildschirm und Weiteres auf einer Seite (Richard 09.12.2026)
+/// „Erweitert“: Fokus, Downloads und Sperrbildschirm untereinander auf einer Seite (Richard 11.12.2026)
 private struct ErweitertPane: View {
     var body: some View {
         SettingsPage {
+            FocusPane()
+            DownloadsPane()
             LockScreenPane()
         }
     }
@@ -1016,13 +1004,7 @@ private struct ErweitertPane: View {
 private struct FocusPane: View {
     @AppStorage(Pref.enableFocus) var enabled = true
     @AppStorage(Pref.focusDuration) var duration = 5.0
-    @AppStorage(Pref.focusSleepSound) var sleepSound = false
-    @AppStorage(Pref.focusReplaceWaveform) var replaceWave = false
     @AppStorage(Pref.focusShowName) var showName = false
-    @AppStorage("focusAllow.battery") var akku = true
-    @AppStorage("focusAllow.connectivity") var kopfhoerer = true
-    @AppStorage("focusAllow.display") var display = true
-    @AppStorage("focusAllow.sound") var ton = true
 
     var body: some View {
         Group {
@@ -1030,17 +1012,7 @@ private struct FocusPane: View {
                 MasterToggle(pane: .focus, isOn: $enabled)
                 if enabled {
                     SliderRow("Dauer", value: $duration, range: 1...8, step: 0.5, format: seconds)
-                    ToggleRow("Ton beim Schlafen-Fokus", isOn: $sleepSound)
-                    ToggleRow("Wellenform während Fokus ersetzen", isOn: $replaceWave)
                     ToggleRow("Name des Fokus zeigen", isOn: $showName)
-                }
-            }
-            if enabled {
-                SettingsSection("Erlaubt während Fokus") {
-                    ToggleRow("Akku", isOn: $akku)
-                    ToggleRow("Kopfhörer", isOn: $kopfhoerer)
-                    ToggleRow("Display", isOn: $display)
-                    ToggleRow("Ton", isOn: $ton)
                 }
             }
         }
@@ -1115,7 +1087,7 @@ private struct DownloadsPane: View {
     @State private var ordner = DownloadWaechter.gewaehlteOrdner
 
     var body: some View {
-        SettingsPage {
+        Group {
             SettingsSection {
                 MasterToggle(pane: .downloads, isOn: $enabled,
                              info: "Lädt der Browser etwas in einen der Ordner unten (Safari, Chrome, Arc, Ardia, Helium …), zeigt die Notch es wie AirDrop beim iPhone: links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein weißer Haken. Offen: Name, Größe und Tempo, Stopp bricht ab, Klick zeigt die fertige Datei im Finder.")

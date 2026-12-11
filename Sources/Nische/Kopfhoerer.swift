@@ -445,7 +445,7 @@ final class KopfhoererWaechter {
             let schwach = Pref.bool(Pref.connectivityWarn) && (akku?.stand ?? 100) <= Int(Pref.double(Pref.connectivityThreshold))
             self.onNotice?(Self.meldung(name: name, akku: akku, schwach: schwach))
             self.gewarnt = schwach
-            if schwach, Pref.bool(Pref.connectivitySound), FokusWaechter.shared.erlaubt("connectivity") { NSSound(named: "Funk")?.play() }
+            if schwach, Pref.bool(Pref.connectivitySound) { NSSound(named: "Funk")?.play() }
         }
         startTimer()
     }
@@ -490,6 +490,6 @@ final class KopfhoererWaechter {
         gewarnt = true
         let n = name ?? SystemVolume.defaultOutput().map(AudioOutput.name) ?? ""
         onNotice?(Self.meldung(name: n, akku: akku, schwach: true))
-        if Pref.bool(Pref.connectivitySound), FokusWaechter.shared.erlaubt("connectivity") { NSSound(named: "Funk")?.play() }
+        if Pref.bool(Pref.connectivitySound) { NSSound(named: "Funk")?.play() }
     }
 }

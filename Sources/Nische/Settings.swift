@@ -38,8 +38,6 @@ enum Pref {
     static let enableLockScreen = "enableLockScreen"
     static let enableFocus = "enableFocus"
     static let focusDuration = "focusDuration"
-    static let focusSleepSound = "focusSleepSound"
-    static let focusReplaceWaveform = "focusReplaceWaveform"
     static let focusShowName = "focusShowName"
     static let lockIcon = "lockIcon"
     /// Ton beim Sperren und beim Entsperren (wie Alcoves „playSoundOnLock“ / „playSoundOnUnlock“)
@@ -192,8 +190,6 @@ enum Pref {
             enableLockScreen: true,
             enableFocus: true,
             focusDuration: 5.0,
-            focusSleepSound: false,
-            focusReplaceWaveform: false,
             focusShowName: false,
             lockIcon: true,
             lockSound: false,

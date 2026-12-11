@@ -10,7 +10,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Beim Spielen ausblenden (App-Kategorie Spiele)
 - [x] In Aufnahmen ausblenden (hideFromScreenCapture)
 - [x] Notch simulieren
-- [x] Einstellungsfenster (Nische, 11.12.2026): Seitenleiste oben groß mit Allgemein, Funktionen, Jetzt läuft, Kalender, KI-Status, Diktat, Plugins; darunter klein die Gruppe „Erweitert“ mit Akku, Kopfhörer, Display, Ton, Fokus, Timer, Downloads, Sperrbildschirm
+- [x] Einstellungsfenster (Nische, 11.12.2026): Seitenleiste mit gleich großen Zeilen: Allgemein, Funktionen, Akku, Kopfhörer, Display, Ton, Jetzt läuft, Kalender, Timer, KI-Status, Diktat, Plugins, Erweitert. „Erweitert“ ist eine Seite mit Fokus, Downloads und Sperrbildschirm untereinander (diese drei stehen nicht einzeln in der Leiste)
 - [x] Anzeigen auf (Hauptdisplay / integriert; Alcove zusätzlich: bestimmtes Display, alle Displays)
 - [x] Ruhe-Aktivität Kalender/Keine (zuletzt, Musik, Duo fehlen)
 - [x] Heller Rand (Contrast outline): Automatisch (nur vor dunklem Hintergrund), Aus, Immer an
@@ -38,8 +38,9 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Passendes Symbol je Gerät (11.12.2026, `GeraeteKatalog` in `Kopfhoerer.swift`): nach der Produktkennung aus `system_profiler` (AirPods 1/2, 3, 4, Pro, Max, Beats), sonst nach Name (EarPods, HomePod, Beats …) und Bauart (Lautsprecher, Headset). Gilt für die Meldung beim Verbinden, die Lautstärke-Anzeige (Symbol „Gerät“), das Zeichen der Ausgabe im Player und das Ausgabemenü. Kopfhörer mit Kabel (Klinke, USB-C) melden sich jetzt auch: Kopfhörer-Symbol ohne Akku-Ring. AirPods 1 und 2 zeigen das eigene 3D-Modell (Alcove hat dafür kein Video).
 ### Fokus
 - [x] Fokus-Aktivität (Nicht stören, Schlafen, Arbeit …), Dauer: links das Symbol des Fokus, rechts „An“ in seiner Farbe oder „Aus“ (`Fokus.swift`, liest wie Alcove das Systemprotokoll von donotdisturbd mit). Seit 11.12.2026 kommt „An“ wieder (die Meldung enthält auch den alten Zustand, der wurde als „aus“ gelesen), und beim Start liest Nische den Stand der letzten 12 Stunden nach.
-- [ ] Ton beim Schlaf-Fokus, Wellenform im Fokus ersetzen, Name ausblenden
-- [ ] Erlaubte Mitteilungen im Fokus (allow…WhenFocused)
+- [x] Name des Fokus zeigen
+- [-] Ton beim Schlaf-Fokus, Wellenform im Fokus ersetzen: gab es, auf Richards Wunsch am 11.12.2026 entfernt
+- [-] Erlaubte Mitteilungen im Fokus (allow…WhenFocused): gab es, auf Richards Wunsch am 11.12.2026 entfernt; Akku, Kopfhörer, Display und Ton erscheinen auch während eines Fokus
 ### Display (Helligkeit)
 - [x] Ersetzen, Dauer, Balken (Weiß/Akzent/Leuchten), Prozent, Name ausblenden, Übergang
 - [x] Eigene Dauer und eigener Balkenstil
