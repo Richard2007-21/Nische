@@ -47,7 +47,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Eigene Dauer und eigener Balkenstil
 ### Ton (Lautstärke)
 - [x] Ersetzen, Dauer, Prozent, Name ausblenden, Symbol/Gerät (die Kachel „Gerät“ zeigt wie bei Alcove mehrere Geräte im Wechsel)
-- [x] Balken „Dezibel“ (eigener Stil für Ton)
+- [-] Balken „Dezibel“ (eigener Stil für Ton): gab es, auf Richards Wunsch am 11.12.2026 entfernt; Ton hat dieselben drei Stile wie Display (Weiß/Akzent/Leuchten), eine gespeicherte Wahl „Dezibel“ wird Weiß
 - [x] Eigene Dauer
 
 ## Live-Aktivitäten
@@ -70,7 +70,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Während Terminen Aktivität aus, Wetter an leeren Tagen (Open-Meteo), Terminmarkierungen, Monatsansicht
 - [x] „Zeit zu gehen“ mit Verkehrsmittel, Puffer, Dauer und Ton (Apple Karten)
 - [x] Kalender auswählen (Beide / Live-Aktivität / Große Ansicht), Live-Aktivität vor und während Terminen
-- [-] Schnellvorschau vor/zu Beginn: gab es, auf Richards Wunsch am 11.12.2026 aus den Einstellungen entfernt und nicht mehr ausgelöst (`TerminPeekView` und `.terminPeek` liegen noch im Code, nur der Probelauf zeigt sie)
+- [-] Schnellvorschau vor/zu Beginn: gab es, auf Richards Wunsch am 11.12.2026 aus den Einstellungen entfernt und nicht mehr ausgelöst (der Code dazu, `TerminPeekView` und `.terminPeek`, ist seit dem Aufräumen am 11.12.2026 gelöscht)
 - [x] Anzeige in der Notch je Seite wählbar (Nische, 11.12.2026, `KalenderSlot` und `TerminSlot` in `CalendarView.swift`): Name mit Farbpunkt, Kalendersymbol, Uhrzeit, Restzeit, Uhrzeit und Restzeit, Minuten und Ring, nichts. Voreinstellung links der Name mit Punkt in der Kalenderfarbe, rechts die Restzeit. Nur Zahlen, ohne „in“ und „bis“
 - [x] Klick auf einen Termin in der großen Ansicht öffnet ihn in der Kalender-App (`CalendarService.oeffnen`, Adresse `ical://ekevent/…`, sonst der Tag über `calshow:`)
 ### Timer
@@ -82,6 +82,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [ ] Wach halten, auf Bildschirmschoner zeigen, Now-Playing-Stil
 
 ## Eigene Ergänzung
+- [x] Release und Update wie bei BarDrop (Nische, 11.12.2026): Jeder Push auf `main` baut über GitHub Actions die DMG und legt sie ins Release der Version aus `Resources/VERSION` (`.github/workflows/release.yml`, `NISCHE_DMG=<Ordner> ./build.sh`, feste Signatur „Nische Signatur“ aus den Geheimnissen des Repositorys). Fester Link: `https://github.com/Richard2007-21/Nische/releases/latest/download/Nische.dmg`. Eine App aus der DMG (`NischeKanal` = `release`) sucht alle sechs Stunden nach einem neueren Release (Version, bei gleicher Version die laufende Nummer des Baus), prüft Prüfsumme, Kennung und Signatur, ersetzt sich und startet neu; von selbst nur, wenn der Mac fünf Minuten unbenutzt ist (Einstellungen → Über Nische → „Automatisch aktualisieren“). Selbst gebaute Apps aktualisieren weiter über Git.
 - [x] Downloads aus dem Browser (Nische, `Downloads.swift`): wie AirDrop in der Dynamic Island. Klein links das Download-Symbol, rechts ein blauer Ring, der sich füllt, am Ende ein Haken. Offen eine eigene Funktion „Downloads“: ein Download groß (Vorschau oder Dateisymbol mit Abzeichen, Name, Größe und Tempo, Ring mit Stopp), mehrere als Liste. Klick zeigt die fertige Datei im Finder, Doppelklick öffnet sie. Erkennung über `NSProgress` im Ordner Downloads (Safari, Chromium-Browser). Einstellungen → Downloads. Seit 11.12.2026: Am Ende wird der Ring weiß und ein weißer Haken zeichnet sich hinein (wie AirDrop auf dem iPhone, der Haken berührt den Ring nicht); die Ordner sind wählbar (Einstellungen → Downloads → Ordner, mehrere möglich, ohne Auswahl der Ordner Downloads).
 - [x] Timer: mit zwei Fingern zur Seite wischen verstellt das Lineal (horizontaler Seitenwechsel: nur mit dem Zeiger auf dem Lineal)
 - [x] KI-Status (Nische)
