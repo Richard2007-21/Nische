@@ -20,7 +20,7 @@ struct Track: Equatable {
     var rates: [Double] = []
     var preferredRate: Double?
 
-    /// Wie bei Alcove: Bietet die Quelle Sprünge an (Videos, Podcasts), gibt es -15/+15 s, sonst Titel zurück/weiter.
+    /// Bietet die Quelle Sprünge an (Videos, Podcasts), gibt es -15/+15 s, sonst Titel zurück/weiter.
     var prefersSeconds: Bool { commands.contains(17) || commands.contains(18) }
     var hasTrackSkip: Bool { !prefersSeconds }
 
@@ -40,7 +40,7 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var track: Track?
     @Published private(set) var artwork: NSImage?
     @Published private(set) var artworkColor: Color = .white
-    /// Zwei Farben des Covers für den Farbverlauf (Einstellung „Verlauf“, wie Alcoves „Gradient“)
+    /// Zwei Farben des Covers für den Farbverlauf (Einstellung „Verlauf“)
     @Published private(set) var artworkVerlauf: [Color] = [.white, .white]
     /// Wird bei jedem Titelwechsel hochgezählt (für die Cover-Drehung).
     @Published private(set) var trackChange = 0
@@ -498,7 +498,7 @@ final class NowPlayingService: ObservableObject {
     func togglePlayPause() {
         // Gezielt Abspielen (0) oder Pause (1): Umschalten (2) bieten nicht alle Quellen an (YouTube in Safari)
         guard var t = track else {
-            // Nichts läuft: Abspielen startet die zuletzt benutzte App wieder (leerer Player wie bei Alcove)
+            // Nichts läuft: Abspielen startet die zuletzt benutzte App wieder (leerer Player)
             if let app = appControl { appCommand(app, "play") } else { send(0) }
             return
         }
@@ -580,12 +580,12 @@ extension NSImage {
         guard let hsb = c.usingColorSpace(.deviceRGB) else { return c }
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         hsb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        // Kräftiger und nicht zu hell, wie Alcoves Farbe für Wellenform und Fortschritt
-        // (an zwei Covern mit Alcove abgeglichen, z. B. Mittel 195/68/59 → Alcove 212/56/31)
+        // Kräftiger und nicht zu hell, als Farbe für Wellenform und Fortschritt
+        // (an zwei Covern abgeglichen, z. B. Mittel 195/68/59 → Ziel 212/56/31)
         return NSColor(hue: h, saturation: min(s * 1.25, 1), brightness: min(max(b * 1.09, 0.75), 0.84), alpha: 1)
     }
 
-    /// Zwei Farben des Covers für den Farbverlauf (wie Alcoves „Gradient“): die beiden kräftigsten Farbtöne, die
+    /// Zwei Farben des Covers für den Farbverlauf: die beiden kräftigsten Farbtöne, die
     /// sich deutlich unterscheiden. Hat das Cover nur einen Farbton, `grund` und ein Nachbarton davon (bei grauen
     /// Covern ein helleres Grau).
     func verlaufsfarben(grund: NSColor) -> [NSColor] {

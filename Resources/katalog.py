@@ -1,5 +1,5 @@
-"""Erzeugt Resources/diktat-katalog.json aus dem Modell-Katalog der App Handy (github.com/cjpais/Handy).
-Aufruf: python3 Resources/katalog.py <Pfad zu Handys src-tauri/src/catalog/catalog.json> [Stand als Text]
+"""Erzeugt Resources/diktat-katalog.json aus einem Modell-Katalog (catalog.json).
+Aufruf: python3 Resources/katalog.py <Pfad zu catalog.json> [Stand als Text]
 Übernommen werden die Modelle zur Spracherkennung mit ihrer Standard-Fassung (meist Q8_0), ohne die Riesen über 6 GB."""
 import json, sys, os
 
@@ -22,6 +22,6 @@ for m in c["models"]:
         "datei": f["filename"], "groesse": f["size"], "sha256": f["sha256"],
     })
 ziel = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diktat-katalog.json")
-json.dump({"quelle": "Handy (github.com/cjpais/Handy, src-tauri/src/catalog/catalog.json)" + (", " + stand if stand else ""),
+json.dump({"quelle": "catalog.json" + (", " + stand if stand else ""),
            "engine": c.get("transcribeCpp", ""), "modelle": out}, open(ziel, "w"), ensure_ascii=False, indent=0)
 print(len(out), "Modelle →", ziel)

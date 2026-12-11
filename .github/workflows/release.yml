@@ -3,13 +3,12 @@ name: Bauen & Release
 # Baut bei jedem Push auf main die App und die DMG und legt sie ins Release der Version aus Resources/VERSION.
 # Der Link https://github.com/Richard2007-21/Nische/releases/latest/download/Nische.dmg zeigt damit immer auf den
 # neuesten Stand, und Installationen aus der DMG aktualisieren sich darüber (Sources/Nische/Aktualisieren.swift).
-# Aufbau wie bei BarDrop (github.com/zzuuuiii/BarDrop).
 
 on:
   push:
     branches: [main]
     # Reine Texte und Bilder ändern die App nicht
-    paths-ignore: ['README.md', 'docs/**', 'Inventar.md', 'Vorlage.md', 'Plugins.md', 'Farben-Alcove.txt']
+    paths-ignore: ['README.md', 'docs/**', 'Inventar.md', 'Plugins.md']
   workflow_dispatch:
 
 permissions:

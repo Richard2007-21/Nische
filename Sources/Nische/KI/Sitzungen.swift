@@ -13,7 +13,7 @@ enum TerminalSitzungen {
     static let ereignisse = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"]
 
     /// Aufruf als Hook: Ereignis von stdin lesen und den Stand der Sitzung schreiben. Keine Ausgabe,
-    /// sonst landet sie im Chat. In T3 gestartete Sitzungen zeigt Threepoint schon aus T3s Datenbank.
+    /// sonst landet sie im Chat. In T3 gestartete Sitzungen zeigt Nische schon aus T3s Datenbank.
     static func hook() -> Never {
         let env = ProcessInfo.processInfo.environment
         guard env["T3CODE_THREAD_ID"] == nil,

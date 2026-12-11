@@ -362,7 +362,7 @@ struct TimerSeite: View {
 
 // MARK: - Kompakt
 
-/// Läuft ein Timer: links das Symbol, rechts die Restzeit in Orange (wie die Dynamic Island)
+/// Läuft ein Timer: links das Symbol, rechts die Restzeit in Orange
 struct TimerCompactView: View {
     @ObservedObject var timer = NischeTimer.shared
     let notch: CGSize
@@ -371,7 +371,7 @@ struct TimerCompactView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // Ring wie auf der Dynamic Island: läuft rückwärts bis 12 Uhr leer, der Zeiger zeigt aufs Ende
+            // Ring: läuft rückwärts bis 12 Uhr leer, der Zeiger zeigt aufs Ende
             // So oft neu zeichnen, dass der Ring höchstens ein halbes Grad springt (kurze Timer weich, lange sparsam)
             Bildtakt(intervall: min(1, max(1.0 / 30, timer.dauer / 720)), pausiert: !aktiv || timer.pausiert) { ctx in
                 TimerRing(anteil: timer.anteil(ctx.date))
@@ -394,7 +394,7 @@ struct TimerCompactView: View {
     }
 }
 
-/// Kleiner Timer-Ring (Dynamic Island): dunkle Spur, darauf der Rest in Orange ab 12 Uhr im Uhrzeigersinn,
+/// Kleiner Timer-Ring: dunkle Spur, darauf der Rest in Orange ab 12 Uhr im Uhrzeigersinn,
 /// in der Mitte ein kurzer Zeiger auf das Ende des Rests
 struct TimerRing: View {
     var anteil: Double
@@ -422,7 +422,7 @@ struct TimerRing: View {
     }
 }
 
-/// Timer abgelaufen (wie die Dynamic Island): links groß „Timer“, rechts Neustart und X
+/// Timer abgelaufen: links groß „Timer“, rechts Neustart und X
 struct TimerAlarmView: View {
     let notch: CGSize
     let wing: CGFloat

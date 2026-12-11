@@ -1,6 +1,6 @@
 import AppKit
 
-// Chat-Apps ohne eigene Dateien (Gemini, ChatGPT, Claude, Perplexity …) erkennt Threepoint über die Bedienungshilfen:
+// Chat-Apps ohne eigene Dateien (Gemini, ChatGPT, Claude, Perplexity …) erkennt Nische über die Bedienungshilfen:
 // Solange in ihrem Fenster ein Stopp-Knopf steht, entsteht gerade eine Antwort. Verschwindet er, ist sie fertig.
 // Braucht die Freigabe unter Datenschutz & Sicherheit → Bedienungshilfen; ohne sie bleibt diese Quelle still.
 

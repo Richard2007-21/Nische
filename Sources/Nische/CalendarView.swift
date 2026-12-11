@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import EventKit
 
-/// Termine wie Alcoves Kalender: große Ansicht (Tag, nächste Termine oder Monat), Live-Aktivität vor und während
+/// Termine: große Ansicht (Tag, nächste Termine oder Monat), Live-Aktivität vor und während
 /// eines Termins (was links und rechts steht, ist einstellbar), Ton, stündlicher Gong. Einstellungen → Kalender.
 /// Die Schnellvorschau („Quick Peek“) gibt es seit 11.12.2026 nicht mehr (Richard).
 @MainActor
@@ -104,12 +104,12 @@ final class CalendarService: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        // Einmal: abgewählte Kalender und Anzeige je Kalender aus Alcove übernehmen (nur lesen), damit die Auswahl
-        // dieselbe ist (Richard 10.12.2026: „1 zu 1 von Alcove“)
+        // Einmal: abgewählte Kalender und Anzeige je Kalender aus einer schon vorhandenen Einstellung lesen (nur lesen),
+        // damit die Auswahl dieselbe bleibt (Richard 10.12.2026)
         let d = UserDefaults.standard
-        if d.object(forKey: Pref.calendarExcluded) == nil, let alcove = UserDefaults(suiteName: "com.henrikruscon.Alcove") {
-            d.set(alcove.stringArray(forKey: "excludedCalendars") ?? [], forKey: Pref.calendarExcluded)
-            if let m = alcove.dictionary(forKey: "calendarDisplayModes") as? [String: String], !m.isEmpty {
+        if d.object(forKey: Pref.calendarExcluded) == nil, let quelle = UserDefaults(suiteName: "com.henrikruscon.Alcove") {
+            d.set(quelle.stringArray(forKey: "excludedCalendars") ?? [], forKey: Pref.calendarExcluded)
+            if let m = quelle.dictionary(forKey: "calendarDisplayModes") as? [String: String], !m.isEmpty {
                 let umbenannt = m.mapValues { $0.lowercased().contains("live") ? "live" : $0.lowercased().contains("expand") ? "expanded" : "both" }
                 d.set(umbenannt, forKey: Pref.calendarModes)
             }
@@ -298,7 +298,7 @@ final class CalendarService: ObservableObject {
 
 // MARK: - Große Ansicht
 
-/// Wie Alcoves Kalender: links Tag und Zustand (bei leerem Tag auf Wunsch das Wetter), rechts die nächsten Termine
+/// Kalender: links Tag und Zustand (bei leerem Tag auf Wunsch das Wetter), rechts die nächsten Termine
 /// oder der Monat.
 struct CalendarIdleView: View {
     @ObservedObject var calendar: CalendarService
@@ -324,15 +324,15 @@ struct CalendarIdleView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Self.weekday.string(from: Date()).replacingOccurrences(of: ".", with: "").uppercased())
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(AlcoveColor.rose)
+                    .foregroundStyle(NotchFarbe.rose)
                 Text("\(Calendar.current.component(.day, from: Date()))")
                     .font(.system(size: 34, weight: .light))
                     .foregroundStyle(.white)
                     .padding(.top, -2)
-                // Wie Alcove: der Block darunter steht mittig zwischen Tag und unterem Rand (mit Wetter rückt er
+                // Der Block darunter steht mittig zwischen Tag und unterem Rand (mit Wetter rückt er
                 // nur halb so weit nach unten, wie die Wetterzeile hoch ist; gemessen 10.12.2026)
                 Spacer(minLength: 0)
-                // Leerer Tag: das Wetter darüber (Alcove: weißes Symbol und Zustand)
+                // Leerer Tag: das Wetter darüber (weißes Symbol und Zustand)
                 if !showToday, wetterAn || probeWetter != nil, let w = probeWetter ?? wetter.lage {
                     HStack(spacing: 6) {
                         Image(systemName: w.symbol).font(.system(size: 14, weight: .semibold))
@@ -359,7 +359,7 @@ struct CalendarIdleView: View {
                 liste(list, heute: showToday)
             }
         }
-        // Alcove: Wochentag und Monat stehen oben neben der Kamera (Mitte 24 pt unter der Kante)
+        // Wochentag und Monat stehen oben neben der Kamera (Mitte 24 pt unter der Kante)
         .padding(.horizontal, 18)
         .padding(.top, 20)
         .padding(.bottom, 26)
@@ -424,8 +424,8 @@ private struct TerminKachel: View {
     }
 }
 
-/// Monat wie bei Alcove („Always show month view“): Monat rot oben rechts, Wochentage, heute im roten Kreis,
-/// Wochenende grau, darunter je Tag kleine Striche in den Farben der Termine („Use event indicators“)
+/// Monat: Monat rot oben rechts, Wochentage, heute im roten Kreis,
+/// Wochenende grau, darunter je Tag kleine Striche in den Farben der Termine
 struct MonatsAnsicht: View {
     let markierungen: [Int: [Color]]
     private static let monatsname: DateFormatter = {
@@ -446,7 +446,7 @@ struct MonatsAnsicht: View {
         VStack(alignment: .trailing, spacing: 0) {
             Text(Self.monatsname.string(from: jetzt).replacingOccurrences(of: ".", with: "").uppercased())
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AlcoveColor.rose)
+                .foregroundStyle(NotchFarbe.rose)
                 .frame(height: 13)
             HStack(spacing: 0) {
                 ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { i, t in
@@ -475,7 +475,7 @@ struct MonatsAnsicht: View {
 
     private func zelle(_ tag: Int, heute: Bool, wochenende: Bool) -> some View {
         ZStack {
-            if heute { Circle().fill(AlcoveColor.rose).frame(width: 18, height: 18) }
+            if heute { Circle().fill(NotchFarbe.rose).frame(width: 18, height: 18) }
             Text("\(tag)")
                 .font(.system(size: 12.5, weight: heute ? .bold : .semibold).monospacedDigit())
                 .foregroundStyle(heute || !wochenende ? Color.white : Palette.secondary)

@@ -422,7 +422,7 @@ final class PluginLaeufer: @unchecked Sendable {
         var clearTimeout = __clear, clearInterval = __clear;
         var console = { log: function () { nische.log(Array.prototype.map.call(arguments, String).join(" ")); } };
         console.warn = console.error = console.info = console.log;
-        // Wie bei BarDrop: Aufrufe mit await liefern ein Versprechen
+        // Aufrufe mit await liefern ein Versprechen
         nische.fetch = function (url, options) {
             return new Promise(function (ok, fehler) {
                 __http(url, options || {}, function (e, r) { if (e) { fehler(new Error(e)); } else { ok(r); } });

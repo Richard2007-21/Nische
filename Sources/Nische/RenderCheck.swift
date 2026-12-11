@@ -61,7 +61,7 @@ enum RenderCheck {
         ])
         media.apply([:]); shot("5-offen-leer")
         model.forceShown(.closed); shot("6-zu")
-        model.notice = Notice(symbol: "bolt.fill", label: "Laden", tint: AlcoveColor.charging, trailing: .battery(level: 64, charging: true))
+        model.notice = Notice(symbol: "bolt.fill", label: "Laden", tint: NotchFarbe.charging, trailing: .battery(level: 64, charging: true))
         model.forceShown(.notice); shot("n1-laden")
         model.notice = Notice(symbol: "airpodspro", label: "AirPods Pro", trailing: .text("Verbunden"))
         model.forceShown(.notice); shot("n2-airpods")
@@ -178,7 +178,7 @@ enum RenderCheck {
         }
     }
 
-    /// Kalender-Ansicht wie Alcove: Monat mit Markierungen und Wetter am leeren Tag (ohne echten Kalender)
+    /// Kalender-Ansicht: Monat mit Markierungen und Wetter am leeren Tag (ohne echten Kalender)
     static func kalender(outDir: String) {
         Pref.registerDefaults()
         let farben: [Color] = [.green, .orange, .blue, .purple, .red, .teal]

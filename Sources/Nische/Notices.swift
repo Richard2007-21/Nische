@@ -3,7 +3,7 @@ import SwiftUI
 import IOKit.ps
 import CoreAudio
 
-/// Kurze Mitteilung im Stil der HUDs (Akku, Kopfhörer), wie Alcoves „Notifications“.
+/// Kurze Mitteilung im Stil der HUDs (Akku, Kopfhörer).
 struct Notice: Equatable {
     /// Breite eines Flügels: so breit, dass der Name ganz passt (mindestens wie die HUDs)
     var wing: CGFloat {
@@ -28,7 +28,7 @@ struct Notice: Equatable {
         // Nur Symbol und Haken (z. B. kopiert): direkt neben der Notch, nicht breiter
         if label.isEmpty, case .haken = trailing { return 34 }
         if label.isEmpty, case .symbol = trailing { return 34 }
-        // Kopfhörer wie bei Alcove: links die AirPods, rechts der Akku-Ring
+        // Kopfhörer: links die AirPods, rechts der Akku-Ring
         if label.isEmpty, kopfhoerer != nil { return 44 }
         if schloss { return 34 }
         if fokus, label.isEmpty { return 46 }
@@ -56,7 +56,7 @@ struct Notice: Equatable {
     var app: String? = nil
     /// Kopfhörer: links (je nach Einstellung) die sich drehenden AirPods statt des Symbols
     var kopfhoerer: KopfhoererArt? = nil
-    /// Animation der Kopfhörer aus Alcove, wenn installiert (siehe AlcoveAnimation)
+    /// Animation der Kopfhörer aus einer installierten App, falls vorhanden (siehe AirPodsVideo)
     var kopfhoererVideo: URL? = nil
     var id = UUID()
     /// Schloss im Sperrbildschirm (geht beim Entsperren auf)
@@ -64,7 +64,7 @@ struct Notice: Equatable {
     /// Fokus-Meldung (Symbol federt beim Erscheinen)
     var fokus = false
     var isBattery: Bool { if case .battery = trailing { return true } else { return false } }
-    /// Akku-Meldungen wie auf dem iPhone (Dynamic Island): links nur das Wort, rechts Prozent und Akku in der Farbe
+    /// Akku-Meldungen wie auf dem iPhone: links nur das Wort, rechts Prozent und Akku in der Farbe
     var ohneSymbol: Bool { isBattery }
     /// Akku: Name und Prozent zeigen? (Einstellungen → Akku)
     var akkuName: Bool { !label.isEmpty && !Pref.bool(Pref.hideBatteryLabel) }
@@ -116,14 +116,14 @@ final class BatteryWatcher {
         guard Pref.bool(Pref.enableBattery), let b = Self.read() else { return }
         if let was = lastCharging, was != b.plugged, b.plugged {
             // iPhone: Stromsparmodus gelb, sonst unter 20 % rot, darüber grün
-            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: Self.farbe(level: b.level, sonst: AlcoveColor.iosGruen),
+            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: Self.farbe(level: b.level, sonst: NotchFarbe.iosGruen),
                              trailing: .battery(level: b.level, charging: true)))
         }
         lastCharging = b.plugged
         let threshold = Int(Pref.double(Pref.lowBatteryThreshold))
         if !b.plugged, b.level <= threshold, (lastLevel ?? 100) > threshold || !warned, Pref.bool(Pref.warnOnLowBattery) {
             warned = true
-            onNotice?(Notice(symbol: "battery.25percent", label: "Akku schwach", tint: Self.farbe(level: b.level, sonst: AlcoveColor.lowBattery),
+            onNotice?(Notice(symbol: "battery.25percent", label: "Akku schwach", tint: Self.farbe(level: b.level, sonst: NotchFarbe.lowBattery),
                              trailing: .battery(level: b.level, charging: false)))
             if Pref.bool(Pref.playSoundOnLowBattery) { NSSound(named: "Funk")?.play() }
         }
@@ -142,8 +142,8 @@ final class BatteryWatcher {
     /// Farbe des Akkus wie beim iPhone (Richard 07.12.2026): Stromsparmodus an → immer gelb. Rot nur bei wenig Akku
     /// (20 % oder weniger) ohne Stromsparmodus. Sonst die Farbe der Meldung (grün beim Laden, weiß).
     static func farbe(level: Int, sonst: Color) -> Color {
-        if ProcessInfo.processInfo.isLowPowerModeEnabled { return AlcoveColor.iosGelb }
-        if level <= 20 { return AlcoveColor.lowBattery }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { return NotchFarbe.iosGelb }
+        if level <= 20 { return NotchFarbe.lowBattery }
         return sonst
     }
 }
@@ -185,7 +185,7 @@ final class OutputWatcher {
         }
         guard AudioOutput.transport(id) != kAudioDeviceTransportTypeBuiltIn else { return }
         let name = AudioOutput.name(id)
-        // Bluetooth-Kopfhörer wie bei Alcove: AirPods links, Akku-Ring rechts, ohne Text
+        // Bluetooth-Kopfhörer: AirPods links, Akku-Ring rechts, ohne Text
         if AudioOutput.istBluetooth(id) { kopfhoerer.verbunden(name: name); return }
         let symbol = AudioOutput.symbol(for: id)
         // Kopfhörer mit Kabel über USB-C (EarPods, Adapter): ebenfalls nur das Symbol
@@ -261,7 +261,7 @@ struct NoticeView: View {
                 case .haken:
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(AlcoveColor.iosGruen)
+                        .foregroundStyle(NotchFarbe.iosGruen)
                 case .farbtext(let t, let farbe):
                     Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(farbe)
                 case .ring(let level, let tint):
@@ -315,10 +315,10 @@ struct BatteryGlyph: View {
 }
 
 
-/// Farben aus Alcoves Asset-Katalog (per REA ausgelesen, siehe Farben-Alcove.txt)
-enum AlcoveColor {
+/// Farben der Meldungen
+enum NotchFarbe {
     static let charging = Color(.sRGB, red: 0.553, green: 0.922, blue: 0.573)
-    /// iOS-Systemfarben (dunkel) für die Akku-Meldungen wie in der Dynamic Island
+    /// iOS-Systemfarben (dunkel) für die Akku-Meldungen wie auf dem iPhone
     static let iosGruen = Color(.sRGB, red: 0.188, green: 0.820, blue: 0.345)
     static let iosGelb = Color(.sRGB, red: 1, green: 0.839, blue: 0.039)
     static let lowBattery = Color(.sRGB, red: 0.98, green: 0.388, blue: 0.459)

@@ -36,7 +36,7 @@ final class NischeTimer: ObservableObject {
     }
     /// Eigener Ton, der gerade spielt (kann lang sein: wird nicht übereinander gestartet und beim Stoppen angehalten)
     private static var eigener: NSSound?
-    /// Abgelaufen und klingelt: Notch zeigt „Timer“ mit Neustart und X (wie die Dynamic Island)
+    /// Abgelaufen und klingelt: Notch zeigt „Timer“ mit Neustart und X
     @Published private(set) var klingelt = false
     private var ablauf: DispatchWorkItem?
     private var klang: Timer?

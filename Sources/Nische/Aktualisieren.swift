@@ -8,7 +8,7 @@ import SwiftUI
 ///    Bauen den Commit und den Projektordner in die Info.plist. „Nach Updates suchen“ holt `origin/main` (git fetch) und
 ///    prüft, ob dieser Stand schon in der App steckt. „Aktualisieren“ spult den Projektordner auf den GitHub-Stand vor
 ///    (nur fast-forward, nie mit Gewalt), baut mit build.sh neu und startet die neue App.
-/// 2. Aus der DMG installiert (`NischeKanal` = „release“, Richard 11.12.2026: „wie bei BarDrop“): Nische fragt GitHub
+/// 2. Aus der DMG installiert (`NischeKanal` = „release“, Richard 11.12.2026): Nische fragt GitHub
 ///    nach dem neuesten Release, lädt `Nische.dmg`, prüft Prüfsumme, Kennung und Signatur, ersetzt die App und startet
 ///    neu. Mit „Automatisch aktualisieren“ passiert das von selbst, sobald der Mac ein paar Minuten unbenutzt ist.
 @MainActor
@@ -448,7 +448,7 @@ final class NischeUpdate: ObservableObject {
     }
 }
 
-/// Seite „Über Nische“ wie „Über BarDrop“: App, Version, Commit, Updates, Diagnoseprotokoll
+/// Seite „Über Nische“: App, Version, Commit, Updates, Diagnoseprotokoll
 struct UeberPane: View {
     @ObservedObject private var update = NischeUpdate.shared
     @AppStorage(Pref.diagnoseAn) private var diagnoseAn = false

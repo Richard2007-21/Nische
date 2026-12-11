@@ -10,7 +10,7 @@ cd "${0:A:h}"
 # Fassungen derselben Version (danach entscheidet das Update aus der DMG, was neuer ist).
 VERSION=$(tr -d '[:space:]' < Resources/VERSION)
 BUILD=${GITHUB_RUN_NUMBER:-0}
-CACHE=~/Library/Caches/Claude/alcove-nachbau
+CACHE=~/Library/Caches/Claude/nische-bau
 swift build -c release --scratch-path $CACHE/build
 BIN=$(swift build -c release --scratch-path $CACHE/build --show-bin-path)
 
@@ -37,7 +37,7 @@ cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
 
 # App-Symbol (gezeichnet mit Resources/logo.py)
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
-# Katalog der Sprachmodelle für das Diktat (aus der App Handy)
+# Katalog der Sprachmodelle für das Diktat
 cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
 # Zeichen der KI-Anbieter (Simple Icons, CC0): fest in der App, nicht aus den Apps auf dem Mac
 cp -R Resources/KI-Zeichen $APP/Contents/Resources/KI-Zeichen

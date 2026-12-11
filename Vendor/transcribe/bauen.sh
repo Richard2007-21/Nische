@@ -1,7 +1,6 @@
 #!/bin/zsh
 # Baut die Sprach-Engine transcribe.cpp (MIT, github.com/handy-computer/transcribe.cpp) neu und legt die
-# statischen Bibliotheken nach lib/. Das ist dieselbe Engine, die die App Handy nutzt, sie lädt Handys
-# GGUF-Modelle. Nur nötig für eine neue Version: Die fertigen Bibliotheken (arm64, Metal) liegen im Repo,
+# statischen Bibliotheken nach lib/. Sie lädt GGUF-Modelle. Nur nötig für eine neue Version: Die fertigen Bibliotheken (arm64, Metal) liegen im Repo,
 # build.sh braucht weder cmake noch dieses Skript.
 # Voraussetzung: uv (bringt cmake über „uvx cmake“ mit) und die Command Line Tools.
 set -e

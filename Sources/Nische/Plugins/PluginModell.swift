@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Plugins für die Notch, gedacht wie die Live-Aktivitäten der Dynamic Island: Ein Plugin beschreibt, WAS zu sehen
+// Plugins für die Notch, gedacht als Live-Aktivitäten: Ein Plugin beschreibt, WAS zu sehen
 // ist (links, rechts, eine Zeile darunter, die geöffnete Ansicht). WIE die Notch sich dabei bewegt, bestimmt allein
 // Nische: Form, Größen, Federn und Übergänge sind für Plugins nicht erreichbar. Beschreibung der Schnittstelle: Plugins.md.
 
@@ -245,7 +245,7 @@ struct PluginFavoritGruppe: Equatable, Identifiable {
     var optionen: [PluginOption]
 }
 
-/// Einstellung eines Plugins (Manifest `settings`, wie bei BarDrop): Schalter, Auswahl oder Textfeld
+/// Einstellung eines Plugins (Manifest `settings`): Schalter, Auswahl oder Textfeld
 struct PluginEinstellung: Equatable, Identifiable {
     enum Art: String { case toggle, choice, text, favorites }
     var key: String
@@ -264,7 +264,7 @@ struct PluginEinstellung: Equatable, Identifiable {
     }
 }
 
-/// Programm, das Nische für ein Plugin nachlädt (Manifest `tools`, wie bei BarDrop)
+/// Programm, das Nische für ein Plugin nachlädt (Manifest `tools`)
 struct PluginTool: Equatable {
     var id: String
     var name: String
@@ -282,7 +282,7 @@ struct PluginFehler: LocalizedError {
     var errorDescription: String? { text }
 }
 
-/// Angaben aus `manifest.json`. Schlüssel, Typen und Regeln wie bei BarDrop-Plugins (dort docs/PLUGINS.de.md),
+/// Angaben aus `manifest.json`: Schlüssel, Typen und Regeln (Beschreibung: Plugins.md),
 /// ohne `match`, `triggers` und `actionTitle`: Ein Notch-Plugin läuft dauernd und hängt an keinem Objekt.
 struct PluginManifest: Equatable, Identifiable {
     var id: String

@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
 
-/// Ein Sprachmodell aus Handys Katalog (GGUF-Datei auf Hugging Face, Sammlung „handy-computer“).
+/// Ein Sprachmodell aus dem Katalog (GGUF-Datei auf Hugging Face).
 struct DiktatModell: Identifiable, Codable, Equatable {
     let id: String
     let name: String
@@ -41,8 +41,8 @@ struct DiktatModell: Identifiable, Codable, Equatable {
 }
 
 /// Katalog, Laden und Löschen der Sprachmodelle.
-/// Eigene Downloads liegen in `~/Library/Application Support/Nische/Diktat/Modelle`. Modelle, die die App Handy
-/// schon geladen hat (im Hugging-Face-Zwischenspeicher `~/.cache/huggingface/hub`), benutzt Nische mit, ohne sie
+/// Eigene Downloads liegen in `~/Library/Application Support/Nische/Diktat/Modelle`. Modelle, die schon im
+/// Hugging-Face-Zwischenspeicher `~/.cache/huggingface/hub` liegen, benutzt Nische mit, ohne sie
 /// noch einmal zu laden. Dort wird nur gelesen.
 @MainActor
 final class DiktatModelle: NSObject, ObservableObject {
@@ -57,7 +57,7 @@ final class DiktatModelle: NSObject, ObservableObject {
 
     nonisolated static let ordner = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/Nische/Diktat/Modelle")
-    private static let handyOrdner = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface/hub")
+    private static let cacheOrdner = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface/hub")
 
     /// Die Meldungen des Downloads kommen auf einem eigenen Faden an, nicht auf dem Hauptfaden: Bei schneller Leitung
     /// sind das Hunderte je Sekunde, und jede zeichnete die ganze Diktat-Seite neu (100 % CPU, alles ruckelte,
@@ -139,25 +139,25 @@ final class DiktatModelle: NSObject, ObservableObject {
 
     private func eigen(_ m: DiktatModell) -> URL { Self.ordner.appendingPathComponent(m.datei) }
 
-    private func vonHandy(_ m: DiktatModell) -> URL? {
-        let repo = Self.handyOrdner.appendingPathComponent("models--" + m.repository.replacingOccurrences(of: "/", with: "--"))
+    private func ausCache(_ m: DiktatModell) -> URL? {
+        let repo = Self.cacheOrdner.appendingPathComponent("models--" + m.repository.replacingOccurrences(of: "/", with: "--"))
             .appendingPathComponent("snapshots")
         guard let fassungen = try? FileManager.default.contentsOfDirectory(at: repo, includingPropertiesForKeys: nil) else { return nil }
         return fassungen.map { $0.appendingPathComponent(m.datei) }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// Datei des Modells, wenn es da ist (eigener Download oder aus Handy)
+    /// Datei des Modells, wenn es da ist (eigener Download oder aus dem Hugging-Face-Zwischenspeicher)
     func pfad(_ m: DiktatModell) -> URL? {
         if let (u, wann) = pfadMerker[m.id], Date().timeIntervalSince(wann) < 5 { return u }
         let e = eigen(m)
-        let u = FileManager.default.fileExists(atPath: e.path) ? e : vonHandy(m)
+        let u = FileManager.default.fileExists(atPath: e.path) ? e : ausCache(m)
         pfadMerker[m.id] = (u, Date())
         return u
     }
 
     func istDa(_ m: DiktatModell) -> Bool { pfad(m) != nil }
-    /// Liegt das Modell nur bei Handy? Dann löscht Nische es nicht.
-    func nurVonHandy(_ m: DiktatModell) -> Bool { !FileManager.default.fileExists(atPath: eigen(m).path) && vonHandy(m) != nil }
+    /// Liegt das Modell nur im Hugging-Face-Zwischenspeicher? Dann löscht Nische es nicht.
+    func nurImCache(_ m: DiktatModell) -> Bool { !FileManager.default.fileExists(atPath: eigen(m).path) && ausCache(m) != nil }
 
     /// Gewähltes Modell; ohne Wahl das erste vorhandene (deutschfähige zuerst)
     var gewaehlt: DiktatModell? {

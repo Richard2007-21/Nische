@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Hof um die geöffnete Notch wie bei Alcove. Er besteht aus zwei Teilen, beide am 03.12.2026 an Alcove
+/// Hof um die geöffnete Notch. Er besteht aus zwei Teilen, beide am 03.12.2026
 /// gemessen (gestreifte Hintergründe, Dämpfung der Streifen → Stärke der Unschärfe; graue Fläche → Schatten):
 ///
 /// 1. Weichzeichner: liegt fest an der Stelle der fertig geöffneten Form und wird nur ein- und ausgeblendet.
@@ -59,9 +59,9 @@ final class HaloBlurView: NSView {
     static let full = CGSize(width: 345, height: 175)
     /// So weit reicht die Unschärfe über die Form hinaus
     static let reach: CGFloat = 80
-    /// Stärke an der Form (Filterwert; ergibt gemessen σ ≈ 1,8 pt wie bei Alcove)
+    /// Stärke an der Form (Filterwert; ergibt gemessen σ ≈ 1,8 pt)
     static let radius = 1.03
-    /// Anteil der vollen Stärke je Abstand zur Form in pt (aus Alcoves Verlauf zurückgerechnet)
+    /// Anteil der vollen Stärke je Abstand zur Form in pt (aus dem gemessenen Verlauf zurückgerechnet)
     static let falloff: [(d: Double, a: Double)] = [
         (0, 1), (2, 0.985), (10, 0.975), (18, 0.94), (22, 0.92), (26, 0.885), (30, 0.84), (34, 0.77), (38, 0.67),
         (42, 0.54), (46, 0.44), (50, 0.345), (54, 0.255), (58, 0.19), (62, 0.12), (66, 0.075), (70, 0.045), (74, 0.03), (78, 0),
@@ -200,7 +200,7 @@ private struct HaloShadowHost: NSViewRepresentable {
     }
 }
 
-/// Schatten der Form. An Alcove gemessen: schwarz, Deckkraft ~0,6, weich über gut 20 pt, 6 pt nach unten versetzt.
+/// Schatten der Form. Gemessen: schwarz, Deckkraft ~0,6, weich über gut 20 pt, 6 pt nach unten versetzt.
 final class HaloShadowView: NSView {
     static let opacity: Float = 0.61
     static let blur: CGFloat = 20
@@ -243,7 +243,7 @@ final class HaloShadowView: NSView {
 
 // MARK: - Heller Rand
 
-/// Heller Rand um die Form, an Alcove gemessen: weiß mit ~10 % Deckkraft, 1,5 pt breit, läuft nach oben aus
+/// Heller Rand um die Form, gemessen: weiß mit ~10 % Deckkraft, 1,5 pt breit, läuft nach oben aus
 /// (unter der Notch-Höhe ist nichts mehr zu sehen, ab ~145 pt volle Stärke).
 /// „Automatisch“ zeigt ihn nur vor dunklem Hintergrund. Das entscheidet nicht die App (sie dürfte den Bildschirm
 /// gar nicht lesen), sondern der Fensterserver: Eine Schicht mit dem Bild hinter dem Fenster wird weichgezeichnet

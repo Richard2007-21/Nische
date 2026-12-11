@@ -1,11 +1,9 @@
 # Plugins für Nische: genaue Referenz
 
-Aufbau, Manifest, Rechte und Skript folgen den Plugins von BarDrop (dort `docs/PLUGINS.de.md`). Wer ein BarDrop-Plugin schreiben kann, kann auch eins für Nische schreiben. Die Unterschiede stehen in Abschnitt 11.
-
 ## 1. Überblick
 
 * Ein Plugin ist **eine Datei mit der Endung `.nische`**. Darin steckt ein ZIP-Archiv mit `manifest.json` und einem JavaScript-Skript.
-* Ein Plugin zeigt etwas in der Notch, gedacht wie eine Live-Aktivität in der Dynamic Island des iPhones: Es liefert den **Inhalt** für feste Bereiche. **Form und Bewegung** der Notch (Größen, Federn, Übergänge, Rundungen) bestimmt allein Nische, daran kommt kein Plugin.
+* Ein Plugin zeigt etwas in der Notch, gedacht wie eine Live-Aktivität auf dem iPhone: Es liefert den **Inhalt** für feste Bereiche. **Form und Bewegung** der Notch (Größen, Federn, Übergänge, Rundungen) bestimmt allein Nische, daran kommt kein Plugin.
 * Das Skript läuft in **JavaScriptCore**, solange das Plugin eingeschaltet ist. Es sieht nur das Objekt `nische`. Internet, Programme und Zwischenablage gibt es nur mit **Rechten**, die Nische beim Einschalten erfragt.
 * Nische liefert zwei Beispiele mit (Kurzzeitwecker, Systemlast, im Projekt unter `Plugins/`). Sie sind anfangs aus.
 
@@ -60,7 +58,7 @@ Unbekannte Schlüssel werden ignoriert.
 | `settings` | Liste | nein | Einstellungen des Plugins, siehe 3.3. |
 | `consent` | Text (3.2) | nein | Hinweis, dem man einmal zustimmt, bevor das Plugin eingeschaltet wird. |
 
-`match`, `triggers`, `actionTitle`, `automaticByDefault` und `canReplaceOriginal` aus BarDrop gibt es nicht: Ein Notch-Plugin hängt an keinem Objekt und läuft dauernd. Stehen sie im Manifest, werden sie ignoriert.
+Andere Felder (etwa `match`, `triggers`, `actionTitle`) gibt es nicht: Ein Notch-Plugin hängt an keinem Objekt und läuft dauernd. Stehen sie im Manifest, werden sie ignoriert.
 
 ### 3.2 Texte in zwei Sprachen
 
@@ -112,7 +110,7 @@ Jedes Plugin hat in den Einstellungen einen eigenen Bereich: unter „Plugins“
 
 ## 5. tools: nachgeladene Programme
 
-Wie bei BarDrop. Nische liefert keine Programme Dritter mit, ein Plugin kann welche nennen:
+Nische liefert keine Programme Dritter mit, ein Plugin kann welche nennen:
 
 ```json
 "tools": [
@@ -202,7 +200,7 @@ Hud, Mitteilungen und Diktat gehen vor. Danach kommen Musik, KI-Status und dann 
 ### 7.1 Umgebung
 
 * JavaScriptCore von macOS, also JavaScript mit `async`/`await`, `Promise`, `JSON`, `RegExp`, `Map`, `Set` usw.
-* **Vorhanden** (anders als bei BarDrop, weil das Skript dauernd läuft): `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (nicht öfter als 20-mal je Sekunde) und ein globales `fetch(url, optionen)` mit `.text()` und `.json()`.
+* **Vorhanden** (weil das Skript dauernd läuft): `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (nicht öfter als 20-mal je Sekunde) und ein globales `fetch(url, optionen)` mit `.text()` und `.json()`.
 * **Nicht vorhanden:** DOM, `window`, `URL`, `XMLHttpRequest`, `require`, `import`, Dateizugriff außer `nische.readFile`.
 * `console.log`, `.info`, `.warn`, `.error` schreiben wie `nische.log` ins Protokoll.
 * Das Skript wird einmal ganz ausgeführt und bleibt dann am Leben (Zeitgeber, `await`). Es gibt keine Funktion `run(item)`. Globale Variablen bleiben, bis das Plugin ausgeschaltet oder neu geladen wird.
@@ -220,7 +218,7 @@ Aufrufe mit `await` liefern ein Versprechen.
 | `await nische.sleep(ms)` | | Wartet `ms` Millisekunden. |
 | `nische.log(text)` | | Zeile im Protokoll (nur im Probelauf `--probe`: `/tmp/nische-probe.log`). |
 | `await nische.fetch(url, options)` | `network` | `options` optional: `method`, `headers` (Objekt), `body` (Text). Nur `http`/`https`, 60 s Zeitlimit, Kennung `Nische/<Version>`. Liefert `{status, url, headers, text}`; `headers` mit klein geschriebenen Namen. Abgelehnt wird nur bei Netzwerkfehlern, nicht bei Status 404 oder 500. |
-| `await nische.run(befehl, argumente, options)` | `run` | Startet ein Programm und wartet, bis es endet (höchstens 10 Minuten). `befehl`: eine `id` aus `tools`, ein absoluter Pfad oder ein Name, gesucht in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/opt/homebrew/bin`, `/usr/local/bin`. Keine Shell (dafür `"/bin/sh", ["-c", "…"]`). `PATH` enthält die Ordner der geladenen Programme. `options.onOutput(zeile)` bekommt jede Zeile von stdout und stderr, bevor das Ergebnis kommt (anders als bei BarDrop erst nach dem Ende des Programms). Liefert `{code, stdout, stderr}`; ein Code ungleich 0 wird nicht abgelehnt. |
+| `await nische.run(befehl, argumente, options)` | `run` | Startet ein Programm und wartet, bis es endet (höchstens 10 Minuten). `befehl`: eine `id` aus `tools`, ein absoluter Pfad oder ein Name, gesucht in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/opt/homebrew/bin`, `/usr/local/bin`. Keine Shell (dafür `"/bin/sh", ["-c", "…"]`). `PATH` enthält die Ordner der geladenen Programme. `options.onOutput(zeile)` bekommt jede Zeile von stdout und stderr, bevor das Ergebnis kommt. Liefert `{code, stdout, stderr}`; ein Code ungleich 0 wird nicht abgelehnt. |
 | `nische.setClipboard(text)` | `clipboard` | Legt Text in die Zwischenablage. |
 | `nische.readFile(name)` | | Liest eine Textdatei aus dem eigenen Plugin-Ordner (höchstens 1 MB), sonst `undefined`. |
 | `nische.setOptions(key, gruppe, liste)` | | Einträge für eine Gruppe einer `favorites`-Einstellung (3.3), höchstens 2000. |
@@ -274,14 +272,3 @@ $N --aktivitaet '{"id":"backup","end":true}'
 ```
 
 Knöpfe solcher Aktivitäten können nur Adressen öffnen (`url`).
-
-## 11. Unterschiede zu BarDrop
-
-| | BarDrop | Nische |
-| --- | --- | --- |
-| Datei | `.bdrop` | `.nische` (gleicher Aufbau) |
-| Wann läuft das Skript | einmal je Objekt, Funktion `run(item)` | dauernd, solange eingeschaltet |
-| Ergebnis | Dateien im Ausgabeordner | Anzeige in der Notch (`nische.show`) |
-| Rechte | Frage beim ersten Gebrauch | Frage beim Einschalten |
-| Zeitgeber | nur `bardrop.sleep` | `setTimeout`, `setInterval` und `nische.sleep` |
-| Fehlt in Nische | | `match`, `triggers`, `item`, `writeFile`, `createLink`, `download`, `progress`, `isCancelled`, Katalog |

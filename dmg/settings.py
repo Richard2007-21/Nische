@@ -2,7 +2,6 @@
 #   dmgbuild -s dmg/settings.py -D app=<Ordner>/Nische.app Nische <Ordner>/Nische.dmg
 # Die Anordnung passt zu hintergrund.tiff (640 x 400 Punkte, Symbole mittig bei x 170 / 470, y 160), gezeichnet
 # von dmg/hintergrund.swift. Der Finder zeichnet Fenster mit Hintergrundbild immer hell, darum ist es weiß.
-# Aufbau wie bei BarDrop (github.com/zzuuuiii/BarDrop, dmg/settings.py).
 import os
 
 app = defines["app"]  # noqa: F821 (setzt dmgbuild)

@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 
 // MARK: Fenster
 
-/// Einstellungen wie bei Alcove (gemessen, siehe Vorlage.md): Seitenleiste mit Gruppen, Karten,
-/// Kacheln mit Vorschau statt Segmentschaltern. Bausteine aus BarDrop.
+/// Einstellungen: Seitenleiste mit Gruppen, Karten,
+/// Kacheln mit Vorschau statt Segmentschaltern.
 enum SettingsWindowFactory {
     static let size = NSSize(width: 620, height: 690)
 
@@ -18,11 +18,11 @@ enum SettingsWindowFactory {
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
         window.title = "Nische"
-        // Leere Symbolleiste (ohne Glas-Leiste): höhere Titelleiste, die Ampel sitzt wie bei Alcove auf Höhe der Überschrift
+        // Leere Symbolleiste (ohne Glas-Leiste): höhere Titelleiste, die Ampel sitzt auf Höhe der Überschrift
         window.toolbar = NSToolbar(identifier: "NischeSettings")
-        // Ab macOS 26 kompakt: Ampel aus Liquid Glass wie in BarDrop
+        // Ab macOS 26 kompakt: Ampel aus Liquid Glass
         if #available(macOS 26.0, *) { window.toolbarStyle = .unifiedCompact } else { window.toolbarStyle = .unified }
-        // Wie bei Alcove alle drei Knöpfe; Vergrößern ist ausgegraut (feste Größe)
+        // Alle drei Knöpfe; Vergrößern ist ausgegraut (feste Größe)
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isMovableByWindowBackground = false
         window.isReleasedWhenClosed = false
@@ -273,7 +273,7 @@ struct KalenderIcon: View {
     }
 }
 
-/// Uhr wie bei Alcove: hellgraue Kachel, schwarze Zeiger und ein orangefarbener Sekundenzeiger, zeigt die echte Uhrzeit
+/// Uhr: hellgraue Kachel, schwarze Zeiger und ein orangefarbener Sekundenzeiger, zeigt die echte Uhrzeit
 struct UhrIcon: View {
     static let name = "nische.uhr"
     var size: CGFloat = 22
@@ -353,7 +353,7 @@ struct SettingsRoot: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPane.seitenleiste) { row($0) }
             Spacer(minLength: 0)
-            // Ganz unten wie bei BarDrop (Richard 09.12.2026)
+            // Ganz unten (Richard 09.12.2026)
             row(.ueber)
         }
         .padding(.horizontal, 12)
@@ -449,7 +449,7 @@ private struct SidebarRow: View {
     }
 }
 
-// MARK: Bausteine wie bei Alcove
+// MARK: Bausteine
 
 /// Hauptschalter einer Seite: kleines blaues Zeichen, Name, Schalter.
 struct MasterToggle: View {
@@ -732,7 +732,7 @@ private struct SoundPane: View {
     }
 }
 
-/// Kachel „Gerät“ (Ton): zeigt nacheinander mehrere Geräte, wie Alcoves „Show device“ (dort gemessen:
+/// Kachel „Gerät“ (Ton): zeigt nacheinander mehrere Geräte (gemessen:
 /// AirPods Pro, AirPods, AirPods Max im Wechsel, jeweils mit weichem Übergang)
 private struct GeraeteWechsel: View {
     private static let geraete = ["airpodspro", "airpods.gen3", "airpodsmax", "beats.headphones", "homepod.fill", "hifispeaker.fill"]
@@ -798,7 +798,7 @@ private struct NowPlayingPane: View {
                               selection: $source, options: quellen, menu: true,
                               zusatz: [("Andere App …", appWaehlen)])
                     SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
-                    // Wie Alcove: grau, eine Farbe des Covers oder ein Verlauf aus zwei Farben des Covers. Wellenform und
+                    // Grau, eine Farbe des Covers oder ein Verlauf aus zwei Farben des Covers. Wellenform und
                     // Fortschrittsbalken einzeln, frei kombinierbar (Richard 11.12.2026)
                     // Titel und Kacheln je als ein Stück, sonst zieht die Karte eine Linie dazwischen
                     VStack(spacing: 0) {
@@ -884,7 +884,7 @@ private struct AIPane: View {
         }
     }
 
-    static var hooksFromThreepoint: Bool {
+    static var fremdeHooks: Bool {
         (try? String(contentsOf: TerminalSitzungen.einstellungen, encoding: .utf8))?.contains("threepoint\" --hook") ?? false
     }
 
@@ -956,8 +956,8 @@ private struct AIPane: View {
                     ToggleRow("Fehler", isOn: $error)
                 }
                 SettingsSection("Quellen") {
-                    if Self.hooksFromThreepoint {
-                        SettingsRow("Claude Code im Terminal", subtitle: "Über Threepoint") { EmptyView() }
+                    if Self.fremdeHooks {
+                        SettingsRow("Claude Code im Terminal", subtitle: "Über eine andere App") { EmptyView() }
                     } else {
                         ToggleRow("Claude Code im Terminal",
                                   info: "Trägt Hooks in ~/.claude/settings.json ein, vorher mit Sicherung.",
@@ -1040,7 +1040,7 @@ private struct ConnectivityPane: View {
                         ToggleRow("Ton bei schwachem Akku", abspielen: { NSSound(named: "Funk")?.play() }, isOn: $sound)
                     }
                     TilePicker(selection: $style, options: [("3d", "3D-Modell"), ("symbol", "Symbol")]) { v, _ in
-                        if v == "3d", let u = AlcoveAnimation.url(produkt: "0x2027", art: .pro) {
+                        if v == "3d", let u = AirPodsVideo.url(produkt: "0x2027", art: .pro) {
                             SchleifenVideo(url: u).frame(width: 34, height: 34)
                         } else if v == "3d" {
                             AirPods3D(art: .pro).frame(width: 34, height: 26)
@@ -1098,7 +1098,7 @@ private struct LockScreenPane: View {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
                     ToggleRow("Schloss anzeigen", isOn: $lock)
-                    // Töne wie bei Alcove, direkt beim Sperrbildschirm (Richard 11.12.2026); der Knopf spielt sie zur Probe
+                    // Töne direkt beim Sperrbildschirm (Richard 11.12.2026); der Knopf spielt sie zur Probe
                     ToggleRow("Ton beim Entsperren", abspielen: { SperrTon.entsperren() }, isOn: $tonEntsperren)
                     ToggleRow("Ton beim Sperren", abspielen: { SperrTon.sperren() }, isOn: $tonSperren)
                 }
@@ -1225,7 +1225,7 @@ private struct DownloadsPane: View {
     }
 }
 
-/// Kalender wie Alcoves Seite „Calendar“ (Richard 10.12.2026): oben Kalender, Zeit vor Termin, Töne, Farbe,
+/// Kalender (Richard 10.12.2026): oben Kalender, Zeit vor Termin, Töne, Farbe,
 /// Verhalten und Ansicht; dann „Zeit zu gehen“; was die kleine Anzeige links und rechts zeigt; die Liste der
 /// Kalender je mit „Beide / Live-Aktivität / Große Ansicht“. Die Schnellvorschau ist weg (Richard 11.12.2026).
 private struct CalendarPane: View {
@@ -1276,7 +1276,7 @@ private struct CalendarPane: View {
             }
             if enabled {
                 SettingsSection {
-                    // Pfeil der Ortungsdienste hinter dem Text wie bei Alcove; Klick fragt oder öffnet die Systemeinstellungen
+                    // Pfeil der Ortungsdienste hinter dem Text; Klick fragt oder öffnet die Systemeinstellungen
                     KalenderTonZeile(title: "Melden, wenn du losmusst", isOn: $losgehen,
                                      symbol: standort.verweigert ? "location.slash.fill" : "location.fill",
                                      farbe: standort.verweigert ? .orange : Color.secondary.opacity(0.8),
@@ -1310,7 +1310,7 @@ private struct CalendarPane: View {
 
 }
 
-/// Schalter mit kleinem Abspielknopf hinter dem Text (Ton vorhören), wie bei Alcove
+/// Schalter mit kleinem Abspielknopf hinter dem Text (Ton vorhören)
 private struct KalenderTonZeile: View {
     let title: String
     @Binding var isOn: Bool

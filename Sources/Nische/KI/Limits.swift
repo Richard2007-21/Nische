@@ -127,7 +127,7 @@ enum LimitLeser {
     }
 }
 
-/// Töne für die drei Meldungen, wie in Threepoint (Namen der Systemtöne, leer = aus)
+/// Töne für die drei Meldungen (Namen der Systemtöne, leer = aus)
 enum KITon: String {
     case wartet, fertig, fehler
     var schluessel: String { switch self { case .wartet: Pref.aiTonWartet; case .fertig: Pref.aiTonFertig; case .fehler: Pref.aiTonFehler } }

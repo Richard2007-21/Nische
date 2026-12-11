@@ -7,7 +7,7 @@ enum Pref {
     static let hoverDuration = "hoverDuration"
     static let haptics = "haptics"
     static let hideInFullscreen = "hideInFullscreen"
-    /// Heller Rand um die Form: auto (nur vor dunklem Hintergrund, wie Alcove), off, on
+    /// Heller Rand um die Form: auto (nur vor dunklem Hintergrund), off, on
     static let outlineMode = "outlineMode"
     static let hideFromCapture = "hideFromCapture"
     static let displayChoice = "displayChoice" // builtin, main
@@ -34,7 +34,7 @@ enum Pref {
     static let focusDuration = "focusDuration"
     static let focusShowName = "focusShowName"
     static let lockIcon = "lockIcon"
-    /// Ton beim Sperren und beim Entsperren (wie Alcoves „playSoundOnLock“ / „playSoundOnUnlock“)
+    /// Ton beim Sperren und beim Entsperren
     static let lockSound = "lockSound"
     static let unlockSound = "unlockSound"
     static let volumeDuration = "volumeDuration"
@@ -49,7 +49,7 @@ enum Pref {
     static let swipeToDismiss = "swipeToDismiss"
     static let calendarSound = "calendarSound"
     static let hourlyChime = "hourlyChime"
-    // Kalender wie Alcove (Richard 10.12.2026)
+    // Kalender (Richard 10.12.2026)
     static let calendarDuringEventsOff = "calendarDuringEventsOff"
     static let calendarWeather = "calendarWeather"
     static let calendarIndicators = "calendarIndicators"
@@ -69,7 +69,7 @@ enum Pref {
     // Now Playing
     static let enableNowPlaying = "enableNowPlaying"
     /// Mit zwei Fingern zur Seite wischen: zwischen den Funktionen der geöffneten Notch wechseln
-    /// Seiten der offenen Notch wechseln (Richard 09.12.2026): „vertikal“ wie Alcove (nach unten = nächste,
+    /// Seiten der offenen Notch wechseln (Richard 09.12.2026): „vertikal“ (nach unten = nächste,
     /// nach oben = vorige, Notch dehnt sich mit, Wechsel beim Loslassen), „horizontal“ (zur Seite) oder „aus“
     static let seitenWechsel = "seitenWechsel"
     /// Bei vertikalem Seitenwechsel: zur Seite wischen wechselt den Song
@@ -103,7 +103,7 @@ enum Pref {
     static let enableVolume = "enableVolume"
     static let enableBrightness = "enableBrightness"
     static let hudShowPercentage = "hudShowPercentage"
-    /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer) oder "fast" (wie Alcove); ein altes "instant" zählt als "fast"
+    /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer) oder "fast" (schnell); ein altes "instant" zählt als "fast"
     static let animationTempo = "animationTempo"
 
     // KI
@@ -113,7 +113,7 @@ enum Pref {
     static let aiNotifyError = "aiNotifyError"
     static let aiSound = "aiSound"
     static let aiAlertDuration = "aiAlertDuration"
-    static let aiTonWartet = "aiTonWartet" // Name eines Systemtons, leer = aus (wie Threepoint)
+    static let aiTonWartet = "aiTonWartet" // Name eines Systemtons, leer = aus
     static let aiTonFertig = "aiTonFertig"
     static let aiTonFehler = "aiTonFehler"
     static let aiLinks = "aiLinks" // Inhalt des linken Flügels, siehe KISlotArt
@@ -261,7 +261,7 @@ enum Pref {
         // Die kürzeste Dauer für Ton und Display ist jetzt 1 s (Richard 11.12.2026): ältere 0,5 s anheben
         let d = UserDefaults.standard
         for k in [volumeDuration, brightnessDuration] where d.double(forKey: k) < 1 { d.set(1.0, forKey: k) }
-        // „Zeit vor Termin“: Alcoves Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) runden
+        // „Zeit vor Termin“: Der Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) runden
         let vor = d.double(forKey: timeBeforeEvent), gerundet = min(30, max(5, (vor / 5).rounded() * 5))
         if gerundet != vor { d.set(gerundet, forKey: timeBeforeEvent) }
         // „Dezibel“ als Balkenstil für den Ton ist entfernt (Richard 11.12.2026): gespeicherte Wahl wird Weiß

@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
 
-/// Plugin als Datei: `.nische`, ein ZIP-Archiv mit `manifest.json` und dem Skript. Regeln wie bei BarDrops `.bdrop`:
+/// Plugin als Datei: `.nische`, ein ZIP-Archiv mit `manifest.json` und dem Skript. Regeln:
 /// höchstens 5 MB, Manifest direkt im Archiv oder in genau einem Ordner, Skript höchstens 1 MB, entpackt mit ditto,
 /// symbolische Verweise werden gelöscht. Installiert liegt es in `…/Nische/Plugins/<id>/`.
 enum PluginPaket {
@@ -72,7 +72,7 @@ enum PluginPaket {
 }
 
 /// Rechte, Zustimmung und nachgeladene Programme: einmal fragen, bevor ein Plugin eingeschaltet wird.
-/// Anders als BarDrop (fragt beim ersten Gebrauch) fragt Nische beim Einschalten, weil ein Notch-Plugin dauernd läuft.
+/// Nische fragt beim Einschalten (nicht erst beim ersten Gebrauch), weil ein Notch-Plugin dauernd läuft.
 @MainActor
 enum PluginRechte {
     private static func schluessel(_ id: String) -> String { "plugin.rechte.\(id)" }
@@ -262,7 +262,7 @@ enum PluginImport {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         do {
             try PluginPaket.installieren(paket.ordner, m)
-            // Wie bei BarDrop: Nach dem Import ist das Plugin aus, bis man es einschaltet
+            // Nach dem Import ist das Plugin aus, bis man es einschaltet
             if !schonDa { UserDefaults.standard.set(false, forKey: PluginHost.anSchluessel(m.id)) }
             PluginHost.shared.neuLaden()
             SettingsNavigation.shared.pane = .plugins

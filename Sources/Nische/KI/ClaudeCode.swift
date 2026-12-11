@@ -1,4 +1,3 @@
-// Aus Threepoint übernommen (Quellen/ClaudeCode.swift, Version 0.2.0), unverändert.
 import AppKit
 import Darwin
 

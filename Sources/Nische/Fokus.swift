@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Fokus-Anzeige wie bei Alcove (Richard 09.12.2026): links das Symbol des Fokus (Mond, Bett, …),
+/// Fokus-Anzeige (Richard 09.12.2026): links das Symbol des Fokus (Mond, Bett, …),
 /// rechts „An“ in der Farbe des Fokus oder „Aus“ in Grau.
 ///
-/// macOS meldet den Fokus nicht öffentlich. Wie Alcove liest Nische das Systemprotokoll mit
+/// macOS meldet den Fokus nicht öffentlich. Darum liest Nische das Systemprotokoll mit
 /// (`log stream`, Meldung „Did receive state update“ von donotdisturbd). Darin stehen Name, Kennung,
 /// Symbol und Farbe des aktiven Fokus. Keine zusätzliche Freigabe nötig.
 @MainActor

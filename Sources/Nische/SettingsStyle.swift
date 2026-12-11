@@ -42,7 +42,7 @@ enum SettingsTheme {
     /// Dunkel seit 24.10.2026 ein weißer Hauch statt eines festen Graus: Über einem hellen
     /// Schreibtisch wurde der Hintergrund so hell wie die Karte, Flächen und Ränder waren nicht
     /// mehr zu sehen (Nutzer). Weiß darüber ist auf jedem Hintergrund heller als die Umgebung
-    // Nische: Kartenfarben aus Alcoves Asset-Katalog (ContainerBackground, ContainerInnerBorder)
+    // Nische: Kartenfarben (ContainerBackground, ContainerInnerBorder)
     static let card = dynamic(dark: NSColor.black.withAlphaComponent(0.075),
                               light: rgb(0.97, 0.97, 0.97, 0.78))
     /// Deckend, für Flächen über anderen Inhalten (angehobene Zeile beim Umsortieren)
@@ -343,7 +343,7 @@ struct SettingsRow<Control: View>: View {
     }
 }
 
-/// Kleiner runder Abspielknopf hinter dem Namen einer Ton-Einstellung (wie bei Alcove): spielt den Ton zur Probe
+/// Kleiner runder Abspielknopf hinter dem Namen einer Ton-Einstellung: spielt den Ton zur Probe
 struct AbspielKnopf: View {
     var hilfe = "Ton abspielen"
     let action: () -> Void
@@ -390,7 +390,7 @@ struct ToggleRow: View {
 
 /// Länglicher Schalter wie bei Klack: 48 × 24, Knopf als Kapsel.
 struct KlackSwitch: View {
-    /// Nische: wie BarDrop ab macOS 26 Schalter und Regler des Systems (Liquid Glass)
+    /// Nische: ab macOS 26 Schalter und Regler des Systems (Liquid Glass)
     static let useSystem = true
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled

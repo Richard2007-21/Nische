@@ -3,14 +3,14 @@ import CoreLocation
 import MapKit
 import SwiftUI
 
-/// Töne des Kalenders. Ist Alcove installiert, spielt Nische dessen Töne direkt aus der App (nur lesen, nie kopieren,
+/// Töne des Kalenders: Töne einer installierten App, falls vorhanden (nur lesen, nie kopieren,
 /// wie bei den AirPods-Videos), sonst ähnliche Töne des Systems.
 @MainActor
 enum KalenderTon {
     private static var laeuft: NSSound?
 
-    private static func spielen(_ alcove: String, ersatz: String) {
-        let u = URL(fileURLWithPath: "/Applications/Alcove.app/Contents/Resources/\(alcove).caf")
+    private static func spielen(_ name: String, ersatz: String) {
+        let u = URL(fileURLWithPath: "/Applications/Alcove.app/Contents/Resources/\(name).caf")
         let ton = FileManager.default.fileExists(atPath: u.path) ? NSSound(contentsOf: u, byReference: true) : nil
         laeuft?.stop()
         laeuft = ton ?? NSSound(named: ersatz)
@@ -89,7 +89,7 @@ final class Standort: NSObject, ObservableObject, CLLocationManagerDelegate {
 
 // MARK: - Wetter
 
-/// Wetter für leere Tage (Alcove: „Show weather on empty day“). Quelle: Open-Meteo, ohne Schlüssel; der Ort geht
+/// Wetter für leere Tage (Einstellung „Wetter an leeren Tagen“). Quelle: Open-Meteo, ohne Schlüssel; der Ort geht
 /// nur gerundet hinaus (zwei Nachkommastellen, etwa 1 km).
 @MainActor
 final class KalenderWetter: ObservableObject {
@@ -124,7 +124,7 @@ final class KalenderWetter: ObservableObject {
         }
     }
 
-    /// WMO-Wettercode → Symbol und Wort (wie Alcove: Symbol und Zustand, z. B. Mond mit Sternen und „Klar“)
+    /// WMO-Wettercode → Symbol und Wort (Symbol und Zustand, z. B. Mond mit Sternen und „Klar“)
     static func lage(_ code: Int, tag: Bool) -> Lage {
         switch code {
         case 0: Lage(symbol: tag ? "sun.max.fill" : "moon.stars.fill", text: "Klar")

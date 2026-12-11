@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Maße und Abstände aus Vorlage.md (an Alcove gemessen).
+// Maße und Abstände (gemessen).
 
 enum Palette {
     static let secondary = Color(white: 0.56)
@@ -48,7 +48,7 @@ struct NotchRootView: View {
         .compositingGroup()
         .clipShape(sil)
         .overlay {
-            // Heller Rand wie Alcoves „Contrast outline“: automatisch nur vor dunklem Hintergrund, aus oder immer an
+            // Heller Rand („Kontrastrand“): automatisch nur vor dunklem Hintergrund, aus oder immer an
             let mode = Pref.string(Pref.outlineMode)
             if mode != "off", !Self.offline {
                 Outline(width: model.bodySize.width, height: size.height, rest: model.restHeight, ear: ear, corner: corner,
@@ -149,7 +149,7 @@ struct NotchRootView: View {
             || (activity == .plugin && model.shown == .pluginPeek)
             || (activity == .ai && model.shown == .aiDemo)
         let full = model.restSize(activity).width
-        // Wie Alcove: Klappt die Notch auf, verschwimmt die kleine Anzeige sofort und wächst kurz mit der Form mit;
+        // Klappt die Notch auf, verschwimmt die kleine Anzeige sofort und wächst kurz mit der Form mit;
         // nach dem Zuklappen kommt sie erst gegen Ende der Bewegung.
         let einblenden = activity == .hud ? Motion.fadeInHUD
             : (Date().timeIntervalSince(model.zugeklapptUm) < 0.15 ? Motion.fadeInAfterClose : Motion.fadeIn)
@@ -203,7 +203,7 @@ struct NotchSilhouette: Shape {
     var idle = false
     var peek = false
     /// Höhe, auf der die Form zur Ruhe kommt. Schwingt sie darüber hinaus, wachsen Ohren und Ecken im selben
-    /// Verhältnis mit (an Alcove gemessen: bei 185 statt 175 pt Höhe sind sie 6 % größer).
+    /// Verhältnis mit (gemessen: bei 185 statt 175 pt Höhe sind sie 6 % größer).
     var rest: CGFloat = 0
     /// Versatz der Mitte (Dehnen am Anschlag nach einer Seite)
     var shift: CGFloat = 0
@@ -223,7 +223,7 @@ struct NotchSilhouette: Shape {
 
 /// Skaliert den Inhalt gleichmäßig auf (aktuelle Breite der Form / Breite, für die er gebaut ist).
 /// Die Breite wird mit derselben Feder animiert wie die Form, der Inhalt wächst also Bild für Bild mit
-/// (an Alcove gemessen: beim Öffnen stehen z. B. die Knöpfe erst klein am unteren Rand der halb offenen Form).
+/// (gemessen: beim Öffnen stehen z. B. die Knöpfe erst klein am unteren Rand der halb offenen Form).
 struct FollowShape: ViewModifier, Animatable {
     var width: CGFloat
     let full: CGFloat
@@ -248,7 +248,7 @@ struct BlurFade: ViewModifier {
     /// mit `sample`: Wartezeit halbiert). Die Deckkraft bleibt bei 0: Ein Rest hielt alle verborgenen Anzeigen am
     /// Zeichnen und machte es deutlich schlechter.
     static let rest: CGFloat = 0.01
-    /// Unschärfe und Deckkraft mit eigener Animation (Alcove: beim Schließen ist der Inhalt schon unscharf, aber noch
+    /// Unschärfe und Deckkraft mit eigener Animation (beim Schließen ist der Inhalt schon unscharf, aber noch
     /// sichtbar; beim Öffnen deckt er, bevor er scharf ist)
     let fade: Fade
     func body(content: Content) -> some View {
@@ -273,7 +273,7 @@ struct CompactView: View {
         let kind = model.compactKind
         // Jede Seite bleibt in ihrem sichtbaren Flügel, nichts rutscht unter die Kamera-Aussparung
         let wing = kind == .ai ? model.aiWing : model.mediaWing
-        // Titelwechsel: Die Zeile wächst mit der Form (× 1,07); Alcoves Cover wird dabei 28 pt groß und rückt
+        // Titelwechsel: Die Zeile wächst mit der Form (× 1,07); das Cover wird dabei 28 pt groß und rückt
         // tiefer, die Wellenform etwas größer. Die Werte unten gleichen das auf seine Maße aus.
         let peek = model.shown == .track
         HStack(spacing: 0) {
@@ -287,7 +287,7 @@ struct CompactView: View {
                     KISlot(art: .links, farbe: .links, agents: model.agents)
                 }
             }
-            // Alcove: Cover 7 pt vom linken Rand, Wellenform endet 9,3 pt vor dem rechten
+            // Cover 7 pt vom linken Rand, Wellenform endet 9,3 pt vor dem rechten
             .padding(.leading, 7)
             .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
@@ -295,7 +295,7 @@ struct CompactView: View {
                 if kind == .ai {
                     KISlot(art: .rechts, farbe: .rechts, agents: model.agents)
                 } else if let ai, ai != .done {
-                    // Musik und KI zugleich: rechts Threepoints Punkte statt der Wellenform
+                    // Musik und KI zugleich: rechts die KI-Punkte statt der Wellenform
                     PunkteView(lauf: model.agents.punkte, hoehe: 13)
                 } else {
                     Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1, verlauf: waveVerlauf(media, art: wellenFarbe))
@@ -312,7 +312,7 @@ struct CompactView: View {
     private var waveColor: Color { waveTint(media, art: wellenFarbe) }
 }
 
-/// Zeile der Titelwechsel-Anzeige: Note, Titel, Punkt, Künstler in Grau. An Alcove gemessen: 13,4 pt mittelstark,
+/// Zeile der Titelwechsel-Anzeige: Note, Titel, Punkt, Künstler in Grau. Gemessen: 13,4 pt mittelstark,
 /// Mitte der Zeile 53 pt unter der Oberkante. Passt sie, steht sie mittig. Sonst beginnt sie 22 pt vom Rand,
 /// läuft rechts aus und wandert nach gut 1 s mit 29 pt/s nach links (links erscheint dann auch ein Auslauf).
 struct TrackPeekView: View {
@@ -401,7 +401,7 @@ struct DemoPeekView: View {
 
 // MARK: - HUD: Symbol und Name links, Balken rechts
 
-/// Maße an Alcove gemessen (03.12.2026): Balken 68 × 5 pt, 12 pt vom rechten Rand; Schrift beginnt 35 pt
+/// Maße gemessen (03.12.2026): Balken 68 × 5 pt, 12 pt vom rechten Rand; Schrift beginnt 35 pt
 /// vom linken Rand; das Symbol steht mittig bei 19 pt.
 struct HUDCompactView: View {
     let state: HUDState
@@ -410,7 +410,7 @@ struct HUDCompactView: View {
     let stretch: CGFloat
 
     var body: some View {
-        // Der Inhalt sitzt mittig in der Form, deren Mitte beim Dehnen um die Hälfte mitrückt. Wie bei Alcove:
+        // Der Inhalt sitzt mittig in der Form, deren Mitte beim Dehnen um die Hälfte mitrückt.
         // Am Maximum bleiben Symbol und Name stehen, der Balken rückt mit der Kante heraus und wird etwas
         // länger (+0,5 pt). Am Minimum rücken Symbol und Name mit der linken Kante hinaus, der Balken bleibt stehen.
         let s = abs(stretch)
@@ -456,7 +456,7 @@ struct HUDCompactView: View {
 
     private var shownLevel: Double { state.muted ? 0 : state.level }
 
-    /// Größe und Feinlage des Symbols. Bei Alcove ist der Lautsprecher 12 pt hoch, das durchgestrichene Symbol
+    /// Größe und Feinlage des Symbols. Der Lautsprecher ist 12 pt hoch, das durchgestrichene Symbol
     /// und die Sonne sind dagegen kaum größer; mit einer einzigen Schriftgröße passt das nicht.
     private static func glyph(_ symbol: String) -> (size: CGFloat, dx: CGFloat, dy: CGFloat) {
         if symbol.hasPrefix("speaker.slash") { return (13.5, -1, -0.25) }
@@ -465,7 +465,7 @@ struct HUDCompactView: View {
         return (12, 0, 0)
     }
 
-    /// Das Symbol wechselt mit dem Wert, wie bei Alcove (dort in Einzelschritten durchgemessen):
+    /// Das Symbol wechselt mit dem Wert (in Einzelschritten durchgemessen):
     /// Lautsprecher ohne Welle bis 25 %, eine Welle bis 69 %, darüber zwei; Sonne mit Punkten unter 50 %.
     private var symbol: String {
         switch state.kind {
@@ -502,7 +502,7 @@ struct LevelBar: View {
     private var fill: AnyShapeStyle {
         switch style {
         case "accent": return AnyShapeStyle(Color.accentColor)
-        // „Leuchten“ wie Alcoves „Glow“: der Balken wird zum Ende hin heller
+        // „Leuchten“: der Balken wird zum Ende hin heller
         case "stylized": return AnyShapeStyle(LinearGradient(colors: [Color(white: 0.55), .white], startPoint: .leading,
                                                              endPoint: UnitPoint(x: max(0.1, min(1, level)), y: 0.5)))
         default: return AnyShapeStyle(Color.white)
@@ -514,7 +514,7 @@ struct LevelBar: View {
 
 /// Füllung des Balkens, läuft mit dem Wert mit. Sie endet rund und ist nie schmaler als hoch (bei der kleinsten
 /// Stufe ein Punkt). Geht der Wert auf null (stumm), schiebt sich der Punkt nach links aus dem Balken hinaus,
-/// statt zu verblassen (wie bei Alcove).
+/// statt zu verblassen.
 private struct LevelFill: Shape {
     var level: Double
 
@@ -557,7 +557,7 @@ struct ExpandedView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// Wie Alcove: Die alte Seite verschwimmt und blendet aus, die neue blendet scharf ein; dazu ein
+    /// Die alte Seite verschwimmt und blendet aus, die neue blendet scharf ein; dazu ein
     /// kleiner Versatz in Wischrichtung.
     static func unschaerfe(_ richtung: Int) -> AnyTransition {
         let d = CGFloat(richtung > 0 ? 1 : -1) * 6
@@ -640,7 +640,7 @@ struct LeereSeite: View {
     }
 }
 
-/// Nichts läuft: der Player wie bei Alcove, nur leer (Richard 09.12.2026). Graues Feld mit Note statt Cover,
+/// Nichts läuft: der gewohnte Player, nur leer (Richard 09.12.2026). Graues Feld mit Note statt Cover,
 /// „Nichts läuft“ in Grau, Punkte statt Wellenform, leere Zeitleiste mit Strichen, Knöpfe wie sonst
 struct LeererPlayer: View {
     @ObservedObject var media: NowPlayingService
@@ -715,7 +715,7 @@ struct ExpandedMediaView: View {
             Color.clear.frame(height: notch.height + 1)
             // Cover, Titel, Wellenform
             HStack(alignment: .top, spacing: 0) {
-                // Alcove setzt das Cover mittig in ein Feld von 55,5 × 55,5 pt (ab x 18,5 / y 18,5): ein quadratisches
+                // Das Cover sitzt mittig in einem Feld von 55,5 × 55,5 pt (ab x 18,5 / y 18,5): ein quadratisches
                 // Cover füllt es, ein Video die Breite (16:9 → 31 hoch). Die Ecken sind ein Fünftel der kurzen Seite.
                 // Pausiert schrumpft es auf 47,5 pt und wird dunkler und blasser; im Ruhezustand nur kleiner.
                 Artwork(image: media.artwork, width: 55.5, maxHeight: 55.5, radius: 5, radiusShare: 0.2)
@@ -727,7 +727,7 @@ struct ExpandedMediaView: View {
                     .frame(width: 55.5, height: 55.5)
                     .offset(y: -14.5)
                     .frame(width: 55.5, height: 44, alignment: .top)
-                // Schrift an Alcove gemessen: Titel 13,8 pt mittelstark, darunter 13,4 pt in Grau (0,5)
+                // Schrift gemessen: Titel 13,8 pt mittelstark, darunter 13,4 pt in Grau (0,5)
                 VStack(alignment: .leading, spacing: -3.25) {
                     Marquee(text: track.title, font: .system(size: 13.8, weight: .medium), color: .white)
                     Marquee(text: track.artist.isEmpty ? track.album : track.artist,
@@ -764,7 +764,7 @@ struct ExpandedMediaView: View {
     }
 }
 
-/// „Verlauf“ (wie Alcoves „Gradient“): die Wellenform läuft von einer Farbe des Covers in eine zweite
+/// „Verlauf“: die Wellenform läuft von einer Farbe des Covers in eine zweite
 @MainActor func waveVerlauf(_ media: NowPlayingService, art: String) -> [Color]? {
     art == "gradient" ? media.artworkVerlauf : nil
 }
@@ -782,7 +782,7 @@ struct ControlsRow: View {
     var body: some View {
         ZStack {
             HStack(spacing: 18) {
-                // Größen an Alcove gemessen: Pfeile 25 × 15 pt, Pause 18 × 24,5 pt
+                // Größen gemessen: Pfeile 25 × 15 pt, Pause 18 × 24,5 pt
                 ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : skipSymbol("gobackward", track.backInterval), size: 18) { media.previous() }
                 ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 28) { media.togglePlayPause() }
                 ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : skipSymbol("goforward", track.skipInterval), size: 18) { media.next() }
@@ -792,14 +792,14 @@ struct ControlsRow: View {
                 ControlButton(symbol: "", size: 15, text: rateText(media.podcastRate)) { media.cyclePodcastRate() }
                     .offset(x: -130.5)
             } else if track.bundleID == MediaApp.music.bundleID {
-                // Läuft Apple Music, steht links immer der Stern (Favorit), wie bei Alcove
+                // Läuft Apple Music, steht links immer der Stern (Favorit)
                 ControlButton(symbol: media.favorite == true ? "star.fill" : "star", size: 17, dim: media.favorite != true) { media.toggleFavorite() }
                     .offset(x: -130.5)
             } else if let extra {
                 ControlButton(symbol: extra.symbol, size: 17, dim: true, action: extra.action)
                     .offset(x: -130.5)
             }
-            // Der eingebaute Lautsprecher trägt bei Alcove das MacBook mit Aussparung.
+            // Der eingebaute Lautsprecher trägt das MacBook mit Aussparung.
             // Nur Anzeige: Ein Menü zur Wahl der Ausgabe erschien verschwommen hinter dem Hof der Notch
             // und ist darum entfernt (Richard, 04.12.2026).
             Image(systemName: device == "laptopcomputer" ? "macbook" : device)
@@ -827,7 +827,7 @@ struct ControlsRow: View {
         return (f.string(from: NSNumber(value: r)) ?? "1") + "×"
     }
 
-    /// Zusätzlicher Knopf links (wie Alcoves Wahl: Mischen, Wiederholen, Kopieren)
+    /// Zusätzlicher Knopf links (zur Wahl: Mischen, Wiederholen, Kopieren)
     private var extra: (symbol: String, action: () -> Void)? {
         switch Pref.string(Pref.extraControl) {
         case "shuffle": return ("shuffle", media.toggleShuffle)
@@ -858,7 +858,7 @@ struct ProgressRow: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color(white: 0.147))
                         // Füllung grau, in der Coverfarbe oder als „Verlauf“: von der einen Farbe am Anfang zur anderen
-                        // am Ende des gefüllten Teils (wie Alcoves Vorschau von „Gradient“)
+                        // am Ende des gefüllten Teils
                         if let verlauf = balkenVerlauf(media), dragValue == nil, !hovering {
                             Capsule().fill(LinearGradient(colors: verlauf, startPoint: .leading, endPoint: .trailing))
                                 .frame(width: g.size.width * p)
@@ -899,7 +899,7 @@ struct ProgressRow: View {
     }
 }
 
-/// Knopf wie im Original: beim Darüberfahren eine dunkelgraue, abgerundete Fläche, beim Drücken kleiner.
+/// Knopf: beim Darüberfahren eine dunkelgraue, abgerundete Fläche, beim Drücken kleiner.
 struct ControlButton: View {
     let symbol: String
     let size: CGFloat
@@ -1083,7 +1083,7 @@ struct Waveform: View {
     var verlauf: [Color]? = nil
     private let speeds: [Double] = [4.7, 6.9, 5.6, 7.8, 5.1, 6.3]
     private let phases: [Double] = [0, 1.3, 2.9, 4.1, 0.7, 3.6]
-    /// Jeder Balken hat bei Alcove seinen eigenen Bereich (Anteil der Höhe, an 95 Bildern gemessen):
+    /// Jeder Balken hat seinen eigenen Bereich (Anteil der Höhe, an 95 Bildern gemessen):
     /// die mittleren schlagen hoch aus, der letzte bleibt niedrig.
     private let ranges: [(lo: Double, hi: Double)] = [(0.13, 0.73), (0.4, 0.87), (0.33, 0.73), (0.67, 1), (0.27, 0.87), (0.13, 0.33)]
 
@@ -1112,7 +1112,7 @@ struct Waveform: View {
                 // Live: echter Pegel des Bands; sonst die nachgebildete Bewegung
                 let n = live?[i] ?? abs(sin(t * speeds[i] * 0.5 + phases[i]) * cos(t * speeds[(i + 2) % 6] * 0.21 + phases[i]))
                 let v = playing ? ranges[i].lo + (ranges[i].hi - ranges[i].lo) * n : 0
-                // Pausiert bleibt je Balken ein Punkt, etwas schmaler als der Balken (Alcove: 1,5 × 2 pt bei 2,5 pt)
+                // Pausiert bleibt je Balken ein Punkt, etwas schmaler als der Balken (1,5 × 2 pt bei 2,5 pt)
                 Capsule()
                     .fill(farbe)
                     .frame(width: playing ? bar : bar * 0.6, height: max(bar * 0.8, height * v))

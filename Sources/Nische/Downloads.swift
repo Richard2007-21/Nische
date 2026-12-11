@@ -8,7 +8,7 @@ let downloadBlau = Color(red: 0.04, green: 0.52, blue: 1)
 
 // MARK: - Wächter
 
-/// Downloads aus dem Browser in der Notch, wie AirDrop in der Dynamic Island (Richard 10.12.2026, nach einem
+/// Downloads aus dem Browser in der Notch (Richard 10.12.2026, nach einem
 /// iPhone-Video): klein links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein Haken.
 ///
 /// Browser melden laufende Downloads über `NSProgress` (so zeigt auch der Finder den Balken an der Datei):
@@ -359,7 +359,7 @@ struct DownloadHaken: Shape {
 
 // MARK: - Kompakt
 
-/// Klein in der Notch (wie AirDrop in der Dynamic Island): links das Download-Symbol, rechts der Ring
+/// Klein in der Notch: links das Download-Symbol, rechts der Ring
 struct DownloadCompactView: View {
     @ObservedObject var dl = DownloadWaechter.shared
     let notch: CGSize

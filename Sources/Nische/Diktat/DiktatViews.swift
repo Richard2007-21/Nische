@@ -153,7 +153,7 @@ struct DiktatPane: View {
                 }
 
                 SettingsSection("Sprachmodelle",
-                                info: "Die Modelle kommen aus dem Katalog der App Handy und laufen ganz auf diesem Mac. Was Handy schon geladen hat, benutzt Nische mit.") {
+                                info: "Die Modelle laufen ganz auf diesem Mac. Was schon im Hugging-Face-Zwischenspeicher liegt, benutzt Nische mit.") {
                     // Nur fünf, ohne „Weitere Modelle“ (Richard 11.12.2026)
                     ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
                 }
@@ -228,7 +228,7 @@ private struct DiktatModellZeile: View {
                 } else {
                     Button("Wählen") { modelle.waehlen(modell) }.buttonStyle(KlackButtonStyle())
                 }
-                if !modelle.nurVonHandy(modell) {
+                if !modelle.nurImCache(modell) {
                     Button { modelle.loeschen(modell) } label: { Image(systemName: "trash") }
                         .buttonStyle(KlackButtonStyle())
                         .help("Modell von diesem Mac löschen")

@@ -231,17 +231,17 @@ enum KopfhoererArt: String {
     var hat3D: Bool { self == .pro || self == .standard }
 }
 
-// MARK: - Animation aus Alcove
+// MARK: - Animation der AirPods
 
-/// Richard (09.12.2026): Die AirPods sollen genau so aussehen wie bei Alcove und auf der Dynamic Island.
-/// Ist Alcove installiert, spielt Nische dessen Animation direkt aus der App ab (nur lesen, nichts kopiert,
-/// nichts an Alcove geändert). Ohne Alcove (z. B. bei Johann) bleibt das eigene 3D-Modell.
-enum AlcoveAnimation {
+/// Richard (09.12.2026): Animation der AirPods. Liegen passende Videos einer installierten App vor, spielt Nische
+/// sie direkt von dort ab (nur lesen, nichts kopiert, nichts an der App geändert). Ohne sie (z. B. bei Johann)
+/// bleibt das eigene 3D-Modell.
+enum AirPodsVideo {
     static let ordner = URL(fileURLWithPath: "/Applications/Alcove.app/Contents/Resources")
 
     static func url(produkt: String?, art: KopfhoererArt) -> URL? {
         let name: String? = switch produkt {
-        // AirPods 1 und 2 haben lange Stiele, dafür hat Alcove kein Video: das eigene 3D-Modell
+        // AirPods 1 und 2 haben lange Stiele, dafür gibt es kein Video: das eigene 3D-Modell
         case "0x2002", "0x200f": nil
         case "0x200e": "airpods-pro"
         case "0x2014", "0x2024": "airpods-pro-2"
@@ -303,7 +303,7 @@ struct SchleifenVideo: NSViewRepresentable {
 
 // MARK: - Ring rechts
 
-/// Akkustand als Ring wie bei Alcove: grün, unter der Schwelle rot. Füllt sich beim Erscheinen.
+/// Akkustand als Ring: grün, unter der Schwelle rot. Füllt sich beim Erscheinen.
 struct AkkuRing: View {
     let level: Int
     let tint: Color
@@ -430,7 +430,7 @@ struct AirPods3D: NSViewRepresentable {
 
 // MARK: - Wächter
 
-/// Meldet verbundene Kopfhörer wie Alcove (links AirPods, rechts Akku-Ring) und warnt bei schwachem Akku.
+/// Meldet verbundene Kopfhörer (links AirPods, rechts Akku-Ring) und warnt bei schwachem Akku.
 @MainActor
 final class KopfhoererWaechter {
     var onNotice: ((Notice) -> Void)?
@@ -456,11 +456,11 @@ final class KopfhoererWaechter {
         let produkt = akku?.produkt ?? info?.produkt
         let art = KopfhoererArt(name: name, produkt: produkt)
         let level = akku?.stand
-        let farbe = schwach ? AlcoveColor.lowBattery : AlcoveColor.iosGruen
+        let farbe = schwach ? NotchFarbe.lowBattery : NotchFarbe.iosGruen
         let symbol = GeraeteKatalog.symbol(name: name, info: .init(produkt: produkt, hersteller: info?.hersteller, typ: info?.typ)) ?? art.symbol
         return Notice(symbol: symbol, label: "", tint: .white,
                       trailing: level.map { .ring(level: $0, tint: farbe) } ?? .none,
-                      kopfhoerer: art, kopfhoererVideo: AlcoveAnimation.url(produkt: akku?.produkt, art: art))
+                      kopfhoerer: art, kopfhoererVideo: AirPodsVideo.url(produkt: akku?.produkt, art: art))
     }
 
     /// Kopfhörer mit Kabel: links das Symbol, kein Akku-Ring (sie haben keinen Akku)

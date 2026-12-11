@@ -201,12 +201,9 @@ An app you built yourself updates from the project folder (git pull and rebuild)
 
 ## Thanks
 
-Nische wouldn’t be what it is without these projects:
+Nische uses these projects:
 
-* [**Alcove**](https://tryalcove.com): model for shape, motion and scope. Nische contains no code and no files from Alcove.
-* [**BarDrop**](https://github.com/zzuuuiii/BarDrop): building blocks of the settings, the plugin format and the setup of release and update.
-* [**Threepoint**](https://github.com/zzuuuiii/Threepoint): the dots animation and the detection for the AI status.
-* [**Handy**](https://github.com/cjpais/Handy) and [**transcribe.cpp**](https://github.com/handy-computer/transcribe.cpp) (MIT): model, engine and model catalog for dictation.
+* [**transcribe.cpp**](https://github.com/handy-computer/transcribe.cpp) (MIT): engine for dictation.
 * [**mediaremote-adapter**](https://github.com/ungive/mediaremote-adapter) (BSD-3): Now Playing from macOS.
 * [**Open-Meteo**](https://open-meteo.com): weather data.
 

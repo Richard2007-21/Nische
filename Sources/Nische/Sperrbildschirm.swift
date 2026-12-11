@@ -1,27 +1,27 @@
 import AppKit
 import SwiftUI
 
-/// Töne zum Sperren und Entsperren (Richard 11.12.2026: „der Sound wie bei Alcove“). Ist Alcove installiert,
-/// spielt Nische dessen Töne direkt aus der App (nur lesen, nichts kopiert), sonst die Schloss-Töne von macOS.
+/// Töne zum Sperren und Entsperren (Richard 11.12.2026). Töne einer installierten App, falls vorhanden
+/// (nur lesen, nichts kopiert), sonst die Schloss-Töne von macOS.
 enum SperrTon {
     private static var laeuft: NSSound?
 
-    private static func spielen(_ alcove: String, ersatz: String) {
-        let orte = ["/Applications/Alcove.app/Contents/Resources/\(alcove).caf",
+    private static func spielen(_ name: String, ersatz: String) {
+        let orte = ["/Applications/Alcove.app/Contents/Resources/\(name).caf",
                     "/System/Library/Frameworks/SecurityInterface.framework/Versions/A/Resources/\(ersatz).aif"]
         let ton = orte.lazy.filter { FileManager.default.fileExists(atPath: $0) }
             .compactMap { NSSound(contentsOf: URL(fileURLWithPath: $0), byReference: true) }.first
         laeuft?.stop()
         laeuft = ton ?? NSSound(named: "Tink")
         laeuft?.play()
-        Probe.logAnywhere("sperrton \(alcove): \(ton != nil ? "Datei" : "Ersatz")")
+        Probe.logAnywhere("sperrton \(name): \(ton != nil ? "Datei" : "Ersatz")")
     }
 
     static func sperren() { spielen("lock", ersatz: "lockClosing") }
     static func entsperren() { spielen("unlock", ersatz: "lockOpening") }
 }
 
-/// Sperrbildschirm wie bei Alcove: Die Notch bleibt sichtbar (Mitteilungen wie Kopfhörer gehen weiter),
+/// Sperrbildschirm: Die Notch bleibt sichtbar (Mitteilungen wie Kopfhörer gehen weiter),
 /// oben steht ein geschlossenes Schloss. Beim Entsperren öffnet es sich und verschwindet.
 @MainActor
 final class Sperrbildschirm {

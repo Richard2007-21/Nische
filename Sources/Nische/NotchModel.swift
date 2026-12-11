@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-/// Was die Notch gerade zeigt. Werte aus Vorlage.md (an Alcove gemessen).
+/// Was die Notch gerade zeigt.
 enum Activity: Equatable {
     /// `track`: Titelwechsel, die Musik-Anzeige wächst kurz nach unten und nennt den neuen Titel
     /// `dictation`: Diktat läuft (links Mikrofon, rechts Pegel), so groß wie die Musik-Anzeige
@@ -22,7 +22,7 @@ enum Activity: Equatable {
 
 enum Motion {
     /// Tempo aus Allgemein → Animationen. Richard 10.12.2026: Die Stufe bestimmt nur das Tempo, die Bewegung bleibt
-    /// in allen Stufen gleich weich wie bei Alcove. Weich = langsamer, Schnell = wie Alcove. Richard 11.12.2026: „Sofort“
+    /// in allen Stufen gleich weich. Weich = langsamer, Schnell = gemessenes Tempo. Richard 11.12.2026: „Sofort“
     /// gibt es nicht mehr; wer es noch gespeichert hat, bekommt Schnell.
     static var faktor: Double {
         Pref.string(Pref.animationTempo) == "smooth" ? 1.4 : 1
@@ -35,14 +35,14 @@ enum Motion {
         t.animation = t.animation?.speed(1 / f)
     }
 
-    // Federn wie in Alcove. Am 03.12.2026 Bild für Bild an einer Aufnahme von Alcove gemessen
+    // Federn: am 03.12.2026 Bild für Bild an einer Aufnahme gemessen
     // (Breite und Höhe der Form in jedem Bild) und die Federwerte rechnerisch angepasst.
     /// Öffnen: Spitze nach ~0,27 s, überschwingt ~7 % (185 statt 175 hoch), ruhig nach ~0,65 s.
     static let open = Animation.spring(duration: 0.45, bounce: 0.37)
     /// Schließen aus der geöffneten Form (~0,5 s, ohne Überschwingen).
     static let close = Animation.spring(duration: 0.39, bounce: -0.02)
     /// HUD und Mitteilungen wachsen seitlich heraus (ohne Überschwingen, ~0,45 s).
-    /// 10.12.2026 an Richards Alcove-Aufnahme und neuen Aufnahmen nachgemessen: Alcove ist nach ~0,24 s bei 92 %,
+    /// 10.12.2026 an Richards Aufnahmen nachgemessen: nach ~0,24 s bei 92 %,
     /// nach ~0,5 s bei 99 % (vorher 0,41: ~0,04 s zu schnell).
     static let grow = Animation.spring(duration: 0.46, bounce: -0.04)
     /// Musik und KI wachsen etwas ruhiger heraus (~0,5 s).
@@ -52,16 +52,16 @@ enum Motion {
     /// In die Notch zurückziehen: am Ende einer Anzeige und bevor eine andere kommt.
     static let shrink = Animation.spring(duration: 0.35, bounce: -0.198)
     static var shrinkDuration: Double { 0.3 * faktor }
-    /// Titelwechsel (an Alcove gemessen): wächst in ~0,2 s mit leichtem Überschwingen heraus, steht gut 2 s
+    /// Titelwechsel (gemessen): wächst in ~0,2 s mit leichtem Überschwingen heraus, steht gut 2 s
     static let trackGrow = Animation.spring(duration: 0.4, bounce: 0.3)
     static let trackStay = 2.03
     /// Ohren und Ecken wachsen beim Öffnen nicht mit der Feder der Fläche, sondern weich und ohne Überschwingen
-    /// hinterher (Alcove, Bild für Bild: 24 % nach 0,085 s, 62 % nach 0,15 s, fertig nach ~0,27 s)
+    /// hinterher (gemessen, Bild für Bild: 24 % nach 0,085 s, 62 % nach 0,15 s, fertig nach ~0,27 s)
     static let rounding = Animation.easeInOut(duration: 0.28).delay(0.01)
     /// Geöffnet, und eine Lautstärke- oder Helligkeitstaste kommt: Die Form zieht sich so lange zusammen,
-    /// dann wächst das HUD heraus (Alcove: 355 → 201 pt in 0,42 s).
+    /// dann wächst das HUD heraus (gemessen: 355 → 201 pt in 0,42 s).
     static var closeForHUD: Double { 0.42 * faktor }
-    /// Aus der geöffneten Form heraus bleibt das HUD länger stehen: Alcove blendet es erst ~2,1 s nach dem
+    /// Aus der geöffneten Form heraus bleibt das HUD länger stehen: Es blendet erst ~2,1 s nach dem
     /// Herauswachsen aus (ohne Musik 2,73 s nach der Taste, mit Musik 2,95 s; sonst 1,63 s).
     static let hudFromOpenExtra = 1.1
     /// Leichtes Anschwellen unter dem Zeiger.
@@ -71,23 +71,23 @@ enum Motion {
     static let stretchOut = Animation.spring(duration: 0.41, bounce: 0)
     static let stretchBack = Animation.spring(duration: 0.24, bounce: 0)
     static let stretchAmount: CGFloat = 5
-    /// Nach dem Loslassen am Anschlag bleibt das HUD kürzer stehen (Alcove: ~1,05 s statt ~1,5 s).
+    /// Nach dem Loslassen am Anschlag bleibt das HUD kürzer stehen (~1,05 s statt ~1,5 s).
     static let limitHideShare = 0.7
-    /// Das Loslassen kommt bei Alcove etwas verzögert an: Auch ein kurzer Druck dehnt so sichtbar (~3 pt).
+    /// Das Loslassen kommt etwas verzögert an: Auch ein kurzer Druck dehnt so sichtbar (~3 pt).
     static let stretchReleaseLag = 0.04
     /// Hof: Die Unschärfe blendet beim Öffnen weich ein und beim Schließen zügig aus.
     static let haloIn = Animation.timingCurve(0.25, 1, 0.5, 1, duration: 0.5)
     static let haloOut = Animation.linear(duration: 0.22)
 
     // Inhalt: wird mit Unschärfe ein- und ausgeblendet, während er mit der Form mitwächst. Unschärfe und Deckkraft
-    // laufen getrennt wie bei Alcove. Öffnen und Schließen mit Musik am 10.12.2026 an Richards Alcove-Aufnahme
-    // (60 Bilder/s) Bild für Bild mit genauen Zeitstempeln abgelesen (Richard: „copy es 1 zu 1“):
+    // laufen getrennt. Öffnen und Schließen mit Musik am 10.12.2026 an Richards Aufnahme
+    // (60 Bilder/s) Bild für Bild mit genauen Zeitstempeln abgelesen:
     // Öffnen: Die kleine Anzeige verschwimmt sofort, bleibt aber ~0,06 s sichtbar und wandert mit der Form nach unten
     // und wächst mit; dann ist sie in ~0,03 s weg. Die große Ansicht kommt nach ~0,07 s unscharf dazu und ist nach
     // ~0,13 s scharf. (Vorher: kleines Cover scharf in einer leeren schwarzen Fläche, das sah komisch aus.)
     // Schließen: Die große Ansicht wird in ~0,1 s allmählich unscharf und schrumpft mit, bleibt dabei fast ganz
     // deckend und ist nach ~0,115 s weg. Die kleine Anzeige kommt nach ~0,11 s unscharf und ist nach ~0,25 s scharf.
-    // Alcove verwischt dabei schwächer als beim Herauswachsen (Inhalt bleibt als Schemen erkennbar); mit Radius 10
+    // Hier verwischt es schwächer als beim Herauswachsen (Inhalt bleibt als Schemen erkennbar); mit Radius 10
     // wurde er so dunkel, dass kurz eine leere schwarze Fläche zu sehen war.
     static let fadeInOpen = Fade(blur: .linear(duration: 0.07).delay(0.065), opacity: .easeOut(duration: 0.04).delay(0.06), radius: 7)
     static let fadeOutOpen = Fade(blur: .linear(duration: 0.1), opacity: .easeIn(duration: 0.12), radius: 7)
@@ -96,7 +96,7 @@ enum Motion {
     /// Kompakte Anzeige nach dem Zuklappen: kommt gegen Ende der Bewegung, erst unscharf
     static let fadeInAfterClose = Fade(blur: .linear(duration: 0.14).delay(0.11), opacity: .easeOut(duration: 0.04).delay(0.11), radius: 6)
     static let fadeIn = Fade(.easeOut(duration: 0.2).delay(0.06))
-    /// Lautstärke/Helligkeit: Alcove lässt den Inhalt länger unscharf und zeigt ihn erst ~0,35 s nach dem
+    /// Lautstärke/Helligkeit: Der Inhalt bleibt länger unscharf und wird erst ~0,35 s nach dem
     /// Herauswachsen scharf (Nische war mit `fadeIn` nach ~0,25 s fertig). Gemessen am 10.12.2026.
     static let fadeInHUD = Fade(.easeOut(duration: 0.45).delay(0.12))
     static let fadeOut = Fade(.easeIn(duration: 0.12))
@@ -127,7 +127,7 @@ final class NotchModel: ObservableObject {
     /// Wann zuletzt zugeklappt wurde: Die kompakte Anzeige blendet danach später ein (Motion.fadeInAfterClose)
     private(set) var zugeklapptUm = Date.distantPast
     /// Der Zeiger steht auf der Notch, sie öffnet aber nicht (nach dem Schließen, bis er sie einmal verlässt).
-    /// Dann schwillt sie bei Alcove stärker an als kurz vor dem Öffnen.
+    /// Dann schwillt sie stärker an als kurz vor dem Öffnen.
     @Published var hoverStays = false
     @Published var hud: HUDState? {
         didSet { if let hud, !hudSwap { hudContent = hud } }
@@ -156,15 +156,15 @@ final class NotchModel: ObservableObject {
     private var limitPresses = 0
     private var hudExpired = false
     private var releaseLater: DispatchWorkItem?
-    /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm, wie bei Alcove
+    /// Wie weit der Finger beim Wischen schon gezogen hat (0…1): Die Notch folgt ihm
     @Published var pull: CGFloat = 0
-    /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1, wie Alcove): Die Notch dehnt sich
+    /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1): Die Notch dehnt sich
     /// etwas mit (nach unten länger, nach oben kürzer); gewechselt wird erst beim Loslassen.
     @Published var seitenZug: CGFloat = 0
-    /// Erst an Alcove gemessen (3,5 pt länger, 6,5 pt kürzer); Richard wollte es weiter dehnbar (09.12.2026):
+    /// Erst gemessen (3,5 pt länger, 6,5 pt kürzer); Richard wollte es weiter dehnbar (09.12.2026):
     /// ganz gezogen bis 12 pt länger, nach oben bis 9 pt kürzer, Breite bleibt
     var seitenDelta: CGFloat { seitenZug == 0 || shown != .expanded ? 0 : seitenZug * (seitenZug > 0 ? 12 : 9) }
-    /// Der Inhalt zieht sich wie bei Alcove mit (von oben aus gestreckt, gemessen am Video vom 09.12.2026)
+    /// Der Inhalt zieht sich mit (von oben aus gestreckt, gemessen am Video vom 09.12.2026)
     var seitenFaktor: CGFloat {
         let h = bodySize.height
         return h / max(1, h - seitenDelta)
@@ -318,7 +318,7 @@ final class NotchModel: ObservableObject {
         if Pref.bool(Pref.downloadsAn), DownloadWaechter.shared.zeigen, !isDismissed(.download), !aus("download") { return .download }
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
         if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer), !aus("timer") { return .timer }
-        // Termin bald oder gerade wie bei Alcove
+        // Termin bald oder gerade
         if Pref.bool(Pref.enableCalendar), calendar.aktiv != nil, !isDismissed(.termin), !aus("kalender") {
             if !showsCompactMedia || calendar.aktiv.map({ $0.start > Date() }) == true { return .termin }
         }
@@ -340,7 +340,7 @@ final class NotchModel: ObservableObject {
         }
     }
 
-    /// Übergang wie im Original: Zwischen zwei seitlichen Aktivitäten zieht sich die Notch erst zusammen.
+    /// Übergang: Zwischen zwei seitlichen Aktivitäten zieht sich die Notch erst zusammen.
     private var idleTimer: DispatchWorkItem?
 
     /// Eine Einstellung hat sich geändert: Schalter wie „Jetzt läuft“ oder „Timer“ sollen sofort wirken, nicht erst,
@@ -436,7 +436,7 @@ final class NotchModel: ObservableObject {
         update()
     }
 
-    /// Neuer Titel: die Musik-Anzeige nennt ihn kurz (wie Alcove), wenn das eingeschaltet ist.
+    /// Neuer Titel: die Musik-Anzeige nennt ihn kurz, wenn das eingeschaltet ist.
     func trackChanged() {
         guard Pref.bool(Pref.trackPeek), !wantsExpanded else { return }
         trackPeekHide?.cancel()
@@ -485,7 +485,7 @@ final class NotchModel: ObservableObject {
 
     // MARK: Maße (Körper ohne Ohren)
 
-    // Alcoves Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
+    // Der Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
     var hudWing: CGFloat { 92 }
     var mediaWing: CGFloat { 37 }
     /// Plugin-Anzeige: so breit, wie der breitere Baustein braucht, zwischen der Musik-Anzeige und 110 pt
@@ -521,7 +521,7 @@ final class NotchModel: ObservableObject {
         case .download: return CGSize(width: n.width + downloadWing * 2, height: n.height)
         case .termin: return CGSize(width: n.width + terminWing * 2, height: n.height)
         case .aiDemo: return CGSize(width: n.width + aiWing * 2 + 19, height: 73.5)
-        // Alcove: 278 × 73,5 pt
+        // Gemessen: 278 × 73,5 pt
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
         case .pluginPeek: return CGSize(width: n.width + pluginWing * 2 + 19, height: 73.5)
@@ -535,7 +535,7 @@ final class NotchModel: ObservableObject {
         var s = restSize(shown)
         if shown == .hud { s.width += abs(stretch) }
         if hovering, shown != .expanded, shown != .peek, shown != .notice {
-            // An Alcove gemessen: zu schwillt sie nur wenig an, mit Anzeige deutlich
+            // Gemessen: zu schwillt sie nur wenig an, mit Anzeige deutlich
             switch shown {
             case .closed: s.width += hoverStays ? 13 : 7.5; s.height += hoverStays ? 4 : 3
             case .hud: s.width += 27.5; s.height += 4.5
@@ -566,7 +566,7 @@ final class NotchModel: ObservableObject {
 
     /// Ausdehnung der unteren Ecke
     var corner: CGFloat {
-        // Alle Werte aus Alcoves Umriss (zu, kompakt, HUD, HUD unter dem Zeiger), zusammen mit der Kurve in NotchShape
+        // Alle Werte aus gemessenen Umrissen (zu, kompakt, HUD, HUD unter dem Zeiger), zusammen mit der Kurve in NotchShape
         switch rounded {
         case .closed: hovering ? 14.6 : 14.1
         case .expanded: openIdle ? 39.7 : 41.5
@@ -578,7 +578,7 @@ final class NotchModel: ObservableObject {
     /// 1 = Kurven der geöffneten Form (siehe NotchShape)
     var openness: CGFloat { rounded == .expanded || rounded.isPeek ? 1 : 0 }
 
-    /// Beim Öffnen festgehalten: Es läuft keine Musik und lief auch eben keine. Alcove zeigt dann eine ruhigere
+    /// Beim Öffnen festgehalten: Es läuft keine Musik und lief auch eben keine. Dann gibt es eine ruhigere
     /// Fassung der geöffneten Ansicht (etwas kleinere Ohren und Ecken, Cover klein, aber nicht abgedunkelt).
     @Published private(set) var openIdle = false
 
@@ -597,7 +597,7 @@ final class NotchModel: ObservableObject {
 
     func showHUD(_ s: HUDState, atLimit: Bool) {
         let visible = shown == .hud && pending == nil
-        // Anderes HUD, während eines zu sehen ist (Helligkeit → Ton): wie Alcove ganz zusammenziehen
+        // Anderes HUD, während eines zu sehen ist (Helligkeit → Ton): ganz zusammenziehen
         // und mit dem neuen Inhalt wieder herauswachsen, statt den Inhalt hart zu tauschen.
         let swap = visible && hudContent.map { $0.kind != s.kind } == true
         if swap { hudSwap = true }
@@ -605,8 +605,8 @@ final class NotchModel: ObservableObject {
         hideHUD(after: duration(s.kind))
         if wantsExpanded {
             // Geöffnet: Die Form zieht sich zusammen und das HUD übernimmt. Sie bleibt danach zu, auch wenn der
-            // Zeiger noch darauf steht. Direkt von groß zum HUD, auch wenn Musik läuft: Alcove zeigt dazwischen
-            // kurz die kleine Musik-Anzeige, das wollte Richard nicht (07.12.2026).
+            // Zeiger noch darauf steht. Direkt von groß zum HUD, auch wenn Musik läuft, ohne dazwischen
+            // kurz die kleine Musik-Anzeige zu zeigen (Richard 07.12.2026).
             if let id = Funktionen.id(aktuelleSeite) { Funktionen.benutzt(id) }
             erzwungen = nil
             wantsExpanded = false
@@ -629,7 +629,7 @@ final class NotchModel: ObservableObject {
         limitPresses = atLimit ? limitPresses + 1 : 0
         if atLimit {
             // Der erste Druck am Anschlag zählt noch wie ein normaler, ab dem zweiten (auch Wiederholungen beim
-            // Halten) bleibt das HUD kürzer stehen (an Alcove gemessen: ~1,05 s statt ~1,5 s).
+            // Halten) bleibt das HUD kürzer stehen (gemessen: ~1,05 s statt ~1,5 s).
             if limitPresses > 1 { hideHUD(after: duration(s.kind) * Motion.limitHideShare) }
             if visible, !swap {
                 let side: CGFloat = (s.muted ? 0 : s.level) >= 0.5 ? 1 : -1
@@ -788,7 +788,7 @@ final class NotchModel: ObservableObject {
         seitenRichtung = richtung
         Probe.log("Seite: \(ziel)")
         // Erst die Richtung zeichnen lassen, dann wechseln: so schiebt die alte Seite in die richtige Richtung hinaus.
-        // Vertikal wie Alcove: kurzes Überblenden mit Unschärfe (gemessen gut 0,2 s)
+        // Vertikal: kurzes Überblenden mit Unschärfe (gemessen gut 0,2 s)
         let vertikal = Pref.string(Pref.seitenWechsel) != "horizontal"
         DispatchQueue.main.async { [weak self] in
             withAnimation(vertikal ? .easeOut(duration: 0.24) : .spring(duration: 0.38, bounce: 0.12)) { self?.openSource = ziel }
@@ -840,7 +840,7 @@ final class NotchModel: ObservableObject {
 
     func setHovering(_ on: Bool, stays: Bool = false) {
         guard on != hovering || (on && stays != hoverStays) else { return }
-        // Die Form springt dem Zeiger zügig entgegen (Alcove: +8 pt in ~0,08 s) und federt beim Verlassen zurück
+        // Die Form springt dem Zeiger zügig entgegen (+8 pt in ~0,08 s) und federt beim Verlassen zurück
         let running = motion.flatMap { Date().timeIntervalSince($0.at) < 0.3 ? $0.animation : nil }
         withAnimation(running ?? (on && !hovering ? Motion.bloomIn : Motion.bloom)) {
             hovering = on
@@ -849,12 +849,12 @@ final class NotchModel: ObservableObject {
     }
 }
 
-/// Notch-Form: oben nach außen auslaufende Ohren, unten fließende Ecken (an Alcove angepasst).
+/// Notch-Form: oben nach außen auslaufende Ohren, unten fließende Ecken (an gemessene Umrisse angepasst).
 ///
 /// `open` (0…1) blendet von der Kurve der geschlossenen und kompakten Form zur Kurve der geöffneten. Die erste
-/// ist eine gemeinsame Anpassung an vier Umrisse von Alcove (zu, Musik, HUD, HUD unter dem Zeiger; Abweichung
+/// ist eine gemeinsame Anpassung an vier gemessene Umrisse (zu, Musik, HUD, HUD unter dem Zeiger; Abweichung
 /// unter 0,5 pt): weich auslaufende Ohren, die Ecke beginnt früh und läuft flach aus. Von der geöffneten hat
-/// Alcove zwei, beide am 03.12.2026 an seinem Umriss angepasst (Abweichung danach unter 0,3 pt):
+/// es zwei, beide am 03.12.2026 an gemessene Umrisse angepasst (Abweichung danach unter 0,3 pt):
 /// läuft Musik oder lief sie eben noch, sind Ohren und Ecken etwas größer als im Ruhezustand (`idle`).
 struct NotchShape: Shape {
     var ear: CGFloat

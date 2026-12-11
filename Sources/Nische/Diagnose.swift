@@ -1,6 +1,6 @@
 import AppKit
 
-/// Diagnoseprotokoll wie bei BarDrop (Richard 09.12.2026). Standardmäßig aus; wer es unter „Über Nische“ einschaltet
+/// Diagnoseprotokoll (Richard 09.12.2026). Standardmäßig aus; wer es unter „Über Nische“ einschaltet
 /// (nach einem Hinweis), bekommt eine Datei in ~/Library/Logs/Nische. Nische schickt nichts weg: Erst „Protokoll
 /// sichern“ macht daraus eine Textdatei, die man selbst weitergeben kann. Titel von Songs, diktierter Text und
 /// Chat-Namen kommen nicht hinein (Probe.logAnywhere mit `privat`).

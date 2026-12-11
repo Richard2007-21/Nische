@@ -1,3 +1,7 @@
 .build/
 build/
 *.app
+
+# Nur lokale Notizen, nicht auf GitHub
+Vorlage.md
+Farben-Alcove.txt

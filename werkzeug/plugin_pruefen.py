@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüft einen Plugin-Ordner für Nische und packt ihn auf Wunsch als .nische-Datei.
 Aufruf: python3 werkzeug/plugin_pruefen.py MeinPlugin/ [--pack]
-Die Regeln sind dieselben, die Nische beim Laden anwendet (siehe Plugins.md), angelehnt an BarDrops check_plugin.py."""
+Die Regeln sind dieselben, die Nische beim Laden anwendet (siehe Plugins.md)."""
 import json, os, re, subprocess, sys
 
 RECHTE = {"network", "run", "clipboard"}

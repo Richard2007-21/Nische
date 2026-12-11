@@ -68,7 +68,7 @@ enum Probe {
         case "laden":
             // „laden:<Prozent>“, Farbe wie die echte Meldung (Stromsparmodus gelb, wenig Akku rot)
             let level = p.count > 1 ? Int(p[1]) ?? 64 : 64
-            model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: BatteryWatcher.farbe(level: level, sonst: AlcoveColor.iosGruen),
+            model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: BatteryWatcher.farbe(level: level, sonst: NotchFarbe.iosGruen),
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
         case "leer": model.media.probeLeeren()

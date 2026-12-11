@@ -2,9 +2,9 @@ import Ausnahme
 import AVFoundation
 import CTranscribe
 
-/// Spracherkennung über transcribe.cpp (dieselbe Engine wie in der App Handy, rechnet auf der Grafikeinheit).
+/// Spracherkennung über transcribe.cpp (rechnet auf der Grafikeinheit).
 /// Alle Aufrufe laufen nacheinander in einer eigenen Warteschlange. Das Modell bleibt nach dem Benutzen
-/// 5 Minuten geladen (wie Handys Voreinstellung), danach gibt es den Speicher wieder frei.
+/// 5 Minuten geladen, danach gibt es den Speicher wieder frei.
 final class DiktatEngine: @unchecked Sendable {
     static let shared = DiktatEngine()
     private let queue = DispatchQueue(label: "Nische.DiktatEngine", qos: .userInitiated)

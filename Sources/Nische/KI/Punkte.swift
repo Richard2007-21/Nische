@@ -1,6 +1,5 @@
-// Aus Threepoint übernommen (github.com/zzuuuiii/Threepoint, Quellen/Symbol.swift, Version 0.2.0, Stand 2026-12-03).
-// Der Teil bis „Vorher“ ist unverändert Threepoints Bewegungslehre der drei Punkte: bei Änderungen dort bitte
-// hier nachziehen. Darunter steht die Anzeige für die Notch (SwiftUI statt Menüleisten-Knopf).
+// Die drei Punkte. Der Teil bis „Vorher“ ist die Bewegungslehre der drei Punkte (Stand 2026-12-03).
+// Darunter steht die Anzeige für die Notch (SwiftUI).
 import AppKit
 import SwiftUI
 
@@ -257,7 +256,7 @@ final class Vorher {
 
 // MARK: - Anzeige in der Notch
 
-/// Hält die Bewegung der Punkte über Zustandswechsel hinweg (ein Morph, wie Threepoints Symbol in der Menüleiste).
+/// Hält die Bewegung der Punkte über Zustandswechsel hinweg (ein Morph).
 /// Braucht ein Chat dich, stupst die Figur alle 5 Minuten noch einmal an, solange niemand reagiert.
 @MainActor
 final class PunkteLauf: ObservableObject {
@@ -280,7 +279,7 @@ final class PunkteLauf: ObservableObject {
         }
     }
 
-    /// Ohne Übergang: Die Figur steht schon (für Listen, wie die Zeilen in Threepoints Menü)
+    /// Ohne Übergang: Die Figur steht schon (für Listen, z. B. die Zeilen der Chats)
     func setzeSofort(_ s: Stand) {
         guard s != morph.stand else { return }
         morph.setze(s, Date().addingTimeInterval(-2))
@@ -290,7 +289,7 @@ final class PunkteLauf: ObservableObject {
     func stupsen() { morph.stupsen(); stups += 1 }
 }
 
-/// Die drei Punkte, weiß auf der schwarzen Notch. Feld 22 × 18 wie bei Threepoint, auf `hoehe` skaliert.
+/// Die drei Punkte, weiß auf der schwarzen Notch. Feld 22 × 18, auf `hoehe` skaliert.
 struct PunkteView: View {
     @ObservedObject var lauf: PunkteLauf
     var hoehe: CGFloat = 15
@@ -326,7 +325,7 @@ struct PunkteView: View {
         }
     }
 
-    /// Fertig: Die Punkte verschmelzen wie Flüssigkeit zu einem. Rechnung wie in Threepoints PunkteAnsicht:
+    /// Fertig: Die Punkte verschmelzen wie Flüssigkeit zu einem. Rechnung:
     /// Jeder Punkt wirkt nur in seiner Nähe (Reichweite 1,6 × Radius), deshalb verbinden sie sich erst kurz vor dem Berühren.
     private static func verschmolzen(_ punkte: [Punkt], s: CGFloat, size: CGSize) -> CGImage? {
         let k: CGFloat = 3

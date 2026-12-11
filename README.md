@@ -198,12 +198,9 @@ Eine selbst gebaute App aktualisiert sich aus dem Projektordner (git pull und ne
 
 ## Dank
 
-Nische gäbe es so nicht ohne diese Projekte:
+Nische nutzt diese Projekte:
 
-* [**Alcove**](https://tryalcove.com): Vorbild für Form, Bewegung und Umfang. Nische enthält keinen Code und keine Dateien aus Alcove.
-* [**BarDrop**](https://github.com/zzuuuiii/BarDrop): Bausteine der Einstellungen, das Format der Plugins und der Aufbau von Release und Update.
-* [**Threepoint**](https://github.com/zzuuuiii/Threepoint): die Punkte-Animation und die Erkennung für den KI-Status.
-* [**Handy**](https://github.com/cjpais/Handy) und [**transcribe.cpp**](https://github.com/handy-computer/transcribe.cpp) (MIT): Vorbild, Engine und Modell-Katalog für das Diktat.
+* [**transcribe.cpp**](https://github.com/handy-computer/transcribe.cpp) (MIT): Engine für das Diktat.
 * [**mediaremote-adapter**](https://github.com/ungive/mediaremote-adapter) (BSD-3): „Jetzt läuft“ von macOS.
 * [**Open-Meteo**](https://open-meteo.com): Wetterdaten.
 

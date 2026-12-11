@@ -5,7 +5,7 @@ let package = Package(
     name: "Nische",
     platforms: [.macOS("26.0")],
     targets: [
-        // Sprach-Engine für das Diktat (transcribe.cpp, dieselbe wie in der App Handy). Fertig gebaute
+        // Sprach-Engine für das Diktat (transcribe.cpp). Fertig gebaute
         // statische Bibliotheken liegen in Vendor/transcribe/lib, siehe Vendor/transcribe/bauen.sh.
         .systemLibrary(name: "CTranscribe", path: "Vendor/transcribe"),
         // Fängt Objective-C-Ausnahmen der System-Frameworks ab (Swift kann das nicht), siehe Ausnahme.h

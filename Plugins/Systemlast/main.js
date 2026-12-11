@@ -1,5 +1,5 @@
 // Systemlast: fragt regelmäßig „ps“ nach der Prozessorlast aller Prozesse (braucht das Recht „run“).
-// Zeigt die Aufrufe mit await, wie bei BarDrop-Plugins, und Einstellungen aus dem Manifest.
+// Zeigt die Aufrufe mit await und Einstellungen aus dem Manifest.
 
 var kerne = 8;
 var verlauf = [];

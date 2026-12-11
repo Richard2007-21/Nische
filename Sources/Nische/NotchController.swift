@@ -8,7 +8,7 @@ final class NotchPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
-        // Ganz oben wie Alcove (dort gemessen: Ebene 2147483629). Weiter unten legten sich fremde
+        // Ganz oben (gemessen: Ebene 2147483629). Weiter unten legten sich fremde
         // Hinweistexte aus der Menüleiste über die geöffnete Notch.
         level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
@@ -23,8 +23,8 @@ final class NotchPanel: NSPanel {
 
 /// Eigener Raum außerhalb der Schreibtische, ganz oben. Fenster darin bleiben beim Wechsel des Schreibtischs
 /// an ihrer Stelle auf dem Bildschirm stehen. In den normalen Schreibtischen schiebt macOS ein Fenster beim
-/// Wischen mit hinaus, auch mit „canJoinAllSpaces“ und „stationary“ (am 04.12.2026 nachgemessen; Alcoves
-/// Fenster liegt in keinem der Schreibtische). Dafür gibt es nur private Aufrufe des Fensterservers.
+/// Wischen mit hinaus, auch mit „canJoinAllSpaces“ und „stationary“ (am 04.12.2026 nachgemessen; ein Fenster
+/// in diesem Raum liegt in keinem der Schreibtische). Dafür gibt es nur private Aufrufe des Fensterservers.
 @MainActor
 final class FixedSpace {
     static let shared = FixedSpace()
@@ -87,7 +87,7 @@ final class NotchController {
     private(set) var screen: NSScreen?
 
     static let windowSize = CGSize(width: 760, height: 300)
-    /// Zwischen Anschwellen und Öffnen liegt bei Alcove etwas mehr als die eingestellte Dauer
+    /// Zwischen Anschwellen und Öffnen liegt etwas mehr als die eingestellte Dauer
     /// (gemessen: 0,166 s bei eingestellten 0,1 s).
     static let hoverLead = 0.065
 
@@ -290,7 +290,7 @@ final class NotchController {
         // Darüberfahren, und nach dem Wegdrücken öffnet die Notch erst, wenn der Zeiger einmal draußen war.
         let alarm = model.shown == .timerAlarm
         if alarm, inside { hoverArmed = false; hoverTimer?.cancel(); hoverTimer = nil }
-        // Unter dem Zeiger schwillt die Form immer an (wie Alcove), auch wenn sie gerade nicht öffnen würde
+        // Unter dem Zeiger schwillt die Form immer an, auch wenn sie gerade nicht öffnen würde
         model.setHovering(inside && !model.expanded && model.shown != .peek && !alarm, stays: !hoverArmed)
 
         if model.expanded {
@@ -368,7 +368,7 @@ final class NotchController {
 
     // MARK: Gesten
 
-    /// Seitenwechsel nach unten/oben (wie Alcove): Richtung, die beim Loslassen gilt (Schwelle erreicht), sonst 0
+    /// Seitenwechsel nach unten/oben: Richtung, die beim Loslassen gilt (Schwelle erreicht), sonst 0
     private var seitenZiel = 0
     private enum Achse { case vertikal, horizontal }
     private var achse: Achse?
@@ -433,7 +433,7 @@ final class NotchController {
             let p = max(-1, min(1, dy / 40))
             let towardsOpen = !model.expanded && p > 0
             let towardsClose = model.expanded && p < 0
-            // Zu und nach oben gewischt: aktuelle Aktivität wegwischen (wie Alcove)
+            // Zu und nach oben gewischt: aktuelle Aktivität wegwischen
             if !model.expanded, dy < -40, Pref.bool(Pref.swipeToDismiss), model.shown.isCompact || model.shown == .peek {
                 scrollLocked = true
                 model.dismissCurrent()
@@ -533,7 +533,7 @@ final class NotchController {
         return true
     }
 
-    /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem wechseln, wie bei Alcove.
+    /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem wechseln.
     /// Nicht nach oben auf der ersten Seite, dort schließt die Notch.
     private func schnellerWisch() -> Int? {
         guard Pref.string(Pref.seitenWechsel) == "vertikal", achse == .vertikal, abs(seitenDy) >= 18,

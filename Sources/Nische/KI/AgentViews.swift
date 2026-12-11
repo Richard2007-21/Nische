@@ -88,7 +88,7 @@ struct KISlot: View {
     var body: some View {
         switch art {
         case .symbol: AppIcon(bundleID: agents.leadApp, size: 18)
-        // 13,5 pt groß wie im Vorbild, mittig im Feld des App-Symbols
+        // 13,5 pt groß, mittig im Feld des App-Symbols
         case .anbieter:
             AnbieterSymbol(anbieter: agents.leadAnbieter, size: 13.5, atmet: agents.stand == .denkt || agents.stand == .werkzeug, farbe: farbe)
                 .frame(width: 18, height: 18)
@@ -138,7 +138,7 @@ struct AnbieterSymbol: View {
     let anbieter: Anbieter?
     var size: CGFloat = 18
     /// Solange die KI arbeitet, „atmet“ das Zeichen: einmal in 2,4 s größer und heller, dann kleiner und dunkler.
-    /// Am 04.12.2026 an einer Aufnahme gemessen, die Richard als Vorbild geschickt hat: gleichmäßige Schwingung,
+    /// Am 04.12.2026 an einer Aufnahme gemessen, die Richard geschickt hat: gleichmäßige Schwingung,
     /// Größe 84 bis 100 %, Helligkeit 66 bis 100 %, beides im Gleichtakt.
     var atmet = false
     /// Farbwahl der KI-Anzeige (Einstellungen → KI-Status)
@@ -519,7 +519,7 @@ private struct AgentRow: View {
             if chat.zustand == .arbeitet {
                 Arbeitszeit(seit: chat.seit, farbe: ton ?? Color.white.opacity(0.75), groesse: 12)
             }
-            // Je Chat die drei Punkte in seinem Stand, wie die Zeilen in Threepoints Menü
+            // Je Chat die drei Punkte in seinem Stand
             PunkteStandView(stand: unseen || chat.zustand == .arbeitet || chat.zustand == .frage ? AgentMonitor.stand(chat) : .ruhe, hoehe: 13)
                 .colorMultiply(ton ?? .white)
                 .opacity(chat.zustand == .arbeitet || chat.zustand == .frage || unseen ? 1 : 0.5)

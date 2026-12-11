@@ -2,7 +2,7 @@ import AppKit
 
 /// Musik-Apps, die Nische direkt befragt (Einstellung „Quelle“), statt über „Jetzt läuft“ des Systems.
 /// So zeigt die Notch nur diese App, auch wenn gerade ein Browser-Video „Jetzt läuft“ übernommen hat.
-/// Alcove macht es genauso: Mitteilungen der Apps (`com.apple.Music.playerInfo`,
+/// Dafür dienen Mitteilungen der Apps (`com.apple.Music.playerInfo`,
 /// `com.spotify.client.PlaybackStateChanged`) und Apple Events. Braucht einmalig die Freigabe
 /// „Nische möchte Musik steuern“ (Datenschutz & Sicherheit → Automation).
 enum MediaApp: String {

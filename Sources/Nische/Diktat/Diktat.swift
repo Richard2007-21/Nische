@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// Diktat wie in der App Handy: Kürzel drücken, sprechen, der Text landet dort, wo der Cursor steht.
+/// Diktat: Kürzel drücken, sprechen, der Text landet dort, wo der Cursor steht.
 /// Während der Aufnahme zeigt die Notch links ein Mikrofon und rechts den Pegel.
 @MainActor
 final class Diktat: ObservableObject {
@@ -135,7 +135,7 @@ final class Diktat: ObservableObject {
                     // Jetzt hört das Mikrofon wirklich zu: Mikrofon-Zeichen hell und ein Tippen im Trackpad
                     self.bereit = true
                     Haptics.tap()
-                    // Ton des Macs für die Aufnahme stumm (wie Handys „Mute while recording“). Ohne Anzeige: Die
+                    // Ton des Macs für die Aufnahme stumm. Ohne Anzeige: Die
                     // Lautstärke-Anzeige reagiert nur auf die Tasten. War schon stumm, bleibt es danach auch so.
                     // Erst jetzt, mit offenem Mikrofon: AirPods wechseln dafür die Betriebsart und merken sich
                     // „stumm“ je Betriebsart. Vor dem Öffnen stumm gestellt, blieb der Ton danach aus (11.12.2026).
@@ -190,7 +190,7 @@ final class Diktat: ObservableObject {
     }
 
     /// Sprachvorgabe für das Modell: die gewählte Sprache, wenn es sie kann. Bei „Automatisch“ nichts, außer das
-    /// Modell erkennt die Sprache nicht selbst: Dann gilt die Sprache des Macs (Handy lädt dafür ein Zusatzmodell).
+    /// Modell erkennt die Sprache nicht selbst: Dann gilt die Sprache des Macs (statt eines Zusatzmodells zur Spracherkennung).
     static func sprache(fuer m: DiktatModell) -> String? {
         let wahl = Pref.string(Pref.diktatSprache)
         if wahl != "auto", !wahl.isEmpty { return m.sprachen.contains(wahl) ? wahl : nil }
@@ -257,7 +257,7 @@ final class Diktat: ObservableObject {
             beiKopiert()
             return
         }
-        // Über die Zwischenablage einfügen (⌘V) und den alten Inhalt danach zurücklegen, wie Handy
+        // Über die Zwischenablage einfügen (⌘V) und den alten Inhalt danach zurücklegen
         let vorher: [[NSPasteboard.PasteboardType: Data]] = (pb.pasteboardItems ?? []).map { item in
             var d: [NSPasteboard.PasteboardType: Data] = [:]
             for t in item.types { if let v = item.data(forType: t) { d[t] = v } }

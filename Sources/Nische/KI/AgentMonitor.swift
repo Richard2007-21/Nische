@@ -10,7 +10,7 @@ struct AgentAlert: Equatable, Identifiable {
 }
 
 /// Sammelt den Zustand aller KI-Chats (T3 Code, Claude Code im Terminal, Kommandozeilen-Agenten,
-/// Chat-Apps) und entscheidet, wann die Notch etwas meldet. Erkennung aus Threepoint übernommen.
+/// Chat-Apps) und entscheidet, wann die Notch etwas meldet.
 @MainActor
 final class AgentMonitor: ObservableObject {
     @Published fileprivate(set) var chats: [Chat] = []
@@ -19,7 +19,7 @@ final class AgentMonitor: ObservableObject {
     @Published var alert: AgentAlert?
     /// Limits des Abos und Modell des wichtigsten Chats (aus T3 Codes Protokollen)
     @Published fileprivate(set) var limits: KILimits?
-    /// Die drei Punkte aus Threepoint: ein Lauf für die Notch, damit jede Figur weich in die nächste übergeht
+    /// Die drei Punkte: ein Lauf für die Notch, damit jede Figur weich in die nächste übergeht
     let punkte = PunkteLauf()
     /// ClaudeCode hält seinen Stand in statischen Variablen: Lesen (Hintergrund) und Dateimeldungen nicht gleichzeitig
     nonisolated static let claudeLock = NSLock()
@@ -113,7 +113,7 @@ final class AgentMonitor: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blitzDauer + 0.05, execute: w)
     }
 
-    /// Der Chat, der dich gerade braucht: wartet vor Fehler vor Limit vor neu fertig, bei Gleichstand der jüngste (wie Threepoint)
+    /// Der Chat, der dich gerade braucht: wartet vor Fehler vor Limit vor neu fertig, bei Gleichstand der jüngste
     var aktion: Chat? {
         chats.filter { c in
             c.zustand == .frage || ([.fertig, .fehler, .limit].contains(c.zustand) && unseen.contains(Self.key(c)))
@@ -132,7 +132,7 @@ final class AgentMonitor: ObservableObject {
         }
     }
 
-    /// Stand der Punkte in der Notch, wie Threepoints Symbol in der Menüleiste
+    /// Stand der Punkte in der Notch
     var stand: Stand {
         guard Pref.bool(Pref.aiEnabled) else { return .ruhe }
         // Wartet ein Chat auf dich, geht das vor. Sonst zeigt ein laufender Chat immer, dass er arbeitet; ein
@@ -228,7 +228,7 @@ final class AgentMonitor: ObservableObject {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let t3 = daten.lesen()
             let apps = withApps ? chatApps.lesen() : []
-            // Claude Code: das Protokoll ist maßgeblich, die Hook-Datei nur für Sitzungen ohne lesbares Protokoll (wie Threepoint)
+            // Claude Code: das Protokoll ist maßgeblich, die Hook-Datei nur für Sitzungen ohne lesbares Protokoll
             let (claude, bekannt) = Self.claudeLock.withLock { (ClaudeCode.lesen(), ClaudeCode.bekannt) }
             let hooks = TerminalSitzungen.lesen().filter { !bekannt.contains($0.id) }
             nonisolated(unsafe) let all = t3 + (claude + hooks + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
@@ -296,7 +296,7 @@ final class AgentMonitor: ObservableObject {
             alert = nil
         }
 
-        // Ein Ton je Meldung (wie Threepoint): wartet vor Fehler vor fertig
+        // Ein Ton je Meldung: wartet vor Fehler vor fertig
         if Pref.bool(Pref.aiSound) {
             let neu = fresh.map(\.zustand)
             if neu.contains(.frage) { KITon.wartet.spielen() }

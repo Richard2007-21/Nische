@@ -2,7 +2,7 @@ import Accelerate
 import AppKit
 import CoreAudio
 
-/// Live-Wellenform wie Alcoves „Use live waveform“ (Richard 09.12.2026): Die sechs Striche folgen dem,
+/// Live-Wellenform (Richard 09.12.2026): Die sechs Striche folgen dem,
 /// was der Mac gerade abspielt. Dafür hört ein Audio-Tap von macOS (ab 14.2) die Systemausgabe mit.
 /// Beim ersten Mal fragt macOS nach der Erlaubnis („Audio von anderen Apps aufnehmen“). Nichts wird
 /// gespeichert oder verschickt: Aus jedem Block bleiben nur sechs Pegel übrig.
