@@ -20,13 +20,42 @@ enum KISlotArt: String, CaseIterable {
     static var rechts: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiRechts)) ?? .punkte }
 }
 
-/// Farbe eines Flügels: Standard (weiß, Limits nach Auslastung), in der Farbe der KI (Claude orange …) oder immer weiß
+/// Farbe der KI-Anzeige (Richard 11.12.2026):
+/// - Dynamisch (gespeichert als „standard“): Schrift weiß, Limits nach Auslastung (Grenzen selbst einstellbar),
+///   das KI-Zeichen in seiner eigenen Farbe
+/// - Farbe der KI: alles in der Farbe der KI (Claude orange …)
+/// - Weiß: alles weiß, auch das KI-Zeichen und die Limits
+/// - Akzentfarbe: alles in der Akzentfarbe aus den Systemeinstellungen
 enum KISlotFarbe: String, CaseIterable {
-    case standard, ki, weiss
-    var titel: String { switch self { case .standard: "Standard"; case .ki: "Farbe der KI"; case .weiss: "Weiß" } }
+    case standard, ki, weiss, akzent
+    var titel: String {
+        switch self { case .standard: "Dynamisch"; case .ki: "Farbe der KI"; case .weiss: "Weiß"; case .akzent: "Akzentfarbe" }
+    }
     /// Eine Farbe für beide Seiten (Richard 11.12.2026)
     static var links: KISlotFarbe { KISlotFarbe(rawValue: Pref.string(Pref.aiFarbe)) ?? .standard }
     static var rechts: KISlotFarbe { links }
+    static var akzentFarbe: Color { Color(nsColor: .controlAccentColor) }
+
+    /// Grundfarbe für Schrift, Punkte und Balken
+    func ton(_ a: Anbieter?) -> Color {
+        switch self {
+        case .ki: a?.farbe ?? .white
+        case .akzent: Self.akzentFarbe
+        default: .white
+        }
+    }
+    /// Farbe für ein Limit: bei Dynamisch nach Auslastung, sonst die Grundfarbe
+    func limit(_ w: Double?, _ a: Anbieter?) -> Color { self == .standard ? LimitZahl.farbe(w) : ton(a) }
+    /// Färbt die Grundfarbe die ganze Anzeige (Farbe der KI, Akzentfarbe)?
+    var faerbt: Bool { self == .ki || self == .akzent }
+    /// Farbe der Schalter oben (Ton, Wach halten), wenn sie an sind
+    func schalter(_ a: Anbieter?) -> Color {
+        switch self {
+        case .ki: a?.farbe ?? .blue
+        case .akzent: Self.akzentFarbe
+        default: Color(red: 0.04, green: 0.52, blue: 1)
+        }
+    }
 }
 
 extension Anbieter {
@@ -41,21 +70,20 @@ extension Anbieter {
         default: .white
         }
     }
-
-    /// Farbe eines einfarbigen Zeichens in der Voreinstellung: wie die Marke auf dunklem Grund (Claude orange,
-    /// ChatGPT weiß). Mit „Farbe der KI“ gilt `farbe`.
-    var zeichenFarbe: Color { self == .claude ? farbe : .white }
 }
 
 struct KISlot: View {
     let art: KISlotArt
     var farbe = KISlotFarbe.standard
     @ObservedObject var agents: AgentMonitor
+    // Nur zum Beobachten: Ändern sich die Grenzen in den Einstellungen, wird sofort neu gezeichnet
+    @AppStorage(Pref.aiLimitGelb) private var gelb = 75.0
+    @AppStorage(Pref.aiLimitRot) private var rot = 90.0
 
     /// Grundfarbe für Schrift und Punkte
-    private var ton: Color { farbe == .ki ? (agents.leadAnbieter?.farbe ?? .white) : .white }
-    /// Limits: im Standard nach Auslastung (weiß, gelb, rot), sonst in der gewählten Farbe
-    private func limitFarbe(_ w: Double?) -> Color { farbe == .standard ? LimitZahl.farbe(w) : ton }
+    private var ton: Color { farbe.ton(agents.leadAnbieter) }
+    /// Limits: bei Dynamisch nach Auslastung (weiß, gelb, rot), sonst in der gewählten Farbe
+    private func limitFarbe(_ w: Double?) -> Color { farbe.limit(w, agents.leadAnbieter) }
 
     var body: some View {
         switch art {
@@ -67,7 +95,7 @@ struct KISlot: View {
         case .modell:
             Text(agents.modellKurz)
                 .font(Self.schrift)
-                .foregroundStyle(ton.opacity(farbe == .ki ? 1 : 0.85))
+                .foregroundStyle(ton.opacity(farbe.faerbt ? 1 : 0.85))
                 .lineLimit(1).fixedSize()
         // Die Punkte sind weiß gezeichnet: Malnehmen mit der Farbe färbt sie ein
         case .punkte: PunkteView(lauf: agents.punkte).colorMultiply(ton)
@@ -78,7 +106,7 @@ struct KISlot: View {
                 LimitZahl(wert: agents.anzeigeLimits?.sitzung, klein: true, farbe: limitFarbe(agents.anzeigeLimits?.sitzung))
                 LimitZahl(wert: agents.anzeigeLimits?.woche, klein: true, farbe: limitFarbe(agents.anzeigeLimits?.woche))
             }
-        case .zeit: Arbeitszeit(seit: agents.arbeitetSeit, farbe: ton.opacity(farbe == .ki ? 1 : 0.85))
+        case .zeit: Arbeitszeit(seit: agents.arbeitetSeit, farbe: ton.opacity(farbe.faerbt ? 1 : 0.85))
         case .nichts: EmptyView()
         }
     }
@@ -140,22 +168,31 @@ struct AnbieterSymbol: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
             // Gemini in seinen Farben, nach dem Bild, das Richard geschickt hat (11.12.2026)
-            if a == .gemini, farbe == .standard, let bunt = Self.geminiFarbig {
+            if a == .gemini, farbe == .standard || farbe == .ki, let bunt = Self.geminiFarbig {
                 Image(nsImage: bunt)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
                     .frame(width: size, height: size)
             } else {
-                form.foregroundStyle(farbe == .weiss ? .white : farbe == .ki ? a.farbe : a.zeichenFarbe)
+                form.foregroundStyle(Self.farbe(a, farbe))
             }
         } else if let a = anbieter {
             Text(String(a.name.prefix(1)))
                 .font(.system(size: size * 0.8, weight: .bold, design: .rounded))
-                .foregroundStyle(farbe == .weiss ? .white : a.farbe)
+                .foregroundStyle(Self.farbe(a, farbe))
                 .frame(width: size, height: size)
         } else {
             Circle().fill(Palette.secondary).frame(width: size * 0.4, height: size * 0.4)
+        }
+    }
+
+    /// Dynamisch und Farbe der KI: das Zeichen in der eigenen Farbe der KI; Weiß: weiß; Akzentfarbe: in der Akzentfarbe
+    static func farbe(_ a: Anbieter, _ wahl: KISlotFarbe) -> Color {
+        switch wahl {
+        case .weiss: .white
+        case .akzent: KISlotFarbe.akzentFarbe
+        default: a.farbe
         }
     }
 
@@ -188,7 +225,8 @@ struct AnbieterSymbol: View {
     }
 }
 
-/// Auslastung in Prozent: weiß, ab 75 % gelb, ab 90 % rot
+/// Auslastung in Prozent: weiß, dann gelb, dann rot. Ab wann, stellt man unter KI-Status → Aussehen ein
+/// (Voreinstellung 75 % und 90 %).
 struct LimitZahl: View {
     let wert: Double?
     var klein = false
@@ -203,7 +241,8 @@ struct LimitZahl: View {
 
     static func farbe(_ w: Double?) -> Color {
         guard let w else { return Color(white: 0.5) }
-        return w >= 0.9 ? Color(red: 1, green: 0.36, blue: 0.32) : w >= 0.75 ? Color(red: 1, green: 0.8, blue: 0.3) : .white
+        let gelb = Pref.double(Pref.aiLimitGelb) / 100, rot = Pref.double(Pref.aiLimitRot) / 100
+        return w >= rot ? Color(red: 1, green: 0.36, blue: 0.32) : w >= gelb ? Color(red: 1, green: 0.8, blue: 0.3) : .white
     }
 }
 
@@ -211,12 +250,13 @@ struct LimitZahl: View {
 struct Arbeitszeit: View {
     let seit: Date?
     var farbe = Color.white.opacity(0.85)
+    var groesse: CGFloat = 10.5
 
     var body: some View {
         if let seit {
             TimelineView(.periodic(from: seit, by: 1)) { ctx in
                 Text(Self.text(ctx.date.timeIntervalSince(seit)))
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .font(.system(size: groesse, weight: .semibold).monospacedDigit())
                     .foregroundStyle(farbe)
                     .lineLimit(1).fixedSize()
             }
@@ -233,8 +273,11 @@ struct Arbeitszeit: View {
 /// Geöffnete Notch: Sitzungs- und Wochenlimit als Balken, mit der Zeit bis zum Zurücksetzen
 struct LimitLeiste: View {
     let limits: KILimits
-    /// Farbe der KI statt weiß/gelb/rot (nil = nach Auslastung)
+    /// Feste Farbe statt weiß/gelb/rot (nil = nach Auslastung)
     var ton: Color? = nil
+    // Nur zum Beobachten: Ändern sich die Grenzen in den Einstellungen, wird sofort neu gezeichnet
+    @AppStorage(Pref.aiLimitGelb) private var gelb = 75.0
+    @AppStorage(Pref.aiLimitRot) private var rot = 90.0
 
     var body: some View {
         HStack(spacing: 14) {
@@ -287,7 +330,10 @@ struct AgentPeekView: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
-                AppIcon(bundleID: alert.app, size: 18)
+                // KI-Zeichen statt App-Symbol (Richard 11.12.2026)
+                AnbieterSymbol(anbieter: agents.chats.first { $0.id == alert.chatID }?.anbieter ?? agents.leadAnbieter,
+                               size: 15, farbe: KISlotFarbe.links)
+                    .frame(width: 18, height: 18)
                 Text(alert.state.short)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
@@ -306,23 +352,23 @@ struct AgentPeekView: View {
 }
 
 /// Laufende, wartende und ungesehen fertige Chats (geöffnete Notch ohne Musik).
-/// Ist die KI-Anzeige auf „Farbe der KI“ gestellt, ist auch diese Ansicht in der Farbe der KI
-/// (Punkte, Balken, Schalter), damit es einheitlich aussieht (Richard 07.12.2026).
+/// Die Farbwahl der KI-Anzeige gilt auch hier (Punkte, Balken, Schalter, Zeichen), damit es einheitlich aussieht
+/// (Richard 07.12.2026; Akzentfarbe und Weiß seit 11.12.2026).
 struct AgentListView: View {
     let chats: [Chat]
     @ObservedObject var agents: AgentMonitor
-    // Beide Seiten haben dieselbe Farbe, eine Abfrage genügt
-    static var inKIFarbe: Bool { KISlotFarbe.links == .ki }
+    @AppStorage(Pref.aiFarbe) private var farbWahl = "standard"
 
     var body: some View {
         // Sind Limits bekannt, stehen sie unten; dann passen zwei Chats darüber
         let limits = agents.limits.flatMap { $0.sitzung != nil || $0.woche != nil ? $0 : nil }
-        let ton: Color? = Self.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .white) : nil
+        let wahl = KISlotFarbe.links
+        let ton: Color? = wahl == .standard ? nil : wahl.ton(agents.leadAnbieter)
         VStack(alignment: .leading, spacing: 4) {
             ForEach(chats.prefix(limits == nil ? 3 : 2), id: \.id) { c in
                 AgentRow(chat: c, unseen: agents.unseen.contains(AgentMonitor.key(c)),
                          modell: agents.modelle[c.id].map(LimitLeser.lang),
-                         ton: Self.inKIFarbe ? c.anbieter.farbe : nil) { agents.open(c.id) }
+                         ton: wahl.faerbt ? wahl.ton(c.anbieter) : nil, farbe: wahl) { agents.open(c.id) }
             }
             Spacer(minLength: 0)
             if let limits { LimitLeiste(limits: limits, ton: ton).padding(.bottom, 12) }
@@ -344,7 +390,7 @@ struct WachSchalter: View {
     ]
 
     var body: some View {
-        let farbe = AgentListView.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .blue) : Color(red: 0.04, green: 0.52, blue: 1)
+        let farbe = KISlotFarbe.links.schalter(agents.leadAnbieter)
         ZStack {
             // Ohne Ring (Richard 07.12.2026): nur die Fläche, grau oder in der Farbe
             Circle()
@@ -395,7 +441,7 @@ struct TonSchalter: View {
     @State private var wellen = 0
 
     var body: some View {
-        let farbe = AgentListView.inKIFarbe ? (agents.leadAnbieter?.farbe ?? .blue) : Color(red: 0.04, green: 0.52, blue: 1)
+        let farbe = KISlotFarbe.links.schalter(agents.leadAnbieter)
         ZStack {
             Circle()
                 .fill(an ? farbe.opacity(0.28) : Color(white: 0.17))
@@ -441,14 +487,17 @@ private struct AgentRow: View {
     let chat: Chat
     let unseen: Bool
     var modell: String?
-    /// Farbe der KI für die Punkte, nil = weiß
+    /// Farbe für Punkte, Modell und Arbeitszeit, nil = weiß
     var ton: Color?
+    var farbe = KISlotFarbe.standard
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
         HStack(spacing: 11) {
-            AppIcon(bundleID: AgentMonitor.app(of: chat), size: 26)
+            // KI-Zeichen statt App-Symbol (Richard 11.12.2026)
+            AnbieterSymbol(anbieter: chat.anbieter, size: 20, atmet: chat.zustand == .arbeitet, farbe: farbe)
+                .frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 0) {
                 Text(chat.titel)
                     .font(.system(size: 14, weight: .semibold))
@@ -466,6 +515,10 @@ private struct AgentRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 8)
+            // Wie lange der Chat schon arbeitet, dieselbe Uhr wie „Arbeitszeit“ in den Flügeln (Richard 11.12.2026)
+            if chat.zustand == .arbeitet {
+                Arbeitszeit(seit: chat.seit, farbe: ton ?? Color.white.opacity(0.75), groesse: 12)
+            }
             // Je Chat die drei Punkte in seinem Stand, wie die Zeilen in Threepoints Menü
             PunkteStandView(stand: unseen || chat.zustand == .arbeitet || chat.zustand == .frage ? AgentMonitor.stand(chat) : .ruhe, hoehe: 13)
                 .colorMultiply(ton ?? .white)

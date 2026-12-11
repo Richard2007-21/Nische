@@ -118,9 +118,12 @@ enum Pref {
     static let aiTonFehler = "aiTonFehler"
     static let aiLinks = "aiLinks" // Inhalt des linken Flügels, siehe KISlotArt
     static let aiRechts = "aiRechts"
-    /// Farbe der KI-Anzeige, für beide Seiten zusammen: standard, ki, weiss (siehe KISlotFarbe).
+    /// Farbe der KI-Anzeige, für beide Seiten zusammen: standard (heißt „Dynamisch“), ki, weiss, akzent (siehe KISlotFarbe).
     /// Der Schlüssel heißt noch wie früher die linke Seite, damit die bisherige Wahl bleibt.
     static let aiFarbe = "aiLinksFarbe"
+    /// Bei „Dynamisch“: ab wie viel Prozent ein Limit gelb und ab wann rot ist (Richard 11.12.2026)
+    static let aiLimitGelb = "aiLimitGelb"
+    static let aiLimitRot = "aiLimitRot"
     static let aiKeepAwake = "aiKeepAwake"
     static let aiWachZugeklappt = "aiWachZugeklappt"
     static let aiChatApps = "aiChatApps"
@@ -233,6 +236,8 @@ enum Pref {
             aiLinks: "symbol",
             aiRechts: "punkte",
             aiFarbe: "standard",
+            aiLimitGelb: 75.0,
+            aiLimitRot: 90.0,
             aiKeepAwake: false,
             aiWachZugeklappt: true,
             aiChatApps: true,

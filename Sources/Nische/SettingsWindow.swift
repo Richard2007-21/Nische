@@ -862,6 +862,8 @@ private struct AIPane: View {
     @AppStorage(Pref.aiLinks) var links = "symbol"
     @AppStorage(Pref.aiRechts) var rechts = "punkte"
     @AppStorage(Pref.aiFarbe) var farbe = "standard"
+    @AppStorage(Pref.aiLimitGelb) var limitGelb = 75.0
+    @AppStorage(Pref.aiLimitRot) var limitRot = 90.0
     @AppStorage(Pref.aiTonWartet) var tonWartet = "Pop"
     @AppStorage(Pref.aiTonFertig) var tonFertig = "Glass"
     @AppStorage(Pref.aiTonFehler) var tonFehler = "Basso"
@@ -915,7 +917,15 @@ private struct AIPane: View {
                 SettingsSection("Aussehen") {
                     PickerRow("Linke Seite", selection: $links, options: Self.slots, menu: true, gesperrt: Self.belegt(rechts))
                     PickerRow("Rechte Seite", selection: $rechts, options: Self.slots, menu: true, gesperrt: Self.belegt(links))
-                    PickerRow("Farbe", selection: $farbe, options: Self.farben, menu: true)
+                    PickerRow("Farbe", info: "Dynamisch: Limits wechseln mit der Auslastung die Farbe, das KI-Zeichen steht in seiner eigenen Farbe. Farbe der KI: alles in der Farbe der KI. Weiß: alles weiß. Akzentfarbe: alles in der Akzentfarbe aus den Systemeinstellungen.",
+                              selection: $farbe, options: Self.farben, menu: true)
+                    // Grenzen selbst einstellen (Richard 11.12.2026); Rot liegt nie unter Gelb
+                    if farbe == KISlotFarbe.standard.rawValue {
+                        SliderRow("Gelb ab", value: $limitGelb, range: 5...95, step: 5) { "\(Int($0)) %" }
+                            .onChange(of: limitGelb) { _, g in if limitRot < g + 5 { limitRot = g + 5 } }
+                        SliderRow("Rot ab", value: $limitRot, range: 10...100, step: 5) { "\(Int($0)) %" }
+                            .onChange(of: limitRot) { _, r in if limitGelb > r - 5 { limitGelb = r - 5 } }
+                    }
                 }
                 SettingsSection("Was die Punkte bedeuten") {
                     ForEach(PunkteErklaerung.alle, id: \.titel) { e in

@@ -109,8 +109,6 @@ struct DiktatPane: View {
     @AppStorage(Pref.diktatAusgabe) var ausgabe = "einfuegen"
     @AppStorage(Pref.diktatLeerzeichen) var leerzeichen = false
     @AppStorage(Pref.diktatZwischenablage) var zwischenablage = true
-    /// Startet beim Öffnen immer eingeklappt: oben stehen nur fünf Modelle (Richard 11.12.2026)
-    @State private var alleZeigen = false
     @AppStorage(Pref.diktatStumm) var stumm = true
     @AppStorage(Pref.diktatVerlaufGrenze) var grenze = 50.0
     @AppStorage(Pref.diktatFarbe) var farbe = "weiss"
@@ -156,26 +154,8 @@ struct DiktatPane: View {
 
                 SettingsSection("Sprachmodelle",
                                 info: "Die Modelle kommen aus dem Katalog der App Handy und laufen ganz auf diesem Mac. Was Handy schon geladen hat, benutzt Nische mit.") {
+                    // Nur fünf, ohne „Weitere Modelle“ (Richard 11.12.2026)
                     ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
-                    // Alles Weitere erst auf Wunsch (Richard 07.12.2026)
-                    Button { withAnimation(.easeOut(duration: 0.2)) { alleZeigen.toggle() } } label: {
-                        HStack {
-                            Text(alleZeigen ? "Weniger zeigen" : "Weitere Modelle (\(weitere.count))")
-                            Spacer()
-                            Image(systemName: "chevron.down").rotationEffect(.degrees(alleZeigen ? 180 : 0))
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.system(size: 13.5))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, SettingsTheme.rowPadding)
-                    .frame(minHeight: SettingsTheme.rowHeight)
-                    if alleZeigen {
-                        ForEach(weitere) { m in DiktatModellZeile(modell: m, modelle: modelle) }
-                        // Ein Modell, das nicht im Katalog steht (Richard 11.12.2026)
-                        DiktatEigenesModellZeile(modelle: modelle)
-                    }
                 }
 
                 SettingsSection("Verlauf", trailing: {
@@ -197,7 +177,8 @@ struct DiktatPane: View {
         }
     }
 
-    /// Die besten für Deutsch (Stand 07.12.2026): schnell und genau zuerst.
+    /// Die besten für Deutsch (Stand 07.12.2026): schnell und genau zuerst. Das erste ist das vorgeschlagene
+    /// (Parakeet Ultra, das Richard selbst benutzt, 11.12.2026).
     static let besteIDs = ["parakeet-ultra", "parakeet-tdt-0.6b-v3", "whisper-large-v3-turbo", "canary-1b-v2", "whisper-large-v3",
                            "Voxtral-Mini-4B-Realtime-2602", "cohere-transcribe-03-2026"]
 
@@ -212,14 +193,6 @@ struct DiktatPane: View {
         for m in modelle.alle where liste.count < 5 && m.kannDeutsch && m.empfohlen && !liste.contains(m) { liste.append(m) }
         return liste
     }
-
-    /// Der Rest: vorhandene zuerst, dann die mit Deutsch, dann die übrigen
-    private var weitere: [DiktatModell] {
-        let oben = Set(beste.map(\.id))
-        let liste = modelle.alle.filter { !oben.contains($0.id) }
-        func rang(_ m: DiktatModell) -> Int { modelle.istDa(m) ? 0 : m.kannDeutsch ? (m.empfohlen ? 1 : 2) : 3 }
-        return liste.enumerated().sorted { (rang($0.element), $0.offset) < (rang($1.element), $1.offset) }.map(\.element)
-    }
 }
 
 private struct DiktatModellZeile: View {
@@ -233,6 +206,7 @@ private struct DiktatModellZeile: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(modell.name).font(.system(size: 13.5))
+                    if modell.id == DiktatPane.besteIDs.first { marke("Vorgeschlagen") }
                     if modell.live { marke("live") }
                 }
                 Text(modell.zeile)
@@ -280,41 +254,6 @@ private struct DiktatModellZeile: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Capsule().fill(Color.primary.opacity(0.08)))
-    }
-}
-
-/// „Eigenes Modell“: Link zu einer GGUF-Datei einfügen und laden. Das Modell steht danach in der Liste.
-private struct DiktatEigenesModellZeile: View {
-    @ObservedObject var modelle: DiktatModelle
-    @State private var link = ""
-    @State private var fehler: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text("Eigenes Modell").font(.system(size: 13.5))
-                InfoButton("Lädt ein Sprachmodell, das nicht im Katalog steht. Füge den Link zu einer GGUF-Datei ein, die zur Engine transcribe.cpp passt (zum Beispiel von Hugging Face, Sammlung „handy-computer“). Nach dem Laden prüft Nische, ob sich das Modell öffnen lässt; es steht dann in der Liste.")
-            }
-            HStack(spacing: 8) {
-                TextField("https://huggingface.co/…/modell.gguf", text: $link)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-                    .onSubmit(laden)
-                Button("Laden", action: laden)
-                    .buttonStyle(KlackButtonStyle())
-                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            if let fehler {
-                Text(fehler).font(.system(size: 11)).foregroundStyle(.red)
-            }
-        }
-        .padding(.horizontal, SettingsTheme.rowPadding)
-        .padding(.vertical, 9)
-    }
-
-    private func laden() {
-        fehler = modelle.eigenesLaden(link)
-        if fehler == nil { link = "" }
     }
 }
 
