@@ -45,6 +45,21 @@ final class SettingsNSWindow: NSWindow {
         default: super.keyDown(with: event)
         }
     }
+
+    /// ⌘W schließt das Fenster, ⌘Q beendet Nische (Richard 11.12.2026). Nische hat keine Menüleiste, also auch
+    /// keine Menüpunkte mit diesen Kürzeln; ohne das hier taten beide Tasten nichts. Nach dem Zeichen gefragt,
+    /// nicht nach der Taste: So passt es auch bei anderer Tastaturbelegung.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if modifiers == .command, !event.isARepeat {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "w": performClose(nil); return true
+            case "q": NSApp.terminate(nil); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 final class SettingsNavigation: ObservableObject {
