@@ -540,6 +540,41 @@ private struct BarPreview: View {
     }
 }
 
+/// Vorschau der Wellenform für die Kacheln (Jetzt läuft): sechs Striche, grau, in einer Farbe oder als Verlauf
+private struct WellenPreview: View {
+    let style: String
+    private static let hoehen: [CGFloat] = [7, 14, 10, 17, 12, 6]
+    var body: some View {
+        let striche = HStack(spacing: 2.2) {
+            ForEach(Self.hoehen.indices, id: \.self) { i in
+                Capsule().frame(width: 3, height: Self.hoehen[i])
+            }
+        }
+        if style == "gradient" {
+            // Breite der sechs Striche samt Lücken, sonst hätte der Verlauf keine eigene Größe
+            LinearGradient(colors: BarPreview.cover, startPoint: .leading, endPoint: .trailing)
+                .frame(width: 6 * 3 + 5 * 2.2, height: 17)
+                .mask(striche)
+        } else {
+            striche.foregroundStyle(style == "mono" ? Color(white: 0.56) : BarPreview.cover[0])
+        }
+    }
+}
+
+/// Kleine Überschrift über einer Reihe von Kacheln, wenn in einer Karte mehrere Reihen stehen
+private struct KachelTitel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13.5))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SettingsTheme.rowPadding)
+            .padding(.top, 11)
+            .padding(.bottom, -2)
+    }
+}
+
 private func seconds(_ v: Double) -> String {
     String(format: "%.1f s", v).replacingOccurrences(of: ".", with: ",")
 }
@@ -717,6 +752,7 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.liveWaveform) var liveWave = true
     @AppStorage(Pref.trackPeek) var peek = true
     @AppStorage(Pref.nowPlayingColor) var color = "artwork"
+    @AppStorage(Pref.waveformColor) var wellenFarbe = "artwork"
     @AppStorage(Pref.hideWhenSourceFront) var hideFront = false
     @AppStorage(Pref.extraControl) var control = "none"
     @AppStorage(Pref.mediaSource) var source = "system"
@@ -758,9 +794,20 @@ private struct NowPlayingPane: View {
                               selection: $source, options: quellen, menu: true,
                               zusatz: [("Andere App …", appWaehlen)])
                     SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
-                    // Wie Alcove: grau, eine Farbe des Covers oder ein Verlauf aus zwei Farben des Covers
-                    TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Verlauf")]) { v, _ in
-                        BarPreview(style: v)
+                    // Wie Alcove: grau, eine Farbe des Covers oder ein Verlauf aus zwei Farben des Covers. Wellenform und
+                    // Fortschrittsbalken einzeln, frei kombinierbar (Richard 11.12.2026)
+                    // Titel und Kacheln je als ein Stück, sonst zieht die Karte eine Linie dazwischen
+                    VStack(spacing: 0) {
+                        KachelTitel("Wellenform")
+                        TilePicker(selection: $wellenFarbe, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Verlauf")]) { v, _ in
+                            WellenPreview(style: v)
+                        }
+                    }
+                    VStack(spacing: 0) {
+                        KachelTitel("Fortschrittsbalken")
+                        TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Verlauf")]) { v, _ in
+                            BarPreview(style: v)
+                        }
                     }
                     ToggleRow("Live-Wellenform", isOn: $liveWave)
                         .help("Die Striche folgen dem Ton, der gerade läuft. macOS fragt einmal nach der Erlaubnis.")

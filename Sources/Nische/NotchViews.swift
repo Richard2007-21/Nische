@@ -268,6 +268,8 @@ struct BlurFade: ViewModifier {
 // MARK: - Kompakt: links Cover (oder KI), rechts Wellenform (oder KI-Zustand)
 
 struct CompactView: View {
+    /// Beobachtet, damit die Wellenform beim Umstellen sofort die neue Farbe zeigt
+    @AppStorage(Pref.waveformColor) private var wellenFarbe = "artwork"
     @ObservedObject var model: NotchModel
     @ObservedObject var media: NowPlayingService
     let notch: CGSize
@@ -302,7 +304,7 @@ struct CompactView: View {
                     // Musik und KI zugleich: rechts Threepoints Punkte statt der Wellenform
                     PunkteView(lauf: model.agents.punkte, hoehe: 13)
                 } else {
-                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1, verlauf: waveVerlauf(media))
+                    Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1, verlauf: waveVerlauf(media, art: wellenFarbe))
                         .scaleEffect(peek ? 1.11 : 1, anchor: .trailing)
                         .offset(x: peek ? -0.48 : 0, y: peek ? 2.1 : 0)
                 }
@@ -313,7 +315,7 @@ struct CompactView: View {
         .frame(height: notch.height)
     }
 
-    private var waveColor: Color { waveTint(media) }
+    private var waveColor: Color { waveTint(media, art: wellenFarbe) }
 }
 
 /// Zeile der Titelwechsel-Anzeige: Note, Titel, Punkt, Künstler in Grau. An Alcove gemessen: 13,4 pt mittelstark,
@@ -706,6 +708,8 @@ struct LeererPlayer: View {
 
 struct ExpandedMediaView: View {
     @ObservedObject var media: NowPlayingService
+    /// Beobachtet, damit die Wellenform beim Umstellen sofort die neue Farbe zeigt
+    @AppStorage(Pref.waveformColor) private var wellenFarbe = "artwork"
     let track: Track
     let notch: CGSize
     /// Ruhezustand (siehe NotchModel.openIdle): Cover klein, aber nicht abgedunkelt
@@ -737,7 +741,7 @@ struct ExpandedMediaView: View {
                 .padding(.leading, 17)
                 .padding(.top, 8)
                 Spacer(minLength: 10)
-                Waveform(playing: track.playing, color: waveColor, height: 15, bar: 2.5, gap: 1.5, verlauf: waveVerlauf(media))
+                Waveform(playing: track.playing, color: waveColor, height: 15, bar: 2.5, gap: 1.5, verlauf: waveVerlauf(media, art: wellenFarbe))
                     .padding(.top, 5.5)
                     .padding(.trailing, 25)
             }
@@ -754,19 +758,24 @@ struct ExpandedMediaView: View {
         }
     }
 
-    private var waveColor: Color { waveTint(media) }
+    private var waveColor: Color { waveTint(media, art: wellenFarbe) }
 }
 
-/// Farbe der Wellenform und des Fortschritts: grau oder Coverfarbe
-@MainActor func waveTint(_ media: NowPlayingService) -> Color {
-    switch Pref.string(Pref.nowPlayingColor) {
+/// Farbe der Wellenform: grau oder Coverfarbe
+@MainActor func waveTint(_ media: NowPlayingService, art: String) -> Color {
+    switch art {
     case "artwork", "gradient": return media.artworkColor
     default: return Palette.secondary
     }
 }
 
-/// „Verlauf“ (wie Alcoves „Gradient“): Wellenform und Fortschritt laufen von einer Farbe des Covers in eine zweite
-@MainActor func waveVerlauf(_ media: NowPlayingService) -> [Color]? {
+/// „Verlauf“ (wie Alcoves „Gradient“): die Wellenform läuft von einer Farbe des Covers in eine zweite
+@MainActor func waveVerlauf(_ media: NowPlayingService, art: String) -> [Color]? {
+    art == "gradient" ? media.artworkVerlauf : nil
+}
+
+/// Der Fortschrittsbalken hat seine eigene Wahl (Richard 11.12.2026: Wellenform und Balken frei kombinierbar)
+@MainActor func balkenVerlauf(_ media: NowPlayingService) -> [Color]? {
     Pref.string(Pref.nowPlayingColor) == "gradient" ? media.artworkVerlauf : nil
 }
 
@@ -849,14 +858,14 @@ struct ProgressRow: View {
                     let p = track.duration > 0 ? min(max(elapsed / track.duration, 0), 1) : 0
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color(white: 0.147))
-                        // Füllung in der Coverfarbe, wenn die Wellenform sie auch trägt. „Verlauf“: von der einen Farbe
-                        // am Anfang zur anderen am Ende des gefüllten Teils (wie Alcoves Vorschau von „Gradient“)
-                        if let verlauf = waveVerlauf(media), dragValue == nil, !hovering {
+                        // Füllung grau, in der Coverfarbe oder als „Verlauf“: von der einen Farbe am Anfang zur anderen
+                        // am Ende des gefüllten Teils (wie Alcoves Vorschau von „Gradient“)
+                        if let verlauf = balkenVerlauf(media), dragValue == nil, !hovering {
                             Capsule().fill(LinearGradient(colors: verlauf, startPoint: .leading, endPoint: .trailing))
                                 .frame(width: g.size.width * p)
                         } else {
                             Capsule().fill(dragValue != nil || hovering ? Color.white
-                                           : Pref.string(Pref.nowPlayingColor) == "mono" ? Palette.fill : waveTint(media))
+                                           : Pref.string(Pref.nowPlayingColor) == "mono" ? Palette.fill : media.artworkColor)
                                 .frame(width: g.size.width * p)
                         }
                     }

@@ -52,7 +52,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 
 ## Live-Aktivitäten
 ### Now Playing
-- [x] Anzeige, Ruhedauer (hideIdleDuration), Farbe (Monochrom / Farbig / Verlauf). Die Wellenform ist immer da und das Cover dreht sich immer (Schalter am 11.12.2026 entfernt)
+- [x] Anzeige, Ruhedauer (hideIdleDuration), Farbe (Monochrom / Farbig / Verlauf), für Wellenform (`waveformColor`) und Fortschrittsbalken (`nowPlayingColor`) einzeln wählbar und frei kombinierbar (Nische, 11.12.2026; bei Alcove eine Wahl für beides). Die Wellenform ist immer da und das Cover dreht sich immer (Schalter am 11.12.2026 entfernt)
 - [x] Bei offener App ausblenden, Extra-Knopf
 - [-] Titelzusätze ausblenden: gab es, auf Richards Wunsch am 11.12.2026 entfernt
 - [x] Neuen Titel beim Titelwechsel kurz unter der Notch zeigen (abschaltbar)

@@ -96,7 +96,10 @@ enum Pref {
     static let timerWiederholen = "timerWiederholen"
     static let timerKlingelDauer = "timerKlingelDauer"
     /// Aussehen des Einstellungsfensters: "system", "hell" oder "dunkel"
-    static let nowPlayingColor = "nowPlayingColor" // mono, artwork (eine Farbe des Covers), gradient (Verlauf aus zwei)
+    /// Farbe des Fortschrittsbalkens im Player: mono, artwork (eine Farbe des Covers), gradient (Verlauf aus zwei)
+    static let nowPlayingColor = "nowPlayingColor"
+    /// Farbe der Wellenform, gleiche Werte; einzeln wählbar (Richard 11.12.2026), vorher galt `nowPlayingColor` für beides
+    static let waveformColor = "waveformColor"
     static let liveWaveform = "liveWaveform"
     /// Beim Titelwechsel kurz den neuen Titel unter der Notch zeigen
     static let trackPeek = "trackPeek"
@@ -151,6 +154,8 @@ enum Pref {
     static let kiSprechenZiel = "kiSprechenZiel" // t3, claude, chatgpt
 
     static func registerDefaults() {
+        // Vor dem Anmelden der Voreinstellungen fragen: danach liefert `object(forKey:)` immer einen Wert
+        let wellenfarbeFehlt = UserDefaults.standard.object(forKey: waveformColor) == nil
         UserDefaults.standard.register(defaults: [
             expandOnHover: true,
             hoverDuration: 0.1,
@@ -221,6 +226,7 @@ enum Pref {
             timerWiederholen: true,
             timerKlingelDauer: 30.0,
             nowPlayingColor: "artwork",
+            waveformColor: "artwork",
             liveWaveform: true,
             trackPeek: true,
             enableVolume: true,
@@ -266,6 +272,8 @@ enum Pref {
         // Die kürzeste Dauer für Ton und Display ist jetzt 1 s (Richard 11.12.2026): ältere 0,5 s anheben
         let d = UserDefaults.standard
         for k in [volumeDuration, brightnessDuration] where d.object(forKey: k) != nil && d.double(forKey: k) < 1 { d.set(1.0, forKey: k) }
+        // Die Wellenform hat jetzt ihre eigene Farbe: beim ersten Start übernimmt sie die bisher gemeinsame Wahl
+        if wellenfarbeFehlt, let alt = d.string(forKey: nowPlayingColor) { d.set(alt, forKey: waveformColor) }
     }
 
     static func bool(_ k: String) -> Bool { UserDefaults.standard.bool(forKey: k) }
