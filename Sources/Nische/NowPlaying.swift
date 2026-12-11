@@ -297,6 +297,17 @@ final class NowPlayingService: ObservableObject {
             return
         }
         guard MediaApp.chosen == nil else { return }
+        // Eigene App als Quelle: Meldungen anderer Apps zählen nicht. Hat eine andere App „Jetzt läuft“
+        // übernommen, zeigt die Notch nichts (das System meldet immer nur eine App; die Tasten gingen
+        // sonst an die falsche).
+        if let eigene = MediaApp.eigene, !bundle.isEmpty, !(p["title"] as? String ?? "").isEmpty,
+           !MediaApp.gehoert(bundle, zu: eigene) {
+            if track != nil {
+                Probe.log("quelle \(eigene): andere App spielt, ausgeblendet")
+                clear()
+            }
+            return
+        }
         let before = lastIdentity
         apply(p, prepared: art)
         if track?.bundleID == MediaApp.music.bundleID {
@@ -453,9 +464,19 @@ final class NowPlayingService: ObservableObject {
 
     // MARK: Steuerung
 
-    func send(_ cmd: Int) { run(["send", String(cmd)]) }
+    func send(_ cmd: Int) {
+        guard !fremdeApp else { return }
+        run(["send", String(cmd)])
+    }
+    /// Eigene App als Quelle, aber „Jetzt läuft“ gehört gerade einer anderen: Befehle gingen an die falsche App
+    private var fremdeApp: Bool {
+        guard MediaApp.chosen == nil, let eigene = MediaApp.eigene, !systemBundle.isEmpty else { return false }
+        return !MediaApp.gehoert(systemBundle, zu: eigene)
+    }
     /// Probelauf: so tun, als liefe nichts (leerer Player)
     func probeLeeren() { track = nil }
+    /// Probelauf: Meldung, als käme sie aus „Jetzt läuft“ des Systems (läuft durch die Auswahl der Quelle)
+    func probeSystem(_ p: [String: Any]) { fromSystem(p, nil) }
 
     /// Nach Play/Pause der erwartete Zustand, bis die Quelle ihn bestätigt (siehe `apply`)
     private var erwartet: (playing: Bool, identity: String, bis: Date)?

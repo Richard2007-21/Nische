@@ -419,14 +419,20 @@ struct PickerRow<Value: Hashable>: View {
     /// Immer als Menü, auch bei zwei Möglichkeiten (lange Namen, die als Umschalter die
     /// Beschriftung der Zeile zusammendrücken würden)
     var menu = false
+    /// Einträge, die im Menü grau und nicht wählbar sind (z. B. KI-Status: was die andere Seite schon zeigt)
+    var gesperrt: Set<Value> = []
+    /// Weitere Einträge unter einer Linie, die etwas tun statt einen Wert zu setzen (z. B. „Andere App …“)
+    var zusatz: [(String, () -> Void)] = []
 
     init(_ title: String, info: String? = nil, selection: Binding<Value>, options: [(Value, String)],
-         menu: Bool = false) {
+         menu: Bool = false, gesperrt: Set<Value> = [], zusatz: [(String, () -> Void)] = []) {
         self.title = title
         self.info = info
         self._selection = selection
         self.options = options
         self.menu = menu
+        self.gesperrt = gesperrt
+        self.zusatz = zusatz
     }
 
     /// Eine Regel für alle Seiten (Nutzerwunsch 24.10.2026): bis zu drei kurze Möglichkeiten
@@ -445,7 +451,7 @@ struct PickerRow<Value: Hashable>: View {
             if inline {
                 SegmentedValue(selection: $selection, options: options)
             } else {
-                PopupValue(selection: $selection, options: options)
+                PopupValue(selection: $selection, options: options, gesperrt: gesperrt, zusatz: zusatz)
             }
         }
     }
@@ -747,6 +753,10 @@ struct PopupValue<Value: Hashable>: View {
     let options: [(Value, String)]
     /// Linie im Menü nach diesem Eintrag (z. B. Kalender: „Beide“, Linie, dann die einzelnen)
     var trennerNach: Int? = nil
+    /// Graue, nicht wählbare Einträge
+    var gesperrt: Set<Value> = []
+    /// Einträge unter einer Linie, die etwas tun (kein Wert)
+    var zusatz: [(String, () -> Void)] = []
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
     @State private var frame: CGRect = .zero
@@ -782,15 +792,23 @@ struct PopupValue<Value: Hashable>: View {
 
     private func showMenu() {
         let menu = NSMenu()
+        // Sonst schaltet AppKit jeden Eintrag mit Ziel wieder ein
+        menu.autoenablesItems = false
         var selectedItem: NSMenuItem?
         for (i, (value, title)) in options.enumerated() {
             let item = ClosureMenuItem(title) { selection = value }
             if value == selection {
                 item.state = .on
                 selectedItem = item
+            } else if gesperrt.contains(value) {
+                item.isEnabled = false
             }
             menu.addItem(item)
             if i == trennerNach { menu.addItem(.separator()) }
+        }
+        if !zusatz.isEmpty {
+            menu.addItem(.separator())
+            for (titel, tun) in zusatz { menu.addItem(ClosureMenuItem(titel, handler: tun)) }
         }
         MenuPresenter.show(menu, over: frame, selected: selectedItem)
     }

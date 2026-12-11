@@ -139,6 +139,7 @@ final class OutputWatcher {
 
     func start() {
         last = SystemVolume.defaultOutput()
+        GeraeteKatalog.auffrischen()
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { [weak self] _, _ in
@@ -151,11 +152,27 @@ final class OutputWatcher {
         last = id
         // Vorerst abgeschaltet (Voreinstellung aus): „… Verbunden“ passte so nicht, vor allem nicht beim Wechsel
         // zurück auf die eingebauten Lautsprecher. Die melden wir auch eingeschaltet nicht mehr.
-        guard Pref.bool(Pref.enableConnectivity), AudioOutput.transport(id) != kAudioDeviceTransportTypeBuiltIn else { return }
+        // Das Zeichen der Ausgabe im Player (unten rechts) stimmt sofort wieder
+        NotificationCenter.default.post(name: GeraeteKatalog.geaendert, object: nil)
+        guard Pref.bool(Pref.enableConnectivity) else { return }
+        // Kopfhörer mit Kabel an der Klinkenbuchse: macOS führt sie als eingebautes Gerät, darum kam bisher
+        // gar nichts (Richard 11.12.2026). Jetzt das Kopfhörer-Symbol wie bei Bluetooth, nur ohne Akku-Ring.
+        if AudioOutput.istKlinke(id) {
+            Probe.log("ausgabe: Kabelkopfhörer an der Klinke")
+            onNotice?(KopfhoererWaechter.kabel(symbol: "headphones"))
+            return
+        }
+        guard AudioOutput.transport(id) != kAudioDeviceTransportTypeBuiltIn else { return }
         let name = AudioOutput.name(id)
         // Bluetooth-Kopfhörer wie bei Alcove: AirPods links, Akku-Ring rechts, ohne Text
         if AudioOutput.istBluetooth(id) { kopfhoerer.verbunden(name: name); return }
         let symbol = AudioOutput.symbol(for: id)
+        // Kopfhörer mit Kabel über USB-C (EarPods, Adapter): ebenfalls nur das Symbol
+        if AudioOutput.istKopfhoererSymbol(symbol) {
+            Probe.log("ausgabe: Kabelkopfhörer \(symbol)")
+            onNotice?(KopfhoererWaechter.kabel(symbol: symbol))
+            return
+        }
         let short = name.count > 22 ? String(name.prefix(21)) + "…" : name
         onNotice?(Notice(symbol: symbol, label: short, trailing: .text("Verbunden")))
     }

@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ServiceManagement
+import UniformTypeIdentifiers
 
 // MARK: Fenster
 
@@ -151,10 +152,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Seiten in der Seitenleiste, von oben nach unten
+    /// Seiten in der Seitenleiste, von oben nach unten: oben groß die Seiten, die man öfter braucht …
     static let seitenleiste: [SettingsPane] = [
-        .general, .funktionen, .battery, .connectivity, .display, .sound, .focus,
-        .nowPlaying, .calendar, .timer, .downloads, .ai, .dictation, .plugins, .lockScreen,
+        .general, .funktionen, .nowPlaying, .calendar, .ai, .dictation, .plugins,
+    ]
+    /// … darunter klein unter „Erweitert“ die kleinen Anzeigen, die man einmal einstellt
+    /// (Richard 11.12.2026: „mehrere Punkte unter Erweitert, nur ganz klein angezeigt, z. B. Sperrbildschirm“)
+    static let erweiterteSeiten: [SettingsPane] = [
+        .battery, .connectivity, .display, .sound, .focus, .timer, .downloads, .lockScreen,
     ]
 
     /// Eintrag in der Seitenleiste: „Erweitert“ gibt es nicht mehr, dort lag nur noch der Sperrbildschirm
@@ -328,9 +333,19 @@ struct SettingsRoot: View {
     }
 
     private var sidebar: some View {
-        // Eine Liste ohne Gruppen und ohne Scrollen (Richard 09.12.2026). Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
+        // Ohne Scrollen (Richard 09.12.2026). Oben groß die Hauptseiten, darunter klein die Gruppe „Erweitert“
+        // (Richard 11.12.2026). Plugins stehen nicht einzeln in der Leiste: Ihre Seiten öffnet man aus der Liste unter „Plugins“.
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPane.seitenleiste) { row($0) }
+            Text("Erweitert")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 9)
+                .padding(.top, 14)
+                .padding(.bottom, 3)
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(SettingsPane.erweiterteSeiten) { row($0, klein: true) }
+            }
             Spacer(minLength: 0)
             // Ganz unten wie bei BarDrop (Richard 09.12.2026)
             row(.ueber)
@@ -340,8 +355,8 @@ struct SettingsRoot: View {
         .padding(.bottom, 14)
     }
 
-    private func row(_ item: SettingsPane) -> some View {
-        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.markiert == item) {
+    private func row(_ item: SettingsPane, klein: Bool = false) -> some View {
+        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.markiert == item, klein: klein) {
             navigation.plugin = nil
             navigation.pane = item
         }
@@ -417,21 +432,25 @@ private struct SidebarRow: View {
     let tint: Color
     let title: String
     let selected: Bool
+    /// Kleine Zeile der Gruppe „Erweitert“: kleineres Zeichen, kleinere Schrift, flacher
+    var klein = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                SymbolTile(symbol: symbol, tint: tint, size: 22)
-                Text(title).font(.system(size: 14)).foregroundStyle(.primary).lineLimit(1)
+            HStack(spacing: klein ? 8 : 10) {
+                SymbolTile(symbol: symbol, tint: tint, size: klein ? 16 : 22)
+                    .frame(width: klein ? 18 : 22)
+                Text(title).font(.system(size: klein ? 12.5 : 14))
+                    .foregroundStyle(klein && !selected ? Color.primary.opacity(0.78) : Color.primary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 8)
+            .padding(.leading, klein ? 9 : 8)
             .padding(.trailing, 8)
-            .frame(height: 38)
+            .frame(height: klein ? 27 : 38)
             .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: klein ? 8 : 11, style: .continuous)
                     .fill(selected ? SettingsTheme.sidebarSelection : Color.primary.opacity(hovering ? 0.04 : 0))
             )
             .contentShape(Rectangle())
@@ -702,12 +721,40 @@ private struct NowPlayingPane: View {
     @AppStorage(Pref.showRemainingTime) var remaining = true
     @AppStorage(Pref.mediaSource) var source = "system"
 
+    /// „Jetzt läuft“, Apple Music, Spotify und, falls gewählt, die eigene App mit ihrem Namen
+    private var quellen: [(String, String)] {
+        var l = [("system", "Jetzt läuft"), ("music", "Apple Music"), ("spotify", "Spotify")]
+        // Aus dem Wert dieser Zeile selbst, nicht noch einmal aus den Einstellungen gelesen: sonst blieb die
+        // Zeile leer, wenn beide kurz auseinanderliefen
+        if source.hasPrefix(MediaApp.eigenePraefix), source.count > MediaApp.eigenePraefix.count {
+            l.append((source, MediaApp.name(String(source.dropFirst(MediaApp.eigenePraefix.count)))))
+        }
+        return l
+    }
+
+    private func appWaehlen() {
+        let panel = NSOpenPanel()
+        panel.title = "App für die Wiedergabe"
+        panel.prompt = "Auswählen"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.begin { antwort in
+            guard antwort == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier else { return }
+            source = MediaApp.quelle(fuer: id)
+        }
+    }
+
     var body: some View {
         SettingsPage {
             SettingsSection {
                 MasterToggle(pane: .nowPlaying, isOn: $enabled)
                 if enabled {
-                    PickerRow("Quelle", selection: $source, options: [("system", "Jetzt läuft"), ("music", "Apple Music"), ("spotify", "Spotify")], menu: true)
+                    PickerRow("Quelle",
+                              info: "„Jetzt läuft“ zeigt, was das System gerade meldet, egal aus welcher App. Mit einer bestimmten App zeigt die Notch nur diese. „Andere App …“ nimmt jede App, die ihre Wiedergabe an macOS meldet (zum Beispiel IINA, VLC, Tidal oder einen Browser).",
+                              selection: $source, options: quellen, menu: true,
+                              zusatz: [("Andere App …", appWaehlen)])
                     SliderRow("Ruhedauer", value: $idle, range: 0...10, step: 1) { "\(Int($0)) s" }
                     TilePicker(selection: $color, options: [("mono", "Monochrom"), ("artwork", "Farbig"), ("gradient", "Hell")]) { v, _ in
                         HStack(spacing: 2.5) {
@@ -779,6 +826,17 @@ private struct AIPane: View {
     private static let slots: [(String, String)] = KISlotArt.allCases.map { ($0.rawValue, $0.titel) }
     private static let farben: [(String, String)] = KISlotFarbe.allCases.map { ($0.rawValue, $0.titel) }
     private static let toene: [(String, String)] = [("", "Aus")] + KITon.auswahl.map { ($0, $0) }
+    /// Was die andere Seite schon zeigt, ist hier grau: keine Anzeige doppelt (Richard 11.12.2026).
+    /// „Nichts“ darf auf beiden Seiten stehen. „Sitzung und Woche“ enthält beide Limits,
+    /// darum sperrt es auch die einzelnen und umgekehrt.
+    static func belegt(_ andere: String) -> Set<String> {
+        switch KISlotArt(rawValue: andere) {
+        case .nichts?, nil: []
+        case .beide?: ["beide", "sitzung", "woche"]
+        case .sitzung?, .woche?: [andere, "beide"]
+        default: [andere]
+        }
+    }
 
     static var hooksFromThreepoint: Bool {
         (try? String(contentsOf: TerminalSitzungen.einstellungen, encoding: .utf8))?.contains("threepoint\" --hook") ?? false
@@ -820,12 +878,12 @@ private struct AIPane: View {
                     }
                 }
                 SettingsSection("Linke Seite", note: "Solange diese Seite offen ist, zeigt die Notch oben die Anzeige als Vorschau.") {
-                    PickerRow("Anzeige", selection: $links, options: Self.slots, menu: true)
+                    PickerRow("Anzeige", selection: $links, options: Self.slots, menu: true, gesperrt: Self.belegt(rechts))
                     PickerRow("Farbe", selection: $linksFarbe, options: Self.farben, menu: true)
                 }
                 SettingsSection("Rechte Seite",
                                 note: "„Standard“ ist weiß, Limits ab 75 % gelb und ab 90 % rot. „Farbe der KI“ färbt passend zum Anbieter, bei Claude orange. Bei geöffneter Notch stehen Sitzungs- und Wochenlimit unter den Chats. Die Limits kommen aus T3 Code (Claude).") {
-                    PickerRow("Anzeige", selection: $rechts, options: Self.slots, menu: true)
+                    PickerRow("Anzeige", selection: $rechts, options: Self.slots, menu: true, gesperrt: Self.belegt(links))
                     PickerRow("Farbe", selection: $rechtsFarbe, options: Self.farben, menu: true)
                 }
                 SettingsSection("Töne") {
@@ -992,6 +1050,8 @@ private struct FocusPane: View {
 private struct LockScreenPane: View {
     @AppStorage(Pref.enableLockScreen) var enabled = true
     @AppStorage(Pref.lockIcon) var lock = true
+    @AppStorage(Pref.lockSound) var tonSperren = false
+    @AppStorage(Pref.unlockSound) var tonEntsperren = true
 
     var body: some View {
         Group {
@@ -999,6 +1059,15 @@ private struct LockScreenPane: View {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
                     ToggleRow("Schloss anzeigen", isOn: $lock)
+                }
+            }
+            if enabled {
+                // Wie bei Alcove; beim Einschalten spielt der Ton einmal zur Probe
+                SettingsSection("Töne") {
+                    ToggleRow("Ton beim Entsperren", isOn: $tonEntsperren)
+                        .onChange(of: tonEntsperren) { _, an in if an { SperrTon.entsperren() } }
+                    ToggleRow("Ton beim Sperren", isOn: $tonSperren)
+                        .onChange(of: tonSperren) { _, an in if an { SperrTon.sperren() } }
                 }
             }
         }
@@ -1043,13 +1112,56 @@ private struct TimerPane: View {
 
 private struct DownloadsPane: View {
     @AppStorage(Pref.downloadsAn) var enabled = true
+    @State private var ordner = DownloadWaechter.gewaehlteOrdner
 
     var body: some View {
         SettingsPage {
             SettingsSection {
                 MasterToggle(pane: .downloads, isOn: $enabled,
-                             info: "Lädt der Browser etwas in den Ordner Downloads (Safari, Chrome, Arc, Ardia, Helium …), zeigt die Notch es wie AirDrop beim iPhone: links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein Haken. Offen: Name, Größe und Tempo, Stopp bricht ab, Klick zeigt die fertige Datei im Finder.")
+                             info: "Lädt der Browser etwas in einen der Ordner unten (Safari, Chrome, Arc, Ardia, Helium …), zeigt die Notch es wie AirDrop beim iPhone: links das Download-Symbol, rechts ein Ring, der sich füllt, am Ende ein weißer Haken. Offen: Name, Größe und Tempo, Stopp bricht ab, Klick zeigt die fertige Datei im Finder.")
             }
+            if enabled {
+                SettingsSection("Ordner", note: "Die Notch zeigt, was gerade in diese Ordner geladen wird. Ohne eigene Auswahl ist es der Ordner Downloads.") {
+                    ForEach(ordner, id: \.path) { u in
+                        SettingsRow(FileManager.default.displayName(atPath: u.path), subtitle: Self.kurz(u)) {
+                            Button("Entfernen") { setzen(ordner.filter { $0 != u }) }
+                                // Der Ordner Downloads als einziger Eintrag ist die Vorgabe und bleibt
+                                .disabled(ordner.count == 1 && Self.istStandard(u))
+                        }
+                    }
+                    SettingsRow("Ordner hinzufügen") {
+                        Button("Auswählen …") { waehlen() }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func istStandard(_ u: URL) -> Bool {
+        u.standardizedFileURL.path == DownloadWaechter.standardOrdner.standardizedFileURL.path
+    }
+
+    /// Pfad mit „~“ für den Benutzerordner
+    private static func kurz(_ u: URL) -> String {
+        (u.path as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func setzen(_ l: [URL]) {
+        DownloadWaechter.ordnerSetzen(l)
+        ordner = DownloadWaechter.gewaehlteOrdner
+    }
+
+    private func waehlen() {
+        let panel = NSOpenPanel()
+        panel.title = "Ordner für Downloads"
+        panel.prompt = "Auswählen"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.begin { antwort in
+            guard antwort == .OK, !panel.urls.isEmpty else { return }
+            setzen(ordner + panel.urls)
         }
     }
 }

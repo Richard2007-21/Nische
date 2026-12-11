@@ -42,6 +42,9 @@ enum Pref {
     static let focusReplaceWaveform = "focusReplaceWaveform"
     static let focusShowName = "focusShowName"
     static let lockIcon = "lockIcon"
+    /// Ton beim Sperren und beim Entsperren (wie Alcoves „playSoundOnLock“ / „playSoundOnUnlock“)
+    static let lockSound = "lockSound"
+    static let unlockSound = "unlockSound"
     static let volumeDuration = "volumeDuration"
     static let brightnessDuration = "brightnessDuration"
     static let enableCalendar = "enableCalendar"
@@ -89,6 +92,8 @@ enum Pref {
     static let timerAn = "timerAn"
     /// Downloads aus dem Browser in der Notch (wie AirDrop beim iPhone, Downloads.swift)
     static let downloadsAn = "downloadsAn"
+    /// Ordner, deren Downloads die Notch zeigt (Liste von Pfaden); leer: der Ordner Downloads
+    static let downloadOrdner = "downloadOrdner"
     /// Diagnoseprotokoll (Über Nische), standardmäßig aus
     static let diagnoseAn = "diagnoseAn"
     static let timerLetzteDauer = "timerLetzteDauer"
@@ -191,6 +196,8 @@ enum Pref {
             focusReplaceWaveform: false,
             focusShowName: false,
             lockIcon: true,
+            lockSound: false,
+            unlockSound: true,
             volumeDuration: 1.5,
             brightnessDuration: 1.5,
             enableCalendar: true,

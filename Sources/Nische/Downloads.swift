@@ -77,15 +77,43 @@ final class DownloadWaechter: ObservableObject {
             }
             abos.append(abo)
         }
+        Probe.log("Download-Ordner: \(Self.ordner().map(\.path).joined(separator: " | "))")
     }
 
-    /// Ordner Downloads (und der eingestellte Ordner des Systems, falls er woanders liegt)
-    private static func ordner() -> [URL] {
-        var l = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)
-        let standard = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
-        if !l.contains(where: { $0.standardizedFileURL == standard.standardizedFileURL }) { l.append(standard) }
-        return l
+    /// Nach einer Änderung der Ordner in den Einstellungen: alte Abos lösen, die neuen Ordner abonnieren.
+    /// Laufende Downloads bleiben stehen (der Takt fragt sie weiter ab).
+    func ordnerGeaendert() {
+        for a in abos { Progress.removeSubscriber(a) }
+        abos = []
+        start()
     }
+
+    /// Der Ordner Downloads des Systems (Vorgabe)
+    static var standardOrdner: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
+    }
+
+    /// Die in den Einstellungen gewählten Ordner (Richard 11.12.2026: „selber einen Ordner auswählen“).
+    /// Nichts gewählt oder alles entfernt: der Ordner Downloads.
+    static var gewaehlteOrdner: [URL] {
+        let l = (UserDefaults.standard.stringArray(forKey: Pref.downloadOrdner) ?? [])
+            .filter { !$0.isEmpty }.map { URL(fileURLWithPath: $0) }
+        return l.isEmpty ? [standardOrdner] : l
+    }
+
+    static func ordnerSetzen(_ l: [URL]) {
+        var gesehen = Set<String>()
+        let pfade = l.map(\.standardizedFileURL.path).filter { gesehen.insert($0).inserted }
+        if pfade.isEmpty || pfade == [standardOrdner.standardizedFileURL.path] {
+            UserDefaults.standard.removeObject(forKey: Pref.downloadOrdner)
+        } else {
+            UserDefaults.standard.set(pfade, forKey: Pref.downloadOrdner)
+        }
+        shared.ordnerGeaendert()
+    }
+
+    private static func ordner() -> [URL] { gewaehlteOrdner }
 
     static let browserEndungen = ["crdownload", "download", "part", "partial", "opdownload"]
 
@@ -254,8 +282,9 @@ final class DownloadWaechter: ObservableObject {
 
 // MARK: - Ring
 
-/// Fortschrittsring wie bei AirDrop: dunkle Spur, Blau füllt sich ab 12 Uhr. Fertig: voller Ring mit Haken.
-/// Ohne bekannte Größe dreht sich ein kurzes Stück.
+/// Fortschrittsring wie bei AirDrop: dunkle Spur, Blau füllt sich ab 12 Uhr. Ohne bekannte Größe dreht sich
+/// ein kurzes Stück. Fertig wie auf dem iPhone (Richard 11.12.2026, zwei Fotos von AirDrop): Der Ring wird
+/// weiß und etwas dünner, darin zeichnet sich ein weißer Haken. Der Haken berührt den Ring nicht (Richard).
 struct DownloadRing: View {
     var anteil: Double
     var fertig = false
@@ -269,8 +298,10 @@ struct DownloadRing: View {
     var body: some View {
         GeometryReader { g in
             let d = min(g.size.width, g.size.height)
+            // Am Foto gemessen: Der weiße Ring ist gut 9 % des Durchmessers dick, der Haken genauso
+            let duenn = max(1.3, strich * 0.74)
             ZStack {
-                Circle().stroke(downloadBlau.opacity(0.28), lineWidth: strich)
+                Circle().stroke(downloadBlau.opacity(fertig ? 0 : 0.28), lineWidth: strich)
                 if unbestimmt && !fertig {
                     Circle()
                         .trim(from: 0, to: 0.28)
@@ -282,16 +313,18 @@ struct DownloadRing: View {
                 } else {
                     Circle()
                         .trim(from: 0, to: fertig ? 1 : max(0.02, anteil))
-                        .stroke(downloadBlau, style: StrokeStyle(lineWidth: strich, lineCap: .round))
+                        .stroke(fertig ? Color.white : downloadBlau,
+                                style: StrokeStyle(lineWidth: fertig ? duenn : strich, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 0.12), value: anteil)
                 }
-                if fertig {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: d * 0.42, weight: .bold))
-                        .foregroundStyle(.white)
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
-                } else if stopp {
+                // Der Haken zeichnet sich von links nach rechts, kurz nachdem der Ring weiß geworden ist
+                DownloadHaken()
+                    .trim(from: 0, to: fertig ? 1 : 0)
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: duenn * 1.05, lineCap: .round, lineJoin: .round))
+                    .opacity(fertig ? 1 : 0)
+                    .animation(fertig ? .easeOut(duration: 0.32).delay(0.12) : nil, value: fertig)
+                if !fertig, stopp {
                     RoundedRectangle(cornerRadius: d * 0.07, style: .continuous)
                         .fill(downloadBlau)
                         .frame(width: d * 0.32, height: d * 0.32)
@@ -300,8 +333,21 @@ struct DownloadRing: View {
             }
             .padding(strich / 2)
             .frame(width: g.size.width, height: g.size.height)
-            .animation(.spring(duration: 0.35, bounce: 0.3), value: fertig)
+            .animation(.easeInOut(duration: 0.28), value: fertig)
         }
+    }
+}
+
+/// Der Haken im fertigen Ring, als Linie (damit er sich zeichnen kann). Maße vom vergrößerten iPhone-Foto
+/// abgenommen: Start links knapp unter der Mitte, Knick unten bei 42 %, Spitze oben rechts bei 72 %.
+/// Rundum bleibt Abstand zum Ring, der Haken berührt ihn nicht.
+struct DownloadHaken: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + r.width * 0.255, y: r.minY + r.height * 0.535))
+        p.addLine(to: CGPoint(x: r.minX + r.width * 0.425, y: r.minY + r.height * 0.70))
+        p.addLine(to: CGPoint(x: r.minX + r.width * 0.715, y: r.minY + r.height * 0.315))
+        return p
     }
 }
 

@@ -776,6 +776,8 @@ struct ControlsRow: View {
         }
         .frame(maxWidth: .infinity)
         .onAppear { device = AudioOutput.currentSymbol }
+        // Die genaue Bauart (AirPods 3, 4, Pro …) kommt kurz nach dem Verbinden nach
+        .onReceive(NotificationCenter.default.publisher(for: GeraeteKatalog.geaendert)) { _ in device = AudioOutput.currentSymbol }
     }
 
     /// SF-Symbole für Sprünge gibt es nur für bestimmte Sekunden (z. B. 15 und 30)

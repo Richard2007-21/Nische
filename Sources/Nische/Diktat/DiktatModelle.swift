@@ -50,8 +50,26 @@ final class DiktatModelle: NSObject, ObservableObject {
         .appendingPathComponent("Library/Application Support/Nische/Diktat/Modelle")
     private static let handyOrdner = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface/hub")
 
-    private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+    /// Die Meldungen des Downloads kommen auf einem eigenen Faden an, nicht auf dem Hauptfaden: Bei schneller Leitung
+    /// sind das Hunderte je Sekunde, und jede zeichnete die ganze Diktat-Seite neu (100 % CPU, alles ruckelte,
+    /// Richard 11.12.2026). Der Fortschritt geht jetzt höchstens 4-mal je Sekunde an die Ansicht.
+    private let meldeQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 1
+        q.qualityOfService = .utility
+        return q
+    }()
+    private lazy var session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.networkServiceType = .background
+        return URLSession(configuration: c, delegate: self, delegateQueue: meldeQueue)
+    }()
     private var aufgaben: [String: URLSessionDownloadTask] = [:]
+    /// Nur auf `meldeQueue`: wann und mit welchem Wert zuletzt gemeldet wurde
+    nonisolated(unsafe) private var gemeldet: [String: (Date, Double)] = [:]
+    /// Gemerkte Antworten von `pfad` (die Ansicht fragt bei jedem Zeichnen für jedes Modell): gilt 5 s oder bis sich
+    /// etwas ändert
+    private var pfadMerker: [String: (URL?, Date)] = [:]
 
     override private init() {
         super.init()
@@ -79,9 +97,11 @@ final class DiktatModelle: NSObject, ObservableObject {
 
     /// Datei des Modells, wenn es da ist (eigener Download oder aus Handy)
     func pfad(_ m: DiktatModell) -> URL? {
+        if let (u, wann) = pfadMerker[m.id], Date().timeIntervalSince(wann) < 5 { return u }
         let e = eigen(m)
-        if FileManager.default.fileExists(atPath: e.path) { return e }
-        return vonHandy(m)
+        let u = FileManager.default.fileExists(atPath: e.path) ? e : vonHandy(m)
+        pfadMerker[m.id] = (u, Date())
+        return u
     }
 
     func istDa(_ m: DiktatModell) -> Bool { pfad(m) != nil }
@@ -117,6 +137,7 @@ final class DiktatModelle: NSObject, ObservableObject {
         }
         let t = session.downloadTask(with: m.adresse)
         t.taskDescription = m.id
+        t.countOfBytesClientExpectsToReceive = m.groesse
         aufgaben[m.id] = t
         fortschritt[m.id] = 0
         t.resume()
@@ -130,10 +151,12 @@ final class DiktatModelle: NSObject, ObservableObject {
 
     func loeschen(_ m: DiktatModell) {
         try? FileManager.default.removeItem(at: eigen(m))
+        pfadMerker = [:]
         stand += 1
     }
 
     private func fertig(_ id: String, fehler text: String?) {
+        pfadMerker = [:]
         aufgaben[id] = nil
         fortschritt[id] = nil
         fehler[id] = text
@@ -145,11 +168,19 @@ extension DiktatModelle: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                                 totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         let id = downloadTask.taskDescription ?? ""
-        MainActor.assumeIsolated {
-            guard let m = alle.first(where: { $0.id == id }), aufgaben[id] != nil else { return }
-            let gesamt = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : m.groesse
-            // Die Prüfung am Ende braucht auch einen Moment: der Balken endet bei 97 %
-            fortschritt[id] = min(0.97, Double(totalBytesWritten) / Double(max(gesamt, 1)))
+        // Nennt der Server keine Länge, gilt die Größe aus dem Katalog (beim Start an der Aufgabe hinterlegt)
+        let gesamt = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : downloadTask.countOfBytesClientExpectsToReceive
+        guard gesamt > 0 else { return }
+        // Die Prüfung am Ende braucht auch einen Moment: der Balken endet bei 97 %
+        let anteil = min(0.97, Double(totalBytesWritten) / Double(gesamt))
+        let jetzt = Date()
+        if let (wann, wert) = gemeldet[id], jetzt.timeIntervalSince(wann) < 0.25 || anteil - wert < 0.002 { return }
+        gemeldet[id] = (jetzt, anteil)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard self.aufgaben[id] != nil else { return }
+                self.fortschritt[id] = anteil
+            }
         }
     }
 
@@ -168,12 +199,13 @@ extension DiktatModelle: URLSessionDownloadDelegate {
                 try FileManager.default.moveItem(at: location, to: teil)
             } catch { problem = error.localizedDescription }
         }
-        MainActor.assumeIsolated {
-            guard let m = alle.first(where: { $0.id == id }) else { return }
-            if let problem { fertig(id, fehler: problem); return }
-            let ziel = eigen(m)
-            // Prüfsumme im Hintergrund (liest die ganze Datei)
-            DispatchQueue.global(qos: .utility).async {
+        gemeldet[id] = nil
+        DispatchQueue.main.async { MainActor.assumeIsolated {
+            guard let m = self.alle.first(where: { $0.id == id }) else { return }
+            if let problem { self.fertig(id, fehler: problem); return }
+            let ziel = self.eigen(m)
+            // Prüfsumme im Hintergrund (liest die ganze Datei), mit niedrigem Vorrang
+            DispatchQueue.global(qos: .background).async {
                 let stimmt = Self.sha256(teil) == m.sha256
                 DispatchQueue.main.async {
                     if stimmt {
@@ -186,14 +218,15 @@ extension DiktatModelle: URLSessionDownloadDelegate {
                     }
                 }
             }
-        }
+        } }
     }
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         let id = task.taskDescription ?? ""
         let abgebrochen = (error as NSError).code == NSURLErrorCancelled
-        MainActor.assumeIsolated { fertig(id, fehler: abgebrochen ? nil : error.localizedDescription) }
+        let text = abgebrochen ? nil : error.localizedDescription
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.fertig(id, fehler: text) } }
     }
 
     nonisolated private static func sha256(_ datei: URL) -> String? {

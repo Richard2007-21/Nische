@@ -10,6 +10,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Beim Spielen ausblenden (App-Kategorie Spiele)
 - [x] In Aufnahmen ausblenden (hideFromScreenCapture)
 - [x] Notch simulieren
+- [x] Einstellungsfenster (Nische, 11.12.2026): Seitenleiste oben groß mit Allgemein, Funktionen, Jetzt läuft, Kalender, KI-Status, Diktat, Plugins; darunter klein die Gruppe „Erweitert“ mit Akku, Kopfhörer, Display, Ton, Fokus, Timer, Downloads, Sperrbildschirm
 - [x] Anzeigen auf (Hauptdisplay / integriert; Alcove zusätzlich: bestimmtes Display, alle Displays)
 - [x] Ruhe-Aktivität Kalender/Keine (zuletzt, Musik, Duo fehlen)
 - [x] Heller Rand (Contrast outline): Automatisch (nur vor dunklem Hintergrund), Aus, Immer an
@@ -34,8 +35,9 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [x] Verbunden (über Wechsel der Tonausgabe), Dauer; Akkustand der Kopfhörer fehlt noch. Standardmäßig aus (sah nicht gut aus, 2026-12-03); die eingebauten Mac-Lautsprecher werden nie gemeldet
 - [ ] Warnen bei schwachem Akku der Kopfhörer, Schwelle, Ton
 - [ ] Darstellung: 3D-Modelle / Symbole (connectivityModel) – 3D-Videos stammen von Alcove, nur Symbole möglich
+- [x] Passendes Symbol je Gerät (11.12.2026, `GeraeteKatalog` in `Kopfhoerer.swift`): nach der Produktkennung aus `system_profiler` (AirPods 1/2, 3, 4, Pro, Max, Beats), sonst nach Name (EarPods, HomePod, Beats …) und Bauart (Lautsprecher, Headset). Gilt für die Meldung beim Verbinden, die Lautstärke-Anzeige (Symbol „Gerät“), das Zeichen der Ausgabe im Player und das Ausgabemenü. Kopfhörer mit Kabel (Klinke, USB-C) melden sich jetzt auch: Kopfhörer-Symbol ohne Akku-Ring. AirPods 1 und 2 zeigen das eigene 3D-Modell (Alcove hat dafür kein Video).
 ### Fokus
-- [ ] Fokus-Aktivität (Nicht stören, Schlafen, Arbeit …), Dauer
+- [x] Fokus-Aktivität (Nicht stören, Schlafen, Arbeit …), Dauer: links das Symbol des Fokus, rechts „An“ in seiner Farbe oder „Aus“ (`Fokus.swift`, liest wie Alcove das Systemprotokoll von donotdisturbd mit). Seit 11.12.2026 kommt „An“ wieder (die Meldung enthält auch den alten Zustand, der wurde als „aus“ gelesen), und beim Start liest Nische den Stand der letzten 12 Stunden nach.
 - [ ] Ton beim Schlaf-Fokus, Wellenform im Fokus ersetzen, Name ausblenden
 - [ ] Erlaubte Mitteilungen im Fokus (allow…WhenFocused)
 ### Display (Helligkeit)
@@ -55,7 +57,7 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [-] Titel-Abzeichen: MediaRemote liefert über den Adapter keine Explicit-/Format-Angabe
 - [ ] Verlauf als Farbe (Gradient wie Alcove)
 - [ ] Live-Wellenform aus dem Ton (braucht Audioaufnahme-Freigabe)
-- [x] Quelle: Jetzt läuft (System) / Apple Music / Spotify. Bei Musik und Spotify fragt Nische die App direkt (Mitteilungen der App und AppleScript, siehe MediaApps.swift), braucht einmal die Freigabe unter Automation. Spotify ist ungetestet (auf Richards Mac nicht installiert). „Automatisch“ fehlt noch.
+- [x] Quelle: Jetzt läuft (System) / Apple Music / Spotify. Bei Musik und Spotify fragt Nische die App direkt (Mitteilungen der App und AppleScript, siehe MediaApps.swift), braucht einmal die Freigabe unter Automation. Spotify ist ungetestet (auf Richards Mac nicht installiert). „Automatisch“ fehlt noch. Seit 11.12.2026 auch „Andere App …“: jede App, die ihre Wiedergabe an macOS meldet (Einstellung `mediaSource` = `app:<Bundle-ID>`); die Notch zeigt „Jetzt läuft“ dann nur, wenn es von dieser App kommt, sonst nichts.
 - [-] Menü zur Wahl der Tonausgabe im Player: vorerst abgeschaltet (erschien verschwommen hinter dem Hof), das Symbol ist nur Anzeige
 - [x] Restzeit oder Länge (auch per Klick auf die Zeit)
 - [ ] Rechtsklickmenü der Medien (Zurück, Weiter, Quelle, Geschwindigkeit, Link kopieren)
@@ -69,16 +71,17 @@ Zeichen: [x] in Nische, [ ] fehlt, [-] bewusst weggelassen (Johann: Lizenz, Feed
 - [-] bei Alcove noch „Soon“
 ### Sperrbildschirm
 - [ ] Widgets (Akku, Kopfhörer, Fokus, Kalender, Now Playing, Wetter), Reihenfolge
-- [ ] Ton beim Sperren/Entsperren, Wach halten, auf Bildschirmschoner zeigen, Now-Playing-Stil
+- [x] Ton beim Entsperren (Voreinstellung an) und beim Sperren (aus): Alcoves `unlock.caf` / `lock.caf` aus der installierten App (nur lesen), ohne Alcove die Schloss-Töne von macOS (`SperrTon` in `Sperrbildschirm.swift`)
+- [ ] Wach halten, auf Bildschirmschoner zeigen, Now-Playing-Stil
 
 ## Eigene Ergänzung
-- [x] Downloads aus dem Browser (Nische, `Downloads.swift`): wie AirDrop in der Dynamic Island. Klein links das Download-Symbol, rechts ein blauer Ring, der sich füllt, am Ende ein Haken. Offen eine eigene Funktion „Downloads“: ein Download groß (Vorschau oder Dateisymbol mit Abzeichen, Name, Größe und Tempo, Ring mit Stopp), mehrere als Liste. Klick zeigt die fertige Datei im Finder, Doppelklick öffnet sie. Erkennung über `NSProgress` im Ordner Downloads (Safari, Chromium-Browser). Einstellungen → Downloads.
+- [x] Downloads aus dem Browser (Nische, `Downloads.swift`): wie AirDrop in der Dynamic Island. Klein links das Download-Symbol, rechts ein blauer Ring, der sich füllt, am Ende ein Haken. Offen eine eigene Funktion „Downloads“: ein Download groß (Vorschau oder Dateisymbol mit Abzeichen, Name, Größe und Tempo, Ring mit Stopp), mehrere als Liste. Klick zeigt die fertige Datei im Finder, Doppelklick öffnet sie. Erkennung über `NSProgress` im Ordner Downloads (Safari, Chromium-Browser). Einstellungen → Downloads. Seit 11.12.2026: Am Ende wird der Ring weiß und ein weißer Haken zeichnet sich hinein (wie AirDrop auf dem iPhone, der Haken berührt den Ring nicht); die Ordner sind wählbar (Einstellungen → Downloads → Ordner, mehrere möglich, ohne Auswahl der Ordner Downloads).
 - [x] Timer: mit zwei Fingern zur Seite wischen verstellt das Lineal (horizontaler Seitenwechsel: nur mit dem Zeiger auf dem Lineal)
 - [x] KI-Status (Nische)
   - [x] Punkte-Animationen 1:1 aus Threepoint 0.2.0 (github.com/zzuuuiii/Threepoint): `KI/Punkte.swift` enthält Threepoints `Morph` unverändert (Schimmer beim Denken, Karussell bei Werkzeugen, Verschmelzen bei Fertig, Figuren für Wartet, Fehler, Limit, Anstupsen alle 5 Minuten), gezeichnet in Weiß in der Notch, in der Liste und in der Meldung
   - [x] Claude Code außerhalb von T3 über seine Sitzungsprotokolle (`KI/ClaudeCode.swift`, aus Threepoint)
   - [x] Töne wie Threepoint: je einer für Wartet, Fertig, Fehler oder Limit, wählbar oder aus (Hauptschalter „Töne“, Voreinstellung aus)
-  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Symbol (Symbol des Anbieters: Claude, ChatGPT bei Codex …), KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; je Seite die Farbe (Standard, Farbe der KI, Weiß). Die Flügel werden so breit wie nötig.
+  - [x] Linke und rechte Seite der Anzeige einzeln einstellbar: App-Symbol, KI-Symbol (Symbol des Anbieters: Claude, ChatGPT bei Codex …), KI-Modell, Ladeanimation, Sitzungslimit, Wochenlimit, beide Limits, Arbeitszeit, nichts; je Seite die Farbe (Standard, Farbe der KI, Weiß). Die Flügel werden so breit wie nötig. Was die andere Seite schon zeigt, ist im Menü grau (keine Anzeige doppelt; „Sitzung und Woche“ sperrt auch die einzelnen Limits, „Nichts“ geht auf beiden Seiten).
   - [x] KI-Symbol ohne Kachel: Aus dem Symbol der App des Anbieters wird der Hintergrund herausgerechnet, übrig bleibt das Zeichen (Claude-Stern, ChatGPT-Knoten). Ohne die App der Anfangsbuchstabe in der Farbe des Anbieters.
   - [x] Das KI-Symbol „atmet“, solange die KI arbeitet: einmal in 2,4 s größer und heller, dann kleiner und dunkler (Größe 85 bis 100 %, Deckkraft 70 bis 100 %, 13,5 pt), an einer Aufnahme einer anderen Notch-App gemessen, die Richard als Vorbild geschickt hat
   - [x] Vorschau: Solange Einstellungen → KI-Status offen ist, zeigt die Notch die KI-Anzeige, auch wenn nichts läuft (dann mit Beispielwerten) oder Musik läuft
@@ -96,7 +99,7 @@ Sprechen statt tippen: Kürzel drücken, sprechen, der Text landet am Cursor. Di
 - [x] Während der Aufnahme: Enter beendet und setzt um, Esc verwirft (beide Tasten erreichen die App davor nicht)
 - [x] Ausgabe: am Cursor einfügen (über die Zwischenablage und ⌘V, alter Inhalt kommt danach zurück) oder nur kopieren; Leerzeichen anhängen
 - [x] Sprache: automatisch oder fest. Modelle, die die Sprache nicht selbst erkennen (Canary, Cohere, Granite), bekommen bei „Automatisch“ die Sprache des Macs.
-- [x] Sprachmodelle aus Handys Katalog laden, wählen, löschen (72 Modelle, gezeigt werden zuerst die empfohlenen mit Deutsch). Download von Hugging Face („handy-computer“) mit Prüfsumme und Platzprüfung, Ablage in `~/Library/Application Support/Nische/Diktat/Modelle`.
+- [x] Sprachmodelle aus Handys Katalog laden, wählen, löschen (72 Modelle, gezeigt werden zuerst die empfohlenen mit Deutsch). Download von Hugging Face („handy-computer“) mit Prüfsumme und Platzprüfung, Ablage in `~/Library/Application Support/Nische/Diktat/Modelle`. Der Download meldet seinen Fortschritt höchstens 4-mal je Sekunde an die Ansicht (vorher jede Meldung auf dem Hauptfaden: 100 % CPU, jetzt etwa 24 %).
 - [x] Modelle, die Handy schon geladen hat (`~/.cache/huggingface/hub`), werden mitbenutzt (nur gelesen)
 - [x] Verlauf der Texte in den Einstellungen (kopieren, löschen, leeren, Anzahl begrenzen)
 - [x] Modell bleibt 5 Minuten geladen, danach wird der Speicher frei

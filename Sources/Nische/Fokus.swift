@@ -96,6 +96,7 @@ final class FokusWaechter: ObservableObject {
             }
         }
         do { try p.run(); prozess = p; leitung = ein } catch { prozess = nil; leitung = nil }
+        stand()
     }
 
     func stop() {
@@ -106,7 +107,10 @@ final class FokusWaechter: ObservableObject {
     }
 
     /// .some(nil) = Fokus aus, .some(f) = an, nil = Meldung nicht lesbar
-    nonisolated static func auswerten(_ text: String) -> Fokus?? {
+    nonisolated static func auswerten(_ ganz: String) -> Fokus?? {
+        // Nur der neue Zustand zählt. Dahinter steht „previousState: …“ mit dem alten: Beim Einschalten enthält
+        // er „activeModeConfiguration: (null)“, das wurde als „aus“ gelesen und die Anzeige kam nie (11.12.2026).
+        let text = ganz.range(of: "; previousState:").map { String(ganz[..<$0.lowerBound]) } ?? ganz
         guard let s = text.range(of: "suppressionState: ") else { return nil }
         let zustand = text[s.upperBound...].prefix { $0 != ";" }
         if zustand == "inactive" || text.contains("activeModeConfiguration: (null)") { return .some(nil) }
@@ -141,7 +145,57 @@ final class FokusWaechter: ObservableObject {
         }
     }
 
+    /// Beim Start: letzten Zustand aus dem Protokoll der letzten Stunden holen (ohne Meldung), damit auch das
+    /// erste „Aus“ nach dem Start das richtige Symbol zeigt und „Wellenform ersetzen“ sofort stimmt
+    private var angefragt = false
+    private func stand() {
+        guard !angefragt else { return }
+        angefragt = true
+        DispatchQueue.global(qos: .utility).async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+            p.arguments = ["show", "--last", "12h", "--style", "ndjson", "--predicate",
+                           "process == \"donotdisturbd\" AND eventMessage BEGINSWITH \"Did receive state update\""]
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return }
+            let d = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            var letzter: Fokus?? = nil
+            for zeile in d.split(separator: 0x0A) {
+                guard let j = try? JSONSerialization.jsonObject(with: zeile) as? [String: Any],
+                      let text = j["eventMessage"] as? String, let f = Self.auswerten(text) else { continue }
+                letzter = .some(f)
+            }
+            guard case .some(let f) = letzter else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let w = FokusWaechter.shared
+                    // Kam inzwischen schon eine echte Meldung, gilt die
+                    guard !w.liveGemeldet else { return }
+                    w.aktiv = f
+                    if let f { w.zuletzt = f }
+                    Probe.log("fokus stand beim Start: \(f?.name ?? "aus")")
+                }
+            }
+        }
+    }
+    private var liveGemeldet = false
+
+    /// Probelauf: eine echte Protokollmeldung durch denselben Weg schicken wie der Mitleser
+    func probe(meldung text: String) {
+        let neu = Self.auswerten(text)
+        switch neu {
+        case .some(.some(let f)): Probe.log("fokus gelesen: an \(f.name) \(f.symbol)")
+        case .some(.none): Probe.log("fokus gelesen: aus")
+        case .none: Probe.log("fokus gelesen: nicht lesbar")
+        }
+        gemeldet(neu)
+    }
+
     private func gemeldet(_ neu: Fokus??) {
+        liveGemeldet = true
         guard case .some(let f) = neu, f != aktiv else { return }
         neustart = 2
         let vorher = aktiv

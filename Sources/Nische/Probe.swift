@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import SwiftUI
 
 /// Probelauf: Zustände von außen auslösen, um Animationen aufzunehmen und zu messen, ohne die Maus zu bewegen.
@@ -86,11 +87,27 @@ enum Probe {
             model.calendar.probe(p.count > 1 ? p[1] : "aus")
         case "download":
             // „download:stopp“ bricht den neuesten laufenden Download ab (wie der Stopp-Knopf)
+            // „download:ordner:<Pfad>“ nimmt genau diesen Ordner (wie in den Einstellungen gewählt), „download:ordner“ wieder Downloads
+            if p.count > 1, p[1] == "ordner" {
+                DownloadWaechter.ordnerSetzen(p.count > 2 ? [URL(fileURLWithPath: p[2...].joined(separator: ":"))] : [])
+                return
+            }
             if let e = DownloadWaechter.shared.eintraege.first(where: { !$0.fertig }) { DownloadWaechter.shared.abbrechen(e.id) }
         case "funktion":
             // „funktion:timer“ wie die eigene Taste der Funktion
             if p.count > 1 { model.zeigeFunktion(p.dropFirst().joined(separator: ":")) }
         case "fokus":
+            // „fokus:datei:<Pfad>:<Nr>“: die Nr-te Meldung aus einer ndjson-Datei von `log show` durch den echten
+            // Auswerter schicken (prüft den ganzen Weg, nicht nur das Bild)
+            if p.count > 3, p[1] == "datei" {
+                let pfad = p[2..<(p.count - 1)].joined(separator: ":"), nr = Int(p[p.count - 1]) ?? 0
+                let zeilen = ((try? String(contentsOfFile: pfad, encoding: .utf8)) ?? "").split(separator: "\n")
+                let texte = zeilen.compactMap { z in
+                    ((try? JSONSerialization.jsonObject(with: Data(z.utf8))) as? [String: Any])?["eventMessage"] as? String
+                }
+                if nr < texte.count { FokusWaechter.shared.probe(meldung: texte[nr]) } else { Probe.log("fokus: keine Meldung \(nr)") }
+                break
+            }
             // „fokus:an“ / „fokus:aus“: Meldung wie beim Umschalten (Nicht stören)
             let f = FokusWaechter.Fokus(name: "Nicht stören", kennung: "com.apple.donotdisturb.mode.default", symbol: "moon.fill",
                                          farbe: FokusWaechter.farbe("systemIndigoColor"))
@@ -98,6 +115,29 @@ enum Probe {
         case "sperre":
             // „sperre:an“ / „sperre:aus“ wie Sperren und Entsperren (ohne den Bildschirm wirklich zu sperren)
             if p.count > 1, p[1] == "an" { Sperrbildschirm.shared.gesperrt() } else { Sperrbildschirm.shared.entsperrt() }
+        case "jetztlaeuft":
+            // „jetztlaeuft:<Bundle-ID>:<Titel>“: Meldung wie aus „Jetzt läuft“ des Systems von dieser App
+            // (prüft die Quelle „eigene App“); ohne Titel: nichts läuft
+            if p.count > 1 {
+                model.media.probeSystem(["bundleIdentifier": p[1], "title": p.count > 2 ? p[2].replacingOccurrences(of: "_", with: " ") : "",
+                                         "artist": "Probe", "playing": true, "duration": 200.0, "elapsedTime": 10.0])
+                Probe.log("jetztlaeuft von \(p[1]): gezeigt=\(model.media.track.map { "\($0.title) (\($0.bundleID))" } ?? "nichts") quelle=\(Pref.string(Pref.mediaSource))")
+            }
+        case "klinke":
+            // „klinke“: Meldung wie beim Einstecken von Kabelkopfhörern; dazu ins Protokoll, wie Nische die
+            // Geräte einordnet (Kopfhörerbuchse, eingebauter Lautsprecher, die jetzige Ausgabe)
+            let b = kAudioDeviceTransportTypeBuiltIn
+            Probe.log("klinke buchse=\(AudioOutput.istKlinke(transport: b, uid: "BuiltInHeadphoneOutputDevice", quelle: 0x6864_706E, name: "Externe Kopfhörer")) nurName=\(AudioOutput.istKlinke(transport: b, uid: "", quelle: nil, name: "External Headphones")) lautsprecher=\(AudioOutput.istKlinke(transport: b, uid: "BuiltInSpeakerDevice", quelle: 0x6973_706B, name: "MacBook Pro-Lautsprecher")) jetzt=\(SystemVolume.defaultOutput().map { "\(AudioOutput.name($0)) klinke=\(AudioOutput.istKlinke($0)) symbol=\(AudioOutput.symbol(for: $0))" } ?? "–")")
+            model.showNotice(KopfhoererWaechter.kabel(symbol: p.count > 1 ? p[1] : "headphones"), duration: 6)
+        case "geraet":
+            // „geraet:<Name>“: Symbol, das Nische für dieses Gerät wählt, ins Protokoll; dazu die Meldung
+            // wie beim Verbinden (ohne Akku). „geraet“ allein: alle bekannten gekoppelten Geräte.
+            if p.count > 1 {
+                // Leerzeichen trennen Befehle, darum steht im Namen „_“ dafür
+                let name = p[1...].joined(separator: ":").replacingOccurrences(of: "_", with: " ")
+                Probe.log("geraet \(name): symbol=\(GeraeteKatalog.symbol(name: name) ?? "–") kennung=\(GeraeteKatalog.info(name)?.produkt ?? "–") typ=\(GeraeteKatalog.info(name)?.typ ?? "–")")
+                model.showNotice(KopfhoererWaechter.meldung(name: name, akku: nil, schwach: false), duration: 6)
+            }
         case "kopfhoerer":
             // „kopfhoerer“ oder „kopfhoerer:schwach“: Meldung mit dem echten Akku der verbundenen Kopfhörer
             KopfhoererAkku.lesen(name: "") { akku in
@@ -140,10 +180,10 @@ enum Probe {
                 let z = p.count > 2 ? p[2] : "ruhe"
                 Diktat.shared.probe(zustand: z == "aufnahme" ? .aufnahme : z == "erkennt" ? .erkennt : .ruhe,
                                     pegel: [0.15, 0.4, 0.75, 0.5, 0.95, 0.6, 0.3, 0.7, 0.2])
-            case "laden", "waehlen", "loeschen":
+            case "laden", "waehlen", "loeschen", "stopp":
                 let ms = DiktatModelle.shared
-                guard p.count > 2, let m = ms.alle.first(where: { $0.id == p[2] }) else { Probe.log("diktat: Modell unbekannt"); break }
-                if p[1] == "laden" { ms.laden(m) } else if p[1] == "waehlen" { ms.waehlen(m) } else { ms.loeschen(m) }
+                guard p.count > 2, let m = ms.alle.first(where: { $0.id == p[2] }) else { Probe.log("diktat: Modell unbekannt, es gibt \(ms.alle.map { "\($0.id) (\($0.groesseText))" })"); break }
+                if p[1] == "laden" { ms.laden(m) } else if p[1] == "waehlen" { ms.waehlen(m) } else if p[1] == "stopp" { ms.abbrechen(m) } else { ms.loeschen(m) }
             case "modelle":
                 let ms = DiktatModelle.shared
                 Probe.log("diktat modelle da=\(ms.alle.filter(ms.istDa).map(\.id)) laedt=\(ms.fortschritt.mapValues { Int($0 * 100) }) fehler=\(ms.fehler) gewaehlt=\(ms.gewaehlt?.id ?? "–")")

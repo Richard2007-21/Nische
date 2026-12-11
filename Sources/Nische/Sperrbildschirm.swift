@@ -1,6 +1,26 @@
 import AppKit
 import SwiftUI
 
+/// Töne zum Sperren und Entsperren (Richard 11.12.2026: „der Sound wie bei Alcove“). Ist Alcove installiert,
+/// spielt Nische dessen Töne direkt aus der App (nur lesen, nichts kopiert), sonst die Schloss-Töne von macOS.
+enum SperrTon {
+    private static var laeuft: NSSound?
+
+    private static func spielen(_ alcove: String, ersatz: String) {
+        let orte = ["/Applications/Alcove.app/Contents/Resources/\(alcove).caf",
+                    "/System/Library/Frameworks/SecurityInterface.framework/Versions/A/Resources/\(ersatz).aif"]
+        let ton = orte.lazy.filter { FileManager.default.fileExists(atPath: $0) }
+            .compactMap { NSSound(contentsOf: URL(fileURLWithPath: $0), byReference: true) }.first
+        laeuft?.stop()
+        laeuft = ton ?? NSSound(named: "Tink")
+        laeuft?.play()
+        Probe.logAnywhere("sperrton \(alcove): \(ton != nil ? "Datei" : "Ersatz")")
+    }
+
+    static func sperren() { spielen("lock", ersatz: "lockClosing") }
+    static func entsperren() { spielen("unlock", ersatz: "lockOpening") }
+}
+
 /// Sperrbildschirm wie bei Alcove: Die Notch bleibt sichtbar (Mitteilungen wie Kopfhörer gehen weiter),
 /// oben steht ein geschlossenes Schloss. Beim Entsperren öffnet es sich und verschwindet.
 @MainActor
@@ -29,6 +49,7 @@ final class Sperrbildschirm {
         NSLog("Nische Sperre: gesperrt, vorn=%@", NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "–")
         model.gesperrt = true
         guard Pref.bool(Pref.enableLockScreen) else { model.hidden = true; return }
+        if Pref.bool(Pref.lockSound) { SperrTon.sperren() }
         model.hidden = false
         model.inMissionControl = false
         nachVorn?()
@@ -44,7 +65,9 @@ final class Sperrbildschirm {
         model.hidden = false
         vollbildPruefen?()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.vollbildPruefen?() }
-        guard Pref.bool(Pref.enableLockScreen), Pref.bool(Pref.lockIcon) else { return }
+        guard Pref.bool(Pref.enableLockScreen) else { return }
+        if Pref.bool(Pref.unlockSound) { SperrTon.entsperren() }
+        guard Pref.bool(Pref.lockIcon) else { return }
         zeigeSchloss(offen: true)
     }
 

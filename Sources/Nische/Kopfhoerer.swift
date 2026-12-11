@@ -41,6 +41,8 @@ struct KopfhoererAkku: Equatable {
             guard let s = v as? String else { return nil }
             return Int(s.filter(\.isNumber))
         }
+        // Ohne Akkustand (manche Kopfhörer melden keinen): trotzdem die Produktkennung, sie wählt Symbol und Animation
+        var ohneStand: KopfhoererAkku?
         for c in controller {
             for eintrag in c["device_connected"] as? [[String: Any]] ?? [] {
                 for (n, v) in eintrag {
@@ -50,11 +52,156 @@ struct KopfhoererAkku: Equatable {
                                            hülle: prozent(d["device_batteryLevelCase"] ?? d["device_batteryLevelMain"]),
                                            produkt: (d["device_productID"] as? String)?.lowercased())
                     if a.stand != nil { return a }
+                    if !name.isEmpty, a.produkt != nil, ohneStand == nil { ohneStand = a }
                 }
             }
         }
+        return ohneStand
+    }
+}
+
+// MARK: - Bekannte Geräte
+
+/// Was macOS über gekoppelte Bluetooth-Geräte weiß: Produktkennung, Hersteller und Bauart, nach Name.
+/// Damit bekommt jedes Gerät sein passendes Symbol (Richard 11.12.2026: „immer die passenden
+/// Kopfhörersymbole“), auch wenn der Name nichts verrät, z. B. umbenannte AirPods oder AirPods 3 und 4,
+/// die alle nur „AirPods von …“ heißen. Vorher entschied allein der Name, und jedes unbekannte
+/// Bluetooth-Gerät bekam Bügelkopfhörer, auch Lautsprecher.
+///
+/// Gelesen wird wie beim Akku über `system_profiler` (ohne Bluetooth-Freigabe), im Hintergrund beim Start
+/// und bei jedem Wechsel der Ausgabe. Das Ergebnis bleibt gespeichert, damit das Symbol sofort stimmt.
+enum GeraeteKatalog {
+    struct Info: Equatable {
+        var produkt: String?
+        var hersteller: String?
+        /// „headphones“, „headset“, „speaker“ …
+        var typ: String?
+    }
+
+    static let geaendert = Notification.Name("Nische.GeraeteKatalog")
+    private static let schluessel = "geraeteKatalog"
+    private static let schloss = NSLock()
+    nonisolated(unsafe) private static var bekannt: [String: Info] = gespeichert()
+    nonisolated(unsafe) private static var liest = false
+
+    private static func gespeichert() -> [String: Info] {
+        let roh = UserDefaults.standard.dictionary(forKey: schluessel) as? [String: [String: String]] ?? [:]
+        return roh.mapValues { Info(produkt: $0["p"], hersteller: $0["h"], typ: $0["t"]) }
+    }
+
+    static func info(_ name: String) -> Info? {
+        schloss.lock(); defer { schloss.unlock() }
+        return bekannt[name]
+    }
+
+    /// Im Hintergrund neu lesen (dauert etwa eine Sekunde); meldet `geaendert`, wenn sich etwas getan hat
+    static func auffrischen() {
+        schloss.lock()
+        if liest { schloss.unlock(); return }
+        liest = true
+        schloss.unlock()
+        DispatchQueue.global(qos: .utility).async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+            p.arguments = ["SPBluetoothDataType", "-json"]
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            var neu: [String: Info]?
+            if (try? p.run()) != nil {
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                neu = auswerten(data)
+            }
+            schloss.lock()
+            liest = false
+            let anders = neu != nil && neu != bekannt
+            if let neu, anders { bekannt = neu }
+            schloss.unlock()
+            guard let neu, anders else { return }
+            UserDefaults.standard.set(neu.mapValues { i -> [String: String] in
+                var d: [String: String] = [:]
+                d["p"] = i.produkt; d["h"] = i.hersteller; d["t"] = i.typ
+                return d
+            }, forKey: schluessel)
+            DispatchQueue.main.async { NotificationCenter.default.post(name: geaendert, object: nil) }
+        }
+    }
+
+    /// Alle gekoppelten Geräte. Tragen zwei denselben Namen, zählt das verbundene.
+    static func auswerten(_ data: Data) -> [String: Info]? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let controller = json["SPBluetoothDataType"] as? [[String: Any]] else { return nil }
+        var l: [String: Info] = [:]
+        for c in controller {
+            for (liste, verbunden) in [("device_not_connected", false), ("device_connected", true)] {
+                for eintrag in c[liste] as? [[String: Any]] ?? [] {
+                    for (n, v) in eintrag {
+                        guard let d = v as? [String: Any] else { continue }
+                        let i = Info(produkt: (d["device_productID"] as? String)?.lowercased(),
+                                     hersteller: (d["device_vendorID"] as? String)?.lowercased(),
+                                     typ: (d["device_minorType"] as? String)?.lowercased())
+                        if verbunden || l[n] == nil { l[n] = i }
+                    }
+                }
+            }
+        }
+        return l
+    }
+
+    // MARK: Symbol
+
+    /// Produktkennungen von Apple (Hersteller 0x004C). AirPods heißen meist nur „AirPods von …“,
+    /// die Generation steht allein in der Kennung.
+    private static let airpods: [String: String] = [
+        "0x2002": "airpods", "0x200f": "airpods",                   // AirPods 1 und 2 (lange Stiele)
+        "0x2013": "airpods.gen3",                                   // AirPods 3
+        "0x2019": "airpods.gen4", "0x201b": "airpods.gen4",         // AirPods 4, mit und ohne Geräuschunterdrückung
+        "0x200e": "airpodspro", "0x2014": "airpodspro",             // AirPods Pro 1 und 2
+        "0x2024": "airpodspro", "0x2027": "airpodspro",             // AirPods Pro 2 (USB-C) und Pro 3
+        "0x200a": "airpodsmax", "0x201f": "airpodsmax",             // AirPods Max, Lightning und USB-C
+    ]
+    /// Beats (ebenfalls Hersteller Apple); zählt erst, wenn der Name nichts verrät
+    private static let beats: [String: String] = [
+        "0x2003": "beats.powerbeats3", "0x2005": "beats.earphones", "0x2006": "beats.headphones",
+        "0x2009": "beats.headphones", "0x200b": "beats.powerbeats.pro", "0x200c": "beats.headphones",
+        "0x200d": "beats.powerbeats", "0x2010": "beats.earphones", "0x2011": "beats.studiobuds",
+        "0x2012": "beats.fit.pro", "0x2016": "beats.studiobuds.plus", "0x2017": "beats.headphones",
+        "0x201d": "beats.powerbeats.pro.2", "0x2025": "beats.headphones", "0x2026": "beats.solobuds",
+    ]
+    /// Wörter im Namen, die einen Lautsprecher verraten (UE BOOM meldet sich bei macOS als Kopfhörer)
+    private static let lautsprecher = ["speaker", "lautsprecher", "boom", "soundlink", "sonos", "box", "soundbar",
+                                       "soundcore", "stanmore", "flip", "charge", "xtreme"]
+
+    /// Passendes SF Symbol zu einem Gerät; nil, wenn weder Kennung, Name noch Bauart etwas sagen
+    static func symbol(name: String, info: Info?) -> String? {
+        let n = name.lowercased()
+        let apple = info?.hersteller == nil || info?.hersteller == "0x004c"
+        if apple, let p = info?.produkt, let s = airpods[p] { return s }
+        if n.contains("airpods max") { return "airpodsmax" }
+        if n.contains("airpods pro") { return "airpodspro" }
+        if n.contains("airpods") { return "airpods" }
+        if n.contains("earpods") { return "earpods" }
+        if n.contains("homepod mini") { return "homepodmini.fill" }
+        if n.contains("homepod") { return "homepod.fill" }
+        if n.contains("powerbeats pro") { return "beats.powerbeats.pro" }
+        if n.contains("powerbeats") { return "beats.powerbeats" }
+        if n.contains("studio buds +") || n.contains("studio buds+") { return "beats.studiobuds.plus" }
+        if n.contains("studio buds") { return "beats.studiobuds" }
+        if n.contains("fit pro") { return "beats.fit.pro" }
+        if n.contains("solo buds") { return "beats.solobuds" }
+        if n.contains("beats flex") || n.contains("beatsx") { return "beats.earphones" }
+        if n.contains("beats pill") { return "beats.pill" }
+        if n.contains("beats") { return "beats.headphones" }
+        if apple, let p = info?.produkt, let s = beats[p] { return s }
+        if info?.typ == "speaker" || lautsprecher.contains(where: { n.contains($0) }) { return "hifispeaker.fill" }
+        if n.contains("headset") || info?.typ == "headset" { return "headset" }
+        if n.contains("kopfhörer") || n.contains("headphone") || info?.typ == "headphones" { return "headphones" }
+        if n.contains("buds") { return "earbuds" }
         return nil
     }
+
+    static func symbol(name: String) -> String? { symbol(name: name, info: info(name)) }
 }
 
 /// Bauart der Kopfhörer, für Symbol und 3D-Modell
@@ -67,6 +214,16 @@ enum KopfhoererArt: String {
         else if n.contains("airpods pro") { self = .pro }
         else if n.contains("airpods") { self = .standard }
         else { self = .andere }
+    }
+
+    /// Nach der Produktkennung, sonst nach dem Namen (umbenannte AirPods heißen nicht mehr „AirPods“)
+    init(name: String, produkt: String?) {
+        switch GeraeteKatalog.symbol(name: name, info: .init(produkt: produkt, hersteller: nil, typ: nil)) {
+        case "airpodspro": self = .pro
+        case "airpodsmax": self = .max
+        case "airpods", "airpods.gen3", "airpods.gen4": self = .standard
+        default: self = .andere
+        }
     }
 
     var symbol: String {
@@ -92,6 +249,8 @@ enum AlcoveAnimation {
 
     static func url(produkt: String?, art: KopfhoererArt) -> URL? {
         let name: String? = switch produkt {
+        // AirPods 1 und 2 haben lange Stiele, dafür hat Alcove kein Video: das eigene 3D-Modell
+        case "0x2002", "0x200f": nil
         case "0x200e": "airpods-pro"
         case "0x2014", "0x2024": "airpods-pro-2"
         case "0x2027": "airpods-pro-3"
@@ -279,6 +438,7 @@ final class KopfhoererWaechter {
 
     /// Ausgabe hat auf Bluetooth-Kopfhörer gewechselt
     func verbunden(name: String) {
+        GeraeteKatalog.auffrischen()
         KopfhoererAkku.lesen(name: name) { [weak self] akku in
             guard let self else { return }
             // Schon beim Verbinden schwach: gleich die rote Fassung zeigen
@@ -291,12 +451,20 @@ final class KopfhoererWaechter {
     }
 
     static func meldung(name: String, akku: KopfhoererAkku?, schwach: Bool) -> Notice {
-        let art = KopfhoererArt(name: name)
+        let info = GeraeteKatalog.info(name)
+        let produkt = akku?.produkt ?? info?.produkt
+        let art = KopfhoererArt(name: name, produkt: produkt)
         let level = akku?.stand
         let farbe = schwach ? AlcoveColor.lowBattery : AlcoveColor.iosGruen
-        return Notice(symbol: art.symbol, label: "", tint: .white,
+        let symbol = GeraeteKatalog.symbol(name: name, info: .init(produkt: produkt, hersteller: info?.hersteller, typ: info?.typ)) ?? art.symbol
+        return Notice(symbol: symbol, label: "", tint: .white,
                       trailing: level.map { .ring(level: $0, tint: farbe) } ?? .none,
                       kopfhoerer: art, kopfhoererVideo: AlcoveAnimation.url(produkt: akku?.produkt, art: art))
+    }
+
+    /// Kopfhörer mit Kabel: links das Symbol, kein Akku-Ring (sie haben keinen Akku)
+    static func kabel(symbol: String) -> Notice {
+        Notice(symbol: symbol, label: "", tint: .white, trailing: .none, kopfhoerer: .andere)
     }
 
     /// Alle 5 Minuten nachsehen, solange Kopfhörer die Ausgabe sind

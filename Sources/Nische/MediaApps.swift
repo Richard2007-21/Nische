@@ -20,6 +20,40 @@ enum MediaApp: String {
     /// Apple Podcasts (ohne AppleScript): läuft bei Quelle Apple Music über „Jetzt läuft“ mit
     static let podcastsBundleID = "com.apple.podcasts"
     static var chosen: MediaApp? { MediaApp(rawValue: Pref.string(Pref.mediaSource)) }
+
+    // MARK: Eigene App als Quelle (Richard 11.12.2026: „eine eigene App auswählen“)
+
+    /// Einstellung „Quelle“ = „app:<Bundle-ID>“: Die Notch zeigt „Jetzt läuft“ des Systems nur, wenn es von
+    /// dieser App kommt. So kann jede App Quelle sein, auch ohne AppleScript (IINA, VLC, Tidal, ein Browser …).
+    static let eigenePraefix = "app:"
+    static var eigene: String? {
+        let s = Pref.string(Pref.mediaSource)
+        guard s.hasPrefix(eigenePraefix), s.count > eigenePraefix.count else { return nil }
+        return String(s.dropFirst(eigenePraefix.count))
+    }
+
+    /// Kommt eine Meldung mit dieser Kennung von der gewählten App? Auch Hilfsprozesse zählen
+    /// („com.google.Chrome.helper“ gehört zu „com.google.Chrome“).
+    static func gehoert(_ bundle: String, zu app: String) -> Bool {
+        let b = bundle.lowercased(), a = app.lowercased()
+        return b == a || b.hasPrefix(a + ".")
+    }
+
+    /// Wert der Einstellung für eine gewählte App: Musik und Spotify bekommen ihre eigene, genauere Anbindung
+    static func quelle(fuer bundle: String) -> String {
+        switch bundle {
+        case MediaApp.music.bundleID: MediaApp.music.rawValue
+        case MediaApp.spotify.bundleID: MediaApp.spotify.rawValue
+        default: eigenePraefix + bundle
+        }
+    }
+
+    /// Name der App für die Anzeige (ohne „.app“); ist sie nicht mehr installiert, die Kennung
+    static func name(_ bundle: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return bundle }
+        let n = FileManager.default.displayName(atPath: url.path)
+        return n.hasSuffix(".app") ? String(n.dropLast(4)) : n
+    }
 }
 
 struct MediaAppState: @unchecked Sendable {
