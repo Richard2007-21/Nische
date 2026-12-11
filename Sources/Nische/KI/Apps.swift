@@ -9,13 +9,13 @@ final class ChatApps {
 
     /// Bekannte Apps: Bundle-ID → Name. Andere mit gleichem Namen zählen auch (falls sich die ID ändert).
     static let bekannt: [String: String] = [
-        "com.google.GeminiMacOS": "Gemini",
+        "com.google.GeminiMacOS": L("Gemini"),
         "com.openai.chat": "ChatGPT",
-        "com.anthropic.claudefordesktop": "Claude",
-        "ai.perplexity.mac": "Perplexity",
-        "com.microsoft.copilot-mac": "Copilot",
-        "ai.x.GrokApp": "Grok",
-        "ai.mistral.lechat": "Le Chat",
+        "com.anthropic.claudefordesktop": L("Claude"),
+        "ai.perplexity.mac": L("Perplexity"),
+        "com.microsoft.copilot-mac": L("Copilot"),
+        "ai.x.GrokApp": L("Grok"),
+        "ai.mistral.lechat": L("Le Chat"),
         "com.deepseek.chat": "DeepSeek",
     ]
 

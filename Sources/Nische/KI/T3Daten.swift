@@ -28,16 +28,16 @@ struct Chat {
     /// Was der Chat gerade tut, kurz (fürs Menü)
     var tut: String {
         switch taetigkeit {
-        case "assistant_message": "Schreibt"
-        case "reasoning": "Denkt nach"
-        case "command_execution": "Führt Befehl aus"
-        case "file_change": "Bearbeitet Dateien"
-        case "lesen": "Liest Dateien"
-        case "web_search": "Sucht im Web"
-        case "subagent": "Unteragenten arbeiten"
-        case "dynamic_tool", "mcp_tool_call": "Nutzt Werkzeug"
-        case "compaction": "Fasst Verlauf zusammen"
-        default: "Arbeitet"
+        case "assistant_message": L("Schreibt")
+        case "reasoning": L("Denkt nach")
+        case "command_execution": L("Führt Befehl aus")
+        case "file_change": L("Bearbeitet Dateien")
+        case "lesen": L("Liest Dateien")
+        case "web_search": L("Sucht im Web")
+        case "subagent": L("Unteragenten arbeiten")
+        case "dynamic_tool", "mcp_tool_call": L("Nutzt Werkzeug")
+        case "compaction": L("Fasst Verlauf zusammen")
+        default: L("Arbeitet")
         }
     }
 

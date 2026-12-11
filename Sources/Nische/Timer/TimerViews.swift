@@ -63,7 +63,7 @@ struct TimerStellenView: View {
             .frame(height: 56)
             HStack(alignment: .center) {
                 Button { timer.starten(gerastert, pomodoro: pomodoroAn); Haptics.tap() } label: {
-                    Text(pomodoroAn ? "Pomodoro starten" : "Timer starten")
+                    Text(pomodoroAn ? L("Pomodoro starten") : L("Timer starten"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(timerOrange)
                         .padding(.horizontal, 13).frame(height: 30)
@@ -339,8 +339,8 @@ struct TimerLaufView: View {
 
     /// „Timer“, beim Pomodoro „Sitzung 2 von 4“ bzw. „Pause · 2 von 4“
     private var titel: String {
-        guard let p = timer.pomodoro else { return "Timer" }
-        return p.pause ? "Pause · \(p.sitzung) von \(p.von)" : "Sitzung \(p.sitzung) von \(p.von)"
+        guard let p = timer.pomodoro else { return L("Timer") }
+        return p.pause ? L("Pause · %@ von %@", p.sitzung, p.von) : L("Sitzung %@ von %@", p.sitzung, p.von)
     }
 
     private struct Knopf: View {
@@ -457,7 +457,7 @@ struct TimerAlarmView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Text("Timer")
+            Text(L("Timer"))
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(timerOrange)
                 .lineLimit(1)
@@ -516,7 +516,7 @@ enum PomodoroWahl {
     struct Pause: View {
         @AppStorage(Pref.pomodoroPause) private var pause = 300.0
         var body: some View {
-            Stufe(titel: "PAUSE", wert: "\(Int(pause / 60)) Min", farbe: timerOrange,
+            Stufe(titel: L("PAUSE"), wert: L("%@ Min", Int(pause / 60)), farbe: timerOrange,
                   weniger: pause > 60 ? { pause = PomodoroWahl.naechste(pause / 60, -1) * 60 } : nil,
                   mehr: pause < 30 * 60 ? { pause = PomodoroWahl.naechste(pause / 60, 1) * 60 } : nil)
         }
@@ -525,7 +525,7 @@ enum PomodoroWahl {
     struct Sitzungen: View {
         @AppStorage(Pref.pomodoroSitzungen) private var sitzungen = 4
         var body: some View {
-            Stufe(titel: "SITZUNGEN", wert: "\(sitzungen)", farbe: timerOrange,
+            Stufe(titel: L("SITZUNGEN"), wert: "\(sitzungen)", farbe: timerOrange,
                   weniger: sitzungen > 1 ? { sitzungen -= 1 } : nil,
                   mehr: sitzungen < 12 ? { sitzungen += 1 } : nil)
         }

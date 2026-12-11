@@ -18,7 +18,7 @@ enum KIEingabe {
         case t3, claude, chatgpt
         var id: String { rawValue }
         var name: String {
-            switch self { case .t3: "T3 Code"; case .claude: "Claude"; case .chatgpt: "ChatGPT" }
+            switch self { case .t3: "T3 Code"; case .claude: L("Claude"); case .chatgpt: "ChatGPT" }
         }
         var bundle: String {
             switch self { case .t3: "com.t3tools.t3code"; case .claude: "com.anthropic.claudefordesktop"; case .chatgpt: "com.openai.chat" }
@@ -105,14 +105,14 @@ enum KIEingabe {
         p.standardInput = rein
         p.standardOutput = FileHandle.nullDevice
         p.standardError = fehler
-        do { try p.run() } catch { return (false, "startet nicht: \(error.localizedDescription)") }
+        do { try p.run() } catch { return (false, L("startet nicht: %@", error.localizedDescription)) }
         // Hat sich das Werkzeug schon beendet, liefert das einen Fehler statt einer Ausnahme
         try? rein.fileHandleForWriting.write(contentsOf: Data(eingabe.utf8))
         try? rein.fileHandleForWriting.close()
         // Höchstens 20 s warten, dann gilt es als fehlgeschlagen
         let ende = Date().addingTimeInterval(20)
         while p.isRunning, Date() < ende { usleep(20_000) }
-        if p.isRunning { p.terminate(); return (false, "Zeitüberschreitung") }
+        if p.isRunning { p.terminate(); return (false, L("Zeitüberschreitung")) }
         let text = String(data: fehler.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         return (p.terminationStatus == 0, text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200).description)
     }
@@ -121,7 +121,7 @@ enum KIEingabe {
 
     private static func appSenden(_ text: String, _ z: Ziel) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: z.bundle) else {
-            hinweis("exclamationmark.triangle.fill", "\(z.name) ist nicht installiert"); return
+            hinweis("exclamationmark.triangle.fill", L("%@ ist nicht installiert", z.name)); return
         }
         let vorher = NSWorkspace.shared.frontmostApplication
         let lief = !NSRunningApplication.runningApplications(withBundleIdentifier: z.bundle).isEmpty
@@ -129,7 +129,7 @@ enum KIEingabe {
         let c = NSWorkspace.OpenConfiguration(); c.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: c) { app, _ in
             DispatchQueue.main.async {
-                guard let app else { hinweis("exclamationmark.triangle.fill", "\(z.name) startet nicht"); return }
+                guard let app else { hinweis("exclamationmark.triangle.fill", L("%@ startet nicht", z.name)); return }
                 Task { @MainActor in
                     // Warten, bis sie vorne ist (frisch gestartet länger)
                     for _ in 0..<60 where NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
@@ -229,26 +229,26 @@ struct KISprechenAbschnitt: View {
     @ObservedObject var modelle = DiktatModelle.shared
 
     var body: some View {
-        SettingsSection("Mit der KI sprechen",
-                        info: "Wie das Diktat, aber der Text landet direkt im aktuellen Chat der gewählten App, auch wenn sie nicht vorne ist. Ist dort kein Chat offen, beginnt ein neuer. Während du sprichst, leuchten die Striche in der Notch farbig.\n\n" + hinweis) {
-            ToggleRow("Eingeschaltet", isOn: $an)
+        SettingsSection(L("Mit der KI sprechen"),
+                        info: L("Wie das Diktat, aber der Text landet direkt im aktuellen Chat der gewählten App, auch wenn sie nicht vorne ist. Ist dort kein Chat offen, beginnt ein neuer. Während du sprichst, leuchten die Striche in der Notch farbig.\n\n") + hinweis) {
+            ToggleRow(L("Eingeschaltet"), isOn: $an)
             if an {
-                PickerRow("Senden an", selection: $ziel, options: KIEingabe.Ziel.allCases.map { ($0.rawValue, $0.name) }, menu: true)
-                SettingsRow("Tastenkürzel") { DiktatKuerzelFeld(schluessel: Pref.kiSprechenTaste, standard: "m:786432") }
+                PickerRow(L("Senden an"), selection: $ziel, options: KIEingabe.Ziel.allCases.map { ($0.rawValue, $0.name) }, menu: true)
+                SettingsRow(L("Tastenkürzel")) { DiktatKuerzelFeld(schluessel: Pref.kiSprechenTaste, standard: "m:786432") }
             }
         }
     }
 
     private var hinweis: String {
         let ausloesen = switch modus {
-        case "halten": "Kürzel halten und sprechen, Loslassen sendet."
-        case "umschalten": "Kürzel einmal drücken und sprechen, noch einmal drücken sendet."
-        default: "Kürzel halten und sprechen, Loslassen sendet. Oder kurz tippen, sprechen und noch einmal tippen."
+        case "halten": L("Kürzel halten und sprechen, Loslassen sendet.")
+        case "umschalten": L("Kürzel einmal drücken und sprechen, noch einmal drücken sendet.")
+        default: L("Kürzel halten und sprechen, Loslassen sendet. Oder kurz tippen, sprechen und noch einmal tippen.")
         }
         let app = ziel == "t3"
-            ? " Der Text geht in den Chat, der in T3 Code gerade offen ist. T3 Code bleibt dabei im Hintergrund."
-            : " \(KIEingabe.Ziel(rawValue: ziel)?.name ?? "Die App") kommt dafür kurz nach vorn, danach bist du wieder in deiner App."
-        let modell = modelle.gewaehlt == nil ? " Dafür braucht es ein Sprachmodell unter Diktat." : ""
+            ? L(" Der Text geht in den Chat, der in T3 Code gerade offen ist. T3 Code bleibt dabei im Hintergrund.")
+            : L(" %@ kommt dafür kurz nach vorn, danach bist du wieder in deiner App.", KIEingabe.Ziel(rawValue: ziel)?.name ?? L("Die App"))
+        let modell = modelle.gewaehlt == nil ? L(" Dafür braucht es ein Sprachmodell unter Diktat.") : ""
         return ausloesen + " Esc verwirft." + app + modell
     }
 }

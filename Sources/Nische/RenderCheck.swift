@@ -18,7 +18,7 @@ enum RenderCheck {
         }
         let png = art.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }!
         media.apply([
-            "title": "Midnight City", "artist": "M83", "album": "Hurry Up, We're Dreaming",
+            "title": L("Midnight City"), "artist": "M83", "album": "Hurry Up, We're Dreaming",
             "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
             "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
             "artworkData": png.base64EncodedString(),
@@ -54,16 +54,16 @@ enum RenderCheck {
         ])
         media.probePodcast(); shot("4b-offen-podcast")
         media.apply([
-            "title": "Midnight City", "artist": "M83", "album": "Hurry Up, We're Dreaming",
+            "title": L("Midnight City"), "artist": "M83", "album": "Hurry Up, We're Dreaming",
             "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
             "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
             "artworkData": png.base64EncodedString(),
         ])
         media.apply([:]); shot("5-offen-leer")
-        model.forceShown(.closed); shot("6-zu")
-        model.notice = Notice(symbol: "bolt.fill", label: "Laden", tint: NotchFarbe.charging, trailing: .battery(level: 64, charging: true))
+        model.forceShown(.closed); shot(L("6-zu"))
+        model.notice = Notice(symbol: "bolt.fill", label: L("Laden"), tint: NotchFarbe.charging, trailing: .battery(level: 64, charging: true))
         model.forceShown(.notice); shot("n1-laden")
-        model.notice = Notice(symbol: "airpodspro", label: "AirPods Pro", trailing: .text("Verbunden"))
+        model.notice = Notice(symbol: "airpodspro", label: "AirPods Pro", trailing: .text(L("Verbunden")))
         model.forceShown(.notice); shot("n2-airpods")
         model.notice = Notice(symbol: "paperplane.fill", label: "", trailing: .symbol("paperplane.fill"), app: "com.t3tools.t3code")
         model.forceShown(.notice); shot("n3-an-ki-gesendet")
@@ -71,19 +71,19 @@ enum RenderCheck {
 
         // KI
         let now = Date()
-        let a = Chat(id: "t1", titel: "Notch-App bauen", anbieter: .claude, zustand: .arbeitet, seit: now, werkzeug: true, taetigkeit: "file_change")
-        let b = Chat(id: "t2", titel: "Referat Insektenschwund", anbieter: .codex, zustand: .fertig, seit: now.addingTimeInterval(-60))
-        let c = Chat(id: "t3", titel: "Server einrichten", anbieter: .claude, zustand: .frage, seit: now.addingTimeInterval(-30))
+        let a = Chat(id: "t1", titel: L("Notch-App bauen"), anbieter: .claude, zustand: .arbeitet, seit: now, werkzeug: true, taetigkeit: "file_change")
+        let b = Chat(id: "t2", titel: L("Referat Insektenschwund"), anbieter: .codex, zustand: .fertig, seit: now.addingTimeInterval(-60))
+        let c = Chat(id: "t3", titel: L("Server einrichten"), anbieter: .claude, zustand: .frage, seit: now.addingTimeInterval(-30))
         agents.setForRender(chats: [a], unseen: [], alert: nil); model.forceShown(.ai); shot("7-ki-arbeitet")
         // Geöffnet: Chats, oben links „Töne“, oben rechts „Wach halten“
         model.forceShown(.expanded); shot("7b-ki-offen")
         media.apply([
-            "title": "Midnight City", "artist": "M83", "album": "Hurry Up",
+            "title": L("Midnight City"), "artist": "M83", "album": L("Hurry Up"),
             "bundleIdentifier": "com.apple.Music", "duration": 243.0, "elapsedTime": 71.0,
             "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
             "artworkData": png.base64EncodedString(),
         ])
-        model.forceShown(.media); shot("8-ki-und-musik")
+        model.forceShown(.media); shot(L("8-ki-und-musik"))
         agents.setForRender(chats: [a, b, c], unseen: [AgentMonitor.key(b)],
                             alert: AgentAlert(id: AgentMonitor.key(c), chatID: "t3", state: .frage, app: "com.t3tools.t3code"))
         model.forceShown(.peek); shot("9-ki-meldung")
@@ -102,10 +102,10 @@ enum RenderCheck {
             "leading": [["image": logo(132)], ["text": "2", "size": "large"]],
             "trailing": [["text": "1", "size": "large"], ["image": logo(124)]],
             "expanded": [
-                "scoreboard": ["home": ["image": logo(132), "name": "Bayern", "score": "2"],
-                               "away": ["image": logo(124), "name": "Dortmund", "score": "1", "marks": 1],
+                "scoreboard": ["home": ["image": logo(132), "name": L("Bayern"), "score": "2"],
+                               "away": ["image": logo(124), "name": L("Dortmund"), "score": "1", "marks": 1],
                                "center": ["image": liga, "text": "67'", "dot": "#30D158"]],
-                "buttons": [["id": "web", "symbol": "safari", "title": "Auf der Webseite", "url": "https://www.kicker.de"],
+                "buttons": [["id": "web", "symbol": "safari", "title": L("Auf der Webseite"), "url": "https://www.kicker.de"],
                             ["id": "aus", "symbol": "eye.slash", "title": "Ausblenden"]],
             ],
         ]

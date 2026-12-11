@@ -108,6 +108,8 @@ enum Pref {
     static let trackPeekDauer = "trackPeekDauer"
     /// Zeichen neben dem Titel in der geöffneten Notch (Richard 11.12.2026): "keins" oder "explicit" (das „E“)
     static let titelZeichen = "titelZeichen"
+    /// Sprache der App (Richard 11.12.2026): "system" (wie macOS), "de" oder "en", siehe Sprache.swift
+    static let sprache = "sprache"
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -222,7 +224,7 @@ enum Pref {
             swipeToSkip: true,
             timerAn: true,
             downloadsAn: true,
-            timerTon: "Glass",
+            timerTon: L("Glass"),
             timerLautstaerke: 1.0,
             timerWiederholen: true,
             timerKlingelDauer: 30.0,
@@ -246,9 +248,9 @@ enum Pref {
             aiNotifyError: true,
             aiSound: false,
             aiAlertDuration: 6.0,
-            aiTonWartet: "Pop",
-            aiTonFertig: "Glass",
-            aiTonFehler: "Basso",
+            aiTonWartet: L("Pop"),
+            aiTonFertig: L("Glass"),
+            aiTonFehler: L("Basso"),
             aiLinks: "symbol",
             aiRechts: "punkte",
             aiFarbe: "standard",

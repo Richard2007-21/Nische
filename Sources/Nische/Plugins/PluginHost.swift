@@ -181,19 +181,19 @@ final class PluginHost: ObservableObject {
         let id = e.id, ordner = e.ordner
         // Geändertes Skript oder Manifest: Die Zusage gilt nicht mehr
         guard e.eingebaut || PluginRechte.erteilt(e.manifest, ordner) else {
-            merke(fehler: "Die Rechte sind noch nicht erlaubt oder das Plugin wurde geändert. Aus- und wieder einschalten.", id)
+            merke(fehler: L("Die Rechte sind noch nicht erlaubt oder das Plugin wurde geändert. Aus- und wieder einschalten."), id)
             return
         }
         // Fehlende Programme erst laden, dann starten
         let fehlend = e.manifest.tools.filter { !PluginTools.vorhanden($0) }
         guard fehlend.isEmpty else {
-            merke(fehler: "Lädt \(fehlend.map(\.name).joined(separator: ", ")) …", id)
+            merke(fehler: L("Lädt %@ …", fehlend.map(\.name).joined(separator: ", ")), id)
             PluginTools.laden(fehlend) { [weak self] fehler in
                 guard let self, let jetzt = self.plugins.first(where: { $0.id == id }), self.istAn(jetzt) else { return }
-                if let fehler { self.merke(fehler: "Programm ließ sich nicht laden. \(fehler)", id); return }
+                if let fehler { self.merke(fehler: L("Programm ließ sich nicht laden. %@", fehler), id); return }
                 // Fehlt nach dem Laden immer noch eins, nicht endlos neu laden
                 if let fehlt = jetzt.manifest.tools.first(where: { !PluginTools.vorhanden($0) }) {
-                    self.merke(fehler: "Programm \(fehlt.name) fehlt auch nach dem Laden.", id)
+                    self.merke(fehler: L("Programm %@ fehlt auch nach dem Laden.", fehlt.name), id)
                     return
                 }
                 self.starte(jetzt)
@@ -349,7 +349,7 @@ final class PluginLaeufer: @unchecked Sendable {
     private func laden() {
         guard let vm = JSVirtualMachine(), let c = JSContext(virtualMachine: vm),
               let quelle = try? String(contentsOf: ordner.appendingPathComponent(manifest.skript), encoding: .utf8) else {
-            beiFehler("Skript „\(manifest.skript)“ fehlt"); return
+            beiFehler(L("Skript „%@“ fehlt", manifest.skript)); return
         }
         ctx = c
         c.exceptionHandler = { [weak self] _, e in
@@ -402,7 +402,7 @@ final class PluginLaeufer: @unchecked Sendable {
         c.setObject(http, forKeyedSubscript: "__http" as NSString)
         c.setObject(run, forKeyedSubscript: "__run" as NSString)
         n.setObject(einstellungen, forKeyedSubscript: "settings" as NSString)
-        n.setObject("de", forKeyedSubscript: "language" as NSString)
+        n.setObject(Sprache.englisch ? "en" : "de", forKeyedSubscript: "language" as NSString)
         n.setObject(PluginManifest.appVersion, forKeyedSubscript: "appVersion" as NSString)
         if let speicher = JSValue(newObjectIn: c) {
             speicher.setObject(get, forKeyedSubscript: "get" as NSString)
@@ -476,8 +476,8 @@ final class PluginLaeufer: @unchecked Sendable {
     }
 
     private func http(_ adresse: String, _ opt: JSValue, _ cb: JSValue) {
-        guard manifest.rechte.contains("network") else { antworte(cb, "Permission “network” is missing in manifest.json", nil); return }
-        guard let u = URL(string: adresse), ["http", "https"].contains(u.scheme ?? "") else { antworte(cb, "Adresse ungültig", nil); return }
+        guard manifest.rechte.contains("network") else { antworte(cb, L("Permission “network” is missing in manifest.json"), nil); return }
+        guard let u = URL(string: adresse), ["http", "https"].contains(u.scheme ?? "") else { antworte(cb, L("Adresse ungültig"), nil); return }
         var r = URLRequest(url: u, timeoutInterval: 60)
         let o = opt.isObject ? opt.toDictionary() : nil
         r.httpMethod = o?["method"] as? String ?? "GET"
@@ -496,14 +496,14 @@ final class PluginLaeufer: @unchecked Sendable {
 
     /// `befehl`: Kennung aus `tools`, absoluter Pfad oder ein Name aus den üblichen Ordnern. Keine Shell.
     private func run(_ befehl: String, _ args: JSValue, _ zeile: JSValue, _ cb: JSValue) {
-        guard manifest.rechte.contains("run") else { antworte(cb, "Permission “run” is missing in manifest.json", nil); return }
+        guard manifest.rechte.contains("run") else { antworte(cb, L("Permission “run” is missing in manifest.json"), nil); return }
         let fm = FileManager.default
         let suchorte = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin", "/usr/local/bin"]
         var pfad: String?
         if manifest.tools.contains(where: { $0.id == befehl }) { pfad = PluginTools.pfad(befehl).path }
         else if befehl.hasPrefix("/") { pfad = befehl }
         else { pfad = suchorte.map { "\($0)/\(befehl)" }.first { fm.isExecutableFile(atPath: $0) } }
-        guard let pfad, fm.isExecutableFile(atPath: pfad) else { antworte(cb, "Programm „\(befehl)“ nicht gefunden", nil); return }
+        guard let pfad, fm.isExecutableFile(atPath: pfad) else { antworte(cb, L("Programm „%@“ nicht gefunden", befehl), nil); return }
         let liste = (args.isArray ? args.toArray() : [])?.map { "\($0)" } ?? []
         let mitZeilen = !zeile.isUndefined && !zeile.isNull
         DispatchQueue.global(qos: .utility).async { [weak self] in

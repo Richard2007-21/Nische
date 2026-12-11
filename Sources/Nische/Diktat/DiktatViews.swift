@@ -116,16 +116,16 @@ struct DiktatPane: View {
     @ObservedObject var verlauf = DiktatVerlauf.shared
 
     private static let sprachen: [(String, String)] = [
-        ("auto", "Automatisch"), ("de", "Deutsch"), ("en", "Englisch"), ("fr", "Französisch"), ("es", "Spanisch"),
-        ("it", "Italienisch"), ("nl", "Niederländisch"), ("pl", "Polnisch"), ("pt", "Portugiesisch"), ("tr", "Türkisch"),
-        ("ru", "Russisch"), ("uk", "Ukrainisch"),
+        ("auto", L("Automatisch")), ("de", L("Deutsch")), ("en", L("Englisch")), ("fr", L("Französisch")), ("es", L("Spanisch")),
+        ("it", L("Italienisch")), ("nl", L("Niederländisch")), ("pl", L("Polnisch")), ("pt", L("Portugiesisch")), ("tr", L("Türkisch")),
+        ("ru", L("Russisch")), ("uk", L("Ukrainisch")),
     ]
 
     private var modusHinweis: String {
         switch modus {
-        case "halten": "Kürzel gedrückt halten und sprechen. Loslassen setzt den Text um."
-        case "umschalten": "Kürzel einmal drücken und sprechen. Noch einmal drücken oder Enter setzt den Text um."
-        default: "Gedrückt halten und loslassen, oder kurz tippen: Dann läuft die Aufnahme, bis du das Kürzel noch einmal drückst oder Enter. Esc verwirft."
+        case "halten": L("Kürzel gedrückt halten und sprechen. Loslassen setzt den Text um.")
+        case "umschalten": L("Kürzel einmal drücken und sprechen. Noch einmal drücken oder Enter setzt den Text um.")
+        default: L("Gedrückt halten und loslassen, oder kurz tippen: Dann läuft die Aufnahme, bis du das Kürzel noch einmal drückst oder Enter. Esc verwirft.")
         }
     }
 
@@ -134,44 +134,44 @@ struct DiktatPane: View {
             SettingsSection {
                 MasterToggle(pane: .dictation, isOn: $an)
                 if an {
-                    SettingsRow("Tastenkürzel") { DiktatKuerzelFeld() }
-                    PickerRow("Auslösen", info: modusHinweis, selection: $modus,
-                              options: [("beides", "Halten oder tippen"), ("halten", "Gedrückt halten"), ("umschalten", "Einmal drücken")], menu: true)
-                    ToggleRow("Ton beim Aufnehmen stumm", info: "Solange das Diktat aufnimmt, ist der Ton des Macs aus. Danach ist er wieder an.", isOn: $stumm)
+                    SettingsRow(L("Tastenkürzel")) { DiktatKuerzelFeld() }
+                    PickerRow(L("Auslösen"), info: modusHinweis, selection: $modus,
+                              options: [("beides", L("Halten oder tippen")), ("halten", L("Gedrückt halten")), ("umschalten", L("Einmal drücken"))], menu: true)
+                    ToggleRow(L("Ton beim Aufnehmen stumm"), info: L("Solange das Diktat aufnimmt, ist der Ton des Macs aus. Danach ist er wieder an."), isOn: $stumm)
                     // Mikrofon und Striche in der Notch (Richard 11.12.2026)
-                    PickerRow("Farbe", selection: $farbe, options: [("weiss", "Weiß"), ("akzent", "Akzentfarbe")])
+                    PickerRow(L("Farbe"), selection: $farbe, options: [("weiss", L("Weiß")), ("akzent", L("Akzentfarbe"))])
                 }
             }
             if an {
-                SettingsSection("Text") {
-                    PickerRow("Sprache", selection: $sprache, options: Self.sprachen, menu: true)
-                    PickerRow("Ausgabe", selection: $ausgabe, options: [("einfuegen", "Am Cursor einfügen"), ("kopieren", "Nur kopieren")], menu: true)
-                    ToggleRow("Leerzeichen anhängen", isOn: $leerzeichen)
+                SettingsSection(L("Text")) {
+                    PickerRow(L("Sprache"), selection: $sprache, options: Self.sprachen, menu: true)
+                    PickerRow(L("Ausgabe"), selection: $ausgabe, options: [("einfuegen", L("Am Cursor einfügen")), ("kopieren", L("Nur kopieren"))], menu: true)
+                    ToggleRow(L("Leerzeichen anhängen"), isOn: $leerzeichen)
                     if ausgabe == "einfuegen" {
-                        ToggleRow("Zwischenablage danach zurücklegen", isOn: $zwischenablage)
+                        ToggleRow(L("Zwischenablage danach zurücklegen"), isOn: $zwischenablage)
                     }
                 }
 
-                SettingsSection("Sprachmodelle",
-                                info: "Die Modelle laufen ganz auf diesem Mac. Was schon im Hugging-Face-Zwischenspeicher liegt, benutzt Nische mit.") {
+                SettingsSection(L("Sprachmodelle"),
+                                info: L("Die Modelle laufen ganz auf diesem Mac. Was schon im Hugging-Face-Zwischenspeicher liegt, benutzt Nische mit.")) {
                     // Nur fünf, ohne „Weitere Modelle“ (Richard 11.12.2026)
                     ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
                 }
 
-                SettingsSection("Verlauf", trailing: {
+                SettingsSection(L("Verlauf"), trailing: {
                     if !verlauf.eintraege.isEmpty {
-                        Button("Leeren") { verlauf.leeren() }.buttonStyle(KlackButtonStyle())
+                        Button(L("Leeren")) { verlauf.leeren() }.buttonStyle(KlackButtonStyle())
                     }
                 }) {
-                    SettingsRow("Verlauf öffnen", info: "Kleines Fenster zum Heraussuchen und Einfügen. ⌫ beim Aufnehmen schaltet es ab.") {
+                    SettingsRow(L("Verlauf öffnen"), info: L("Kleines Fenster zum Heraussuchen und Einfügen. ⌫ beim Aufnehmen schaltet es ab.")) {
                         DiktatKuerzelFeld(schluessel: Pref.diktatVerlaufTaste, standard: "k:9:786432", nurMitTaste: true)
                     }
                     if verlauf.eintraege.isEmpty {
-                        SettingsRow("Noch nichts diktiert") { EmptyView() }
+                        SettingsRow(L("Noch nichts diktiert")) { EmptyView() }
                     } else {
                         ForEach(verlauf.eintraege) { e in DiktatVerlaufZeile(eintrag: e, verlauf: verlauf) }
                     }
-                    SliderRow("Einträge behalten", value: $grenze, range: 10...200, step: 10) { "\(Int($0))" }
+                    SliderRow(L("Einträge behalten"), value: $grenze, range: 10...200, step: 10) { "\(Int($0))" }
                 }
             }
         }
@@ -206,7 +206,7 @@ private struct DiktatModellZeile: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(modell.name).font(.system(size: 13.5))
-                    if modell.id == DiktatPane.besteIDs.first { marke("Vorgeschlagen") }
+                    if modell.id == DiktatPane.besteIDs.first { marke(L("Vorgeschlagen")) }
                     if modell.live { marke("live") }
                 }
                 Text(modell.zeile)
@@ -222,24 +222,24 @@ private struct DiktatModellZeile: View {
                 Button { modelle.abbrechen(modell) } label: { Image(systemName: "xmark") }.buttonStyle(KlackButtonStyle())
             } else if da {
                 if aktiv {
-                    Label("Aktiv", systemImage: "checkmark.circle.fill")
+                    Label(L("Aktiv"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color(nsColor: .controlAccentColor))
                 } else {
-                    Button("Wählen") { modelle.waehlen(modell) }.buttonStyle(KlackButtonStyle())
+                    Button(L("Wählen")) { modelle.waehlen(modell) }.buttonStyle(KlackButtonStyle())
                 }
                 if !modelle.nurImCache(modell) {
                     Button { modelle.loeschen(modell) } label: { Image(systemName: "trash") }
                         .buttonStyle(KlackButtonStyle())
-                        .help("Modell von diesem Mac löschen")
+                        .help(L("Modell von diesem Mac löschen"))
                 }
             } else {
-                Button("Laden") { modelle.laden(modell) }.buttonStyle(KlackButtonStyle())
+                Button(L("Laden")) { modelle.laden(modell) }.buttonStyle(KlackButtonStyle())
                 // Eigenes Modell, das nicht geladen ist (z. B. nach einem Fehler): wieder aus der Liste nehmen
                 if modell.eigen {
                     Button { modelle.loeschen(modell) } label: { Image(systemName: "trash") }
                         .buttonStyle(KlackButtonStyle())
-                        .help("Aus der Liste entfernen")
+                        .help(L("Aus der Liste entfernen"))
                 }
             }
         }
@@ -264,7 +264,7 @@ private struct DiktatVerlaufZeile: View {
 
     private static let zeit: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE")
+        f.locale = Sprache.locale
         f.doesRelativeDateFormatting = true
         f.dateStyle = .short
         f.timeStyle = .short
@@ -290,10 +290,10 @@ private struct DiktatVerlaufZeile: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { kopiert = false }
             } label: { Image(systemName: kopiert ? "checkmark" : "doc.on.doc") }
                 .buttonStyle(KlackButtonStyle())
-                .help("Text kopieren")
+                .help(L("Text kopieren"))
             Button { verlauf.loeschen(eintrag) } label: { Image(systemName: "xmark") }
                 .buttonStyle(KlackButtonStyle())
-                .help("Eintrag löschen")
+                .help(L("Eintrag löschen"))
         }
         .padding(.horizontal, SettingsTheme.rowPadding)
         .padding(.vertical, 8)
@@ -316,7 +316,7 @@ struct DiktatKuerzelFeld: View {
     @State private var gehalten: CGEventFlags = []
 
     var body: some View {
-        Button(nimmtAuf ? "Taste drücken …" : text.isEmpty ? "Aus" : DiktatKuerzel(text: text).anzeige) {
+        Button(nimmtAuf ? L("Taste drücken …") : text.isEmpty ? L("Aus") : DiktatKuerzel(text: text).anzeige) {
             nimmtAuf ? ende() : start()
         }
         .buttonStyle(KlackButtonStyle(prominent: nimmtAuf))

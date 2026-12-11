@@ -12,21 +12,21 @@ enum PluginPaket {
     /// Ordner eines Plugins lesen und prüfen
     static func manifest(in ordner: URL) throws -> PluginManifest {
         guard let d = try? Data(contentsOf: ordner.appendingPathComponent("manifest.json")) else { throw PluginFehler(text: "manifest.json fehlt") }
-        guard let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw PluginFehler(text: "manifest.json ist kein gültiges JSON") }
+        guard let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw PluginFehler(text: L("manifest.json ist kein gültiges JSON")) }
         let m = try PluginManifest(j)
         let skript = ordner.appendingPathComponent(m.skript)
         guard let groesse = (try? FileManager.default.attributesOfItem(atPath: skript.path))?[.size] as? Int else {
-            throw PluginFehler(text: "Skript „\(m.skript)“ fehlt")
+            throw PluginFehler(text: L("Skript „%@“ fehlt", m.skript))
         }
-        guard groesse <= skriptHoechstens else { throw PluginFehler(text: "Skript ist größer als 1 MB") }
+        guard groesse <= skriptHoechstens else { throw PluginFehler(text: L("Skript ist größer als 1 MB")) }
         return m
     }
 
     /// Datei entpacken (in einen vorläufigen Ordner) und prüfen. Der Aufrufer löscht den Ordner wieder.
     static func entpacken(_ datei: URL) throws -> (manifest: PluginManifest, ordner: URL, wurzel: URL) {
         let fm = FileManager.default
-        guard let groesse = (try? fm.attributesOfItem(atPath: datei.path))?[.size] as? Int else { throw PluginFehler(text: "Datei nicht lesbar") }
-        guard groesse <= hoechstens else { throw PluginFehler(text: "Die Datei ist größer als 5 MB") }
+        guard let groesse = (try? fm.attributesOfItem(atPath: datei.path))?[.size] as? Int else { throw PluginFehler(text: L("Datei nicht lesbar")) }
+        guard groesse <= hoechstens else { throw PluginFehler(text: L("Die Datei ist größer als 5 MB")) }
         let wurzel = fm.temporaryDirectory.appendingPathComponent("nische-plugin-\(UUID().uuidString)")
         try fm.createDirectory(at: wurzel, withIntermediateDirectories: true)
         let p = Process()
@@ -34,7 +34,7 @@ enum PluginPaket {
         p.arguments = ["-x", "-k", datei.path, wurzel.path]
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         try p.run(); p.waitUntilExit()
-        guard p.terminationStatus == 0 else { try? fm.removeItem(at: wurzel); throw PluginFehler(text: "Die Datei ist kein ZIP-Archiv") }
+        guard p.terminationStatus == 0 else { try? fm.removeItem(at: wurzel); throw PluginFehler(text: L("Die Datei ist kein ZIP-Archiv")) }
         // Symbolische Verweise entfernen
         if let alle = fm.enumerator(at: wurzel, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
             for case let u as URL in alle where (try? u.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
@@ -47,7 +47,7 @@ enum PluginPaket {
                 .filter { !$0.lastPathComponent.hasPrefix(".") && $0.lastPathComponent != "__MACOSX" }
             guard inhalt.count == 1, fm.fileExists(atPath: inhalt[0].appendingPathComponent("manifest.json").path) else {
                 try? fm.removeItem(at: wurzel)
-                throw PluginFehler(text: "manifest.json muss direkt im Archiv liegen oder in genau einem Ordner darin")
+                throw PluginFehler(text: L("manifest.json muss direkt im Archiv liegen oder in genau einem Ordner darin"))
             }
             ordner = inhalt[0]
         }
@@ -89,9 +89,9 @@ enum PluginRechte {
 
     static func text(_ recht: String) -> String {
         switch recht {
-        case "network": "auf das Internet zugreifen"
-        case "run": "Programme ausführen (voller Zugriff auf den Mac)"
-        case "clipboard": "die Zwischenablage setzen"
+        case "network": L("auf das Internet zugreifen")
+        case "run": L("Programme ausführen (voller Zugriff auf den Mac)")
+        case "clipboard": L("die Zwischenablage setzen")
         default: recht
         }
     }
@@ -100,7 +100,7 @@ enum PluginRechte {
     static func fragen(_ m: PluginManifest, _ ordner: URL) -> Bool {
         guard !erteilt(m, ordner) else { return true }
         let a = NSAlert()
-        a.messageText = "„\(m.name)“ einschalten?"
+        a.messageText = L("„%@“ einschalten?", m.name)
         var zeilen: [String] = []
         if let z = m.zustimmung { zeilen.append(z) }
         if !m.rechte.isEmpty { zeilen.append("Das Plugin darf:\n" + m.rechte.sorted().map { "• " + text($0) }.joined(separator: "\n")) }
@@ -109,14 +109,14 @@ enum PluginRechte {
             for t in m.tools {
                 let lizenz: String = t.license.map { " (\($0))" } ?? ""
                 let herkunft: String = URL(string: t.url)?.host ?? t.url
-                programme.append("• \(t.name)\(lizenz) von \(herkunft)")
+                programme.append(L("• %@%@ von %@", t.name, lizenz, herkunft))
             }
-            zeilen.append("Es lädt diese Programme und führt sie aus:\n" + programme.joined(separator: "\n"))
+            zeilen.append(L("Es lädt diese Programme und führt sie aus:\n") + programme.joined(separator: "\n"))
         }
         a.informativeText = zeilen.joined(separator: "\n\n")
         a.alertStyle = m.rechte.contains("run") ? .warning : .informational
-        a.addButton(withTitle: "Erlauben")
-        a.addButton(withTitle: "Nicht erlauben")
+        a.addButton(withTitle: L("Erlauben"))
+        a.addButton(withTitle: L("Nicht erlauben"))
         NSApp.activate()
         guard a.runModal() == .alertFirstButtonReturn else { return false }
         UserDefaults.standard.set(PluginPaket.pruefsumme(ordner, m), forKey: schluessel(m.id))
@@ -158,12 +158,12 @@ enum PluginTools {
     }
 
     private static func hole(_ adresse: String) throws -> Data {
-        guard let u = URL(string: adresse.replacingOccurrences(of: "{arch}", with: arch)), u.scheme == "https" else { throw PluginFehler(text: "Adresse ungültig") }
+        guard let u = URL(string: adresse.replacingOccurrences(of: "{arch}", with: arch)), u.scheme == "https" else { throw PluginFehler(text: L("Adresse ungültig")) }
         let s = DispatchSemaphore(value: 0)
-        var ergebnis: Result<Data, Error> = .failure(PluginFehler(text: "keine Antwort"))
+        var ergebnis: Result<Data, Error> = .failure(PluginFehler(text: L("keine Antwort")))
         URLSession.shared.dataTask(with: URLRequest(url: u, timeoutInterval: 600)) { d, r, e in
             if let e { ergebnis = .failure(e) }
-            else if let h = r as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { ergebnis = .failure(PluginFehler(text: "Server antwortet mit \(h.statusCode)")) }
+            else if let h = r as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { ergebnis = .failure(PluginFehler(text: L("Server antwortet mit %@", h.statusCode))) }
             else { ergebnis = .success(d ?? Data()) }
             s.signal()
         }.resume()
@@ -186,7 +186,7 @@ enum PluginTools {
                 return teile.count == 1 || teile.last?.trimmingCharacters(in: CharacterSet(charactersIn: "*")) == name ? h.lowercased() : nil
             }.first
         }
-        guard let soll, soll == ist else { throw PluginFehler(text: "Prüfsumme stimmt nicht") }
+        guard let soll, soll == ist else { throw PluginFehler(text: L("Prüfsumme stimmt nicht")) }
         let ziel = pfad(t.id)
         try fm.createDirectory(at: ziel.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? fm.removeItem(at: ziel)
@@ -220,7 +220,7 @@ enum PluginImport {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = false
         p.allowedContentTypes = [.init(filenameExtension: PluginPaket.endung) ?? .data, .zip]
-        p.message = "Plugin für Nische (.nische) wählen"
+        p.message = L("Plugin für Nische (.nische) wählen")
         NSApp.activate()
         if p.runModal() == .OK, let u = p.url { zeige(u) }
     }
@@ -230,7 +230,7 @@ enum PluginImport {
         let paket: (manifest: PluginManifest, ordner: URL, wurzel: URL)
         do { paket = try PluginPaket.entpacken(datei) } catch {
             let a = NSAlert()
-            a.messageText = "Das Plugin lässt sich nicht installieren."
+            a.messageText = L("Das Plugin lässt sich nicht installieren.")
             a.informativeText = error.localizedDescription
             a.runModal()
             return
@@ -242,8 +242,8 @@ enum PluginImport {
         a.messageText = "„\(m.name)“ \(schonDa ? "aktualisieren" : "installieren")?"
         var zeilen = [[m.beschreibung, "Version \(m.version)", m.autor].filter { !$0.isEmpty }.joined(separator: " · ")]
         if !m.rechte.isEmpty { zeilen.append("Rechte: " + m.rechte.sorted().map(PluginRechte.text).joined(separator: ", ")) }
-        if !m.tools.isEmpty { zeilen.append("Lädt Programme: " + m.tools.map(\.name).joined(separator: ", ")) }
-        zeilen.append("Das Plugin stammt aus einer Datei und wurde von niemandem geprüft. Unten steht sein Skript.")
+        if !m.tools.isEmpty { zeilen.append(L("Lädt Programme: ") + m.tools.map(\.name).joined(separator: ", ")) }
+        zeilen.append(L("Das Plugin stammt aus einer Datei und wurde von niemandem geprüft. Unten steht sein Skript."))
         a.informativeText = zeilen.joined(separator: "\n\n")
         // Skript zum Ansehen
         let quelle = (try? String(contentsOf: paket.ordner.appendingPathComponent(m.skript), encoding: .utf8)) ?? ""
@@ -257,8 +257,8 @@ enum PluginImport {
         rollen.hasVerticalScroller = true
         rollen.borderType = .bezelBorder
         a.accessoryView = rollen
-        a.addButton(withTitle: schonDa ? "Aktualisieren" : "Installieren")
-        a.addButton(withTitle: "Abbrechen")
+        a.addButton(withTitle: schonDa ? L("Aktualisieren") : L("Installieren"))
+        a.addButton(withTitle: L("Abbrechen"))
         guard a.runModal() == .alertFirstButtonReturn else { return }
         do {
             try PluginPaket.installieren(paket.ordner, m)
@@ -269,7 +269,7 @@ enum PluginImport {
             AppDelegate.shared?.openSettings()
         } catch {
             let f = NSAlert()
-            f.messageText = "Das Plugin ließ sich nicht installieren."
+            f.messageText = L("Das Plugin ließ sich nicht installieren.")
             f.informativeText = error.localizedDescription
             f.runModal()
         }

@@ -338,21 +338,21 @@ struct PluginPane: View {
     }
 
     @ViewBuilder private var liste: some View {
-        SettingsSection(note: "Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Plugins kommen als Datei mit der Endung .nische (Doppelklick oder „Importieren“). Wie man eins schreibt, steht in Plugins.md im Projekt.",
+        SettingsSection(note: L("Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Plugins kommen als Datei mit der Endung .nische (Doppelklick oder „Importieren“). Wie man eins schreibt, steht in Plugins.md im Projekt."),
                         trailing: {
             HStack(spacing: 6) {
-                Button("Importieren …") { PluginImport.waehlen() }.buttonStyle(KlackButtonStyle())
-                Button("Ordner") { NSWorkspace.shared.open(PluginHost.ordner) }.buttonStyle(KlackButtonStyle())
-                Button("Neu laden") { host.neuLaden() }.buttonStyle(KlackButtonStyle())
+                Button(L("Importieren …")) { PluginImport.waehlen() }.buttonStyle(KlackButtonStyle())
+                Button(L("Ordner")) { NSWorkspace.shared.open(PluginHost.ordner) }.buttonStyle(KlackButtonStyle())
+                Button(L("Neu laden")) { host.neuLaden() }.buttonStyle(KlackButtonStyle())
             }
         }) {
             if host.plugins.isEmpty, host.unlesbar.isEmpty {
-                SettingsRow("Noch keine Plugins") { EmptyView() }
+                SettingsRow(L("Noch keine Plugins")) { EmptyView() }
             }
             ForEach(host.plugins) { e in PluginZeile(eintrag: e, host: host) }
             ForEach(host.unlesbar, id: \.ordner) { u in
                 SettingsRow(u.ordner.lastPathComponent, subtitle: "Nicht lesbar: \(u.grund)") {
-                    Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([u.ordner]) }.buttonStyle(KlackButtonStyle())
+                    Button(L("Im Finder zeigen")) { NSWorkspace.shared.activateFileViewerSelecting([u.ordner]) }.buttonStyle(KlackButtonStyle())
                 }
             }
         }
@@ -373,7 +373,7 @@ private struct PluginZeile: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(m.name).font(.system(size: 13.5))
-                    if eintrag.eingebaut { PluginMarke(text: "Beispiel") }
+                    if eintrag.eingebaut { PluginMarke(text: L("Beispiel")) }
                 }
                 if let f = eintrag.fehler {
                     Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red).lineLimit(2)
@@ -394,7 +394,7 @@ private struct PluginZeile: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { SettingsNavigation.shared.zeigePlugin(eintrag.id) }
-        .help("Einstellungen von \(m.name)")
+        .help(L("Einstellungen von %@", m.name))
     }
 }
 
@@ -452,24 +452,24 @@ struct PluginSeite: View {
         }
         .padding(.horizontal, 8)
 
-        SettingsSection("Anzeige") {
-            ToggleRow("Eingeschaltet", isOn: an)
-            ToggleRow("Vor Musik und KI-Status zeigen",
-                      info: "Läuft gleichzeitig Musik oder arbeitet eine KI, steht dieses Plugin trotzdem in der Notch.",
+        SettingsSection(L("Anzeige")) {
+            ToggleRow(L("Eingeschaltet"), isOn: an)
+            ToggleRow(L("Vor Musik und KI-Status zeigen"),
+                      info: L("Läuft gleichzeitig Musik oder arbeitet eine KI, steht dieses Plugin trotzdem in der Notch."),
                       isOn: vorrang)
         }
 
         ForEach(favoriten) { s in PluginFavoriten(eintrag: e, einstellung: s, host: host) }
 
         if !sonstige.isEmpty {
-            SettingsSection("Einstellungen",
-                            note: host.istAn(e) ? "Eine Änderung startet das Plugin neu." : "Gilt, sobald das Plugin eingeschaltet ist.") {
+            SettingsSection(L("Einstellungen"),
+                            note: host.istAn(e) ? L("Eine Änderung startet das Plugin neu.") : L("Gilt, sobald das Plugin eingeschaltet ist.")) {
                 ForEach(sonstige) { s in PluginEinstellungZeile(eintrag: e, einstellung: s, host: host) }
             }
         }
 
         if !m.rechte.isEmpty || !m.tools.isEmpty {
-            SettingsSection("Rechte") {
+            SettingsSection(L("Rechte")) {
                 ForEach(m.rechte.sorted(), id: \.self) { r in
                     SettingsRow(PluginRechte.text(r).prefix(1).uppercased() + PluginRechte.text(r).dropFirst()) {
                         Image(systemName: r == "network" ? "network" : r == "run" ? "terminal" : "doc.on.clipboard")
@@ -477,7 +477,7 @@ struct PluginSeite: View {
                     }
                 }
                 ForEach(m.tools, id: \.id) { t in
-                    SettingsRow(t.name, subtitle: "lädt nach: \(URL(string: t.url)?.host ?? t.url)") { EmptyView() }
+                    SettingsRow(t.name, subtitle: L("lädt nach: %@", URL(string: t.url)?.host ?? t.url)) { EmptyView() }
                 }
             }
         }
@@ -490,11 +490,11 @@ private struct PluginSeitenFuss: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([eintrag.ordner]) }
+            Button(L("Im Finder zeigen")) { NSWorkspace.shared.activateFileViewerSelecting([eintrag.ordner]) }
                 .buttonStyle(KlackButtonStyle())
             Spacer()
             if !eintrag.eingebaut {
-                Button("Entfernen") {
+                Button(L("Entfernen")) {
                     SettingsNavigation.shared.plugin = nil
                     host.entfernen(eintrag)
                 }
@@ -578,13 +578,13 @@ private struct PluginFavoriten: View {
                 Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(KlackButtonStyle())
-            .help("\(s.gruppen.map(\.titel).joined(separator: " oder ")) hinzufügen")
+            .help(L("%@ hinzufügen", s.gruppen.map(\.titel).joined(separator: L(" oder "))))
             .popover(isPresented: $auswahl, arrowEdge: .bottom) {
                 PluginFavoritenAuswahl(eintrag: eintrag, einstellung: s, host: host)
             }
         }) {
             if gewaehlt.isEmpty {
-                SettingsRow("Noch nichts ausgewählt", subtitle: "Mit + \(s.gruppen.map(\.titel).joined(separator: " und ")) mit Sternchen markieren") { EmptyView() }
+                SettingsRow(L("Noch nichts ausgewählt"), subtitle: L("Mit + %@ mit Sternchen markieren", s.gruppen.map(\.titel).joined(separator: L(" und ")))) { EmptyView() }
             }
             ForEach(gewaehlt) { g in
                 FavoritZeile(eintrag: eintrag, option: g.option, untertitel: g.option.untertitel ?? g.gruppe.titel, an: true) {
@@ -629,10 +629,10 @@ struct PluginFavoritenAuswahl: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if alle.isEmpty {
-                        Text(host.istAn(eintrag) ? "Die Liste lädt noch …" : "Die Liste kommt, sobald das Plugin eingeschaltet ist.")
+                        Text(host.istAn(eintrag) ? L("Die Liste lädt noch …") : L("Die Liste kommt, sobald das Plugin eingeschaltet ist."))
                             .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 30)
                     } else if liste.isEmpty {
-                        Text("Nichts gefunden").font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 30)
+                        Text(L("Nichts gefunden")).font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 30)
                     }
                     ForEach(liste) { o in
                         let an = gesetzt.contains(o.wert)

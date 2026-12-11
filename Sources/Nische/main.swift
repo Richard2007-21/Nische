@@ -74,8 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Zeit zu gehen (Kalender): Verkehrsmittel links, Fahrzeit rechts, Ton auf Wunsch
         Losgehen.shared.melden = { [weak self] e, sekunden in
             let art = Pref.string(Pref.leaveTransport)
-            self?.model.showNotice(Notice(symbol: Losgehen.symbol(art), label: art == "drive" ? "Losfahren" : "Losgehen", tint: e.color,
-                                          trailing: .text("\(max(1, Int((sekunden / 60).rounded()))) Min")),
+            self?.model.showNotice(Notice(symbol: Losgehen.symbol(art), label: art == "drive" ? L("Losfahren") : L("Losgehen"), tint: e.color,
+                                          trailing: .text(L("%@ Min", max(1, Int((sekunden / 60).rounded()))))),
                                    duration: Pref.double(Pref.leaveDuration))
             if Pref.bool(Pref.leaveSound) { KalenderTon.losgehen() }
         }

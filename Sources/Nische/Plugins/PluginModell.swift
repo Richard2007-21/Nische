@@ -307,7 +307,7 @@ struct PluginManifest: Equatable, Identifiable {
     /// Text direkt oder je Sprache ({"de": …, "en": …}): Deutsch, sonst Englisch, sonst der alphabetisch erste
     static func text(_ roh: Any?) -> String? {
         if let s = roh as? String { return s }
-        if let m = roh as? [String: String] { return m["de"] ?? m["en"] ?? m.sorted { $0.key < $1.key }.first?.value }
+        if let m = roh as? [String: String] { return (Sprache.englisch ? m["en"] ?? m["de"] : m["de"] ?? m["en"]) ?? m.sorted { $0.key < $1.key }.first?.value }
         return nil
     }
 
@@ -325,20 +325,20 @@ struct PluginManifest: Equatable, Identifiable {
         if let schema = d["schema"] as? NSNumber, schema.intValue != 1 { throw PluginFehler(text: "schema muss 1 sein") }
         guard let id = d["id"] as? String, id.count <= 120,
               Self.passt(id, #"^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$"#) else {
-            throw PluginFehler(text: "id fehlt oder ist ungültig (Muster wie io.github.name.mein-plugin)")
+            throw PluginFehler(text: L("id fehlt oder ist ungültig (Muster wie io.github.name.mein-plugin)"))
         }
         guard let name = Self.text(d["name"]), !name.isEmpty else { throw PluginFehler(text: "name fehlt") }
         guard let version = d["version"] as? String, Self.passt(version, #"^\d+(\.\d+){0,2}$"#) else {
-            throw PluginFehler(text: "version fehlt oder ist ungültig (1, 1.2 oder 1.2.3, als Text)")
+            throw PluginFehler(text: L("version fehlt oder ist ungültig (1, 1.2 oder 1.2.3, als Text)"))
         }
         let skript = d["script"] as? String ?? "main.js"
         guard skript.hasSuffix(".js"), !skript.contains("/"), !skript.hasPrefix(".") else {
-            throw PluginFehler(text: "script muss auf .js enden, ohne / und ohne Punkt am Anfang")
+            throw PluginFehler(text: L("script muss auf .js enden, ohne / und ohne Punkt am Anfang"))
         }
         let rechte = Set((d["permissions"] as? [String]) ?? [])
-        if let fremd = rechte.subtracting(Self.bekannteRechte).sorted().first { throw PluginFehler(text: "Unbekanntes Recht „\(fremd)“") }
+        if let fremd = rechte.subtracting(Self.bekannteRechte).sorted().first { throw PluginFehler(text: L("Unbekanntes Recht „%@“", fremd)) }
         if let min = d["minAppVersion"] as? String, Self.neuer(min, als: Self.appVersion) {
-            throw PluginFehler(text: "Braucht Nische \(min) oder neuer")
+            throw PluginFehler(text: L("Braucht Nische %@ oder neuer", min))
         }
         self.id = id
         self.name = name
@@ -354,7 +354,7 @@ struct PluginManifest: Equatable, Identifiable {
         zustimmung = Self.text(d["consent"])
         for roh in (d["settings"] as? [[String: Any]]) ?? [] {
             guard let key = roh["key"] as? String, let art = (roh["type"] as? String).flatMap(PluginEinstellung.Art.init(rawValue:)),
-                  let titel = Self.text(roh["title"]) else { throw PluginFehler(text: "settings: key, type oder title fehlt") }
+                  let titel = Self.text(roh["title"]) else { throw PluginFehler(text: L("settings: key, type oder title fehlt")) }
             var e = PluginEinstellung(key: key, art: art, titel: titel, info: Self.text(roh["info"]), vorgabe: "")
             e.optionen = ((roh["options"] as? [[String: Any]]) ?? []).compactMap { o in
                 guard let w = o["value"] as? String else { return nil }
@@ -363,7 +363,7 @@ struct PluginManifest: Equatable, Identifiable {
             switch art {
             case .toggle: e.vorgabe = (roh["default"] as? Bool) == true ? "true" : "false"
             case .choice:
-                guard !e.optionen.isEmpty else { throw PluginFehler(text: "settings „\(key)“: options fehlt") }
+                guard !e.optionen.isEmpty else { throw PluginFehler(text: L("settings „%@“: options fehlt", key)) }
                 e.vorgabe = roh["default"] as? String ?? e.optionen[0].wert
             case .text: e.vorgabe = roh["default"] as? String ?? ""
             case .favorites:
@@ -372,22 +372,22 @@ struct PluginManifest: Equatable, Identifiable {
                     return PluginFavoritGruppe(id: gid, titel: Self.text(g["title"]) ?? gid,
                                                optionen: ((g["options"] as? [Any]) ?? []).compactMap(PluginOption.init))
                 }
-                guard !e.gruppen.isEmpty else { throw PluginFehler(text: "settings „\(key)“: groups fehlt (je id und title)") }
+                guard !e.gruppen.isEmpty else { throw PluginFehler(text: L("settings „%@“: groups fehlt (je id und title)", key)) }
                 e.vorgabe = "{}"
             }
             einstellungen.append(e)
         }
         for roh in (d["tools"] as? [[String: Any]]) ?? [] {
             guard let tid = roh["id"] as? String, Self.passt(tid, #"^[A-Za-z0-9._-]+$"#), let tname = roh["name"] as? String,
-                  let url = roh["url"] as? String, url.hasPrefix("https://") else { throw PluginFehler(text: "tools: id, name oder url (https) fehlt") }
+                  let url = roh["url"] as? String, url.hasPrefix("https://") else { throw PluginFehler(text: L("tools: id, name oder url (https) fehlt")) }
             let t = PluginTool(id: tid, name: tname, url: url, sha256: roh["sha256"] as? String, checksums: roh["checksums"] as? String,
                                license: roh["license"] as? String, archive: roh["archive"] as? String, executable: roh["executable"] as? String,
                                refreshDays: (roh["refreshDays"] as? NSNumber)?.doubleValue)
-            guard t.sha256 != nil || t.checksums != nil else { throw PluginFehler(text: "tools „\(tid)“: sha256 oder checksums fehlt") }
-            if let a = t.archive { guard a == "zip", let x = t.executable, !x.hasPrefix("/"), !x.contains("..") else { throw PluginFehler(text: "tools „\(tid)“: archive muss zip sein, mit executable") } }
+            guard t.sha256 != nil || t.checksums != nil else { throw PluginFehler(text: L("tools „%@“: sha256 oder checksums fehlt", tid)) }
+            if let a = t.archive { guard a == "zip", let x = t.executable, !x.hasPrefix("/"), !x.contains("..") else { throw PluginFehler(text: L("tools „%@“: archive muss zip sein, mit executable", tid)) } }
             tools.append(t)
         }
-        if !tools.isEmpty, !rechte.contains("run") { throw PluginFehler(text: "tools braucht das Recht „run“") }
+        if !tools.isEmpty, !rechte.contains("run") { throw PluginFehler(text: L("tools braucht das Recht „run“")) }
     }
 }
 

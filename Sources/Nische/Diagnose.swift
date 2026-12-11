@@ -60,10 +60,10 @@ enum Diagnose {
     @MainActor static func bestaetigen() -> Bool {
         let a = NSAlert()
         a.messageText = "Diagnoseprotokoll einschalten?"
-        a.informativeText = "Nische hält dann ausführlich fest, was in der App passiert: Seitenwechsel, Meldungen der Musik, Tasten der Notch, Plugins, Diktat, Updates und Fehler, dazu deine Einstellungen sowie Mac-Modell und macOS-Version. Titel von Songs, diktierter Text und Namen von Chats werden nicht erfasst. Das Protokoll bleibt auf diesem Mac und wird nie verschickt. Erst mit „Protokoll sichern“ entsteht eine Textdatei, die du selbst weitergeben kannst, etwa um einen Fehler zu melden."
+        a.informativeText = L("Nische hält dann ausführlich fest, was in der App passiert: Seitenwechsel, Meldungen der Musik, Tasten der Notch, Plugins, Diktat, Updates und Fehler, dazu deine Einstellungen sowie Mac-Modell und macOS-Version. Titel von Songs, diktierter Text und Namen von Chats werden nicht erfasst. Das Protokoll bleibt auf diesem Mac und wird nie verschickt. Erst mit „Protokoll sichern“ entsteht eine Textdatei, die du selbst weitergeben kannst, etwa um einen Fehler zu melden.")
         a.alertStyle = .warning
-        a.addButton(withTitle: "Einschalten")
-        a.addButton(withTitle: "Abbrechen")
+        a.addButton(withTitle: L("Einschalten"))
+        a.addButton(withTitle: L("Abbrechen"))
         a.icon = NSApp.applicationIconImage
         NSApp.activate(ignoringOtherApps: true)
         return a.runModal() == .alertFirstButtonReturn

@@ -163,7 +163,7 @@ struct DiktatVerlaufListe: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Im Diktat-Verlauf suchen", text: $suche)
+                TextField(L("Im Diktat-Verlauf suchen"), text: $suche)
                     .textFieldStyle(.plain)
                     .font(.system(size: 16))
                     .focused($fokus)
@@ -171,7 +171,7 @@ struct DiktatVerlaufListe: View {
             .padding(.horizontal, 14).frame(height: 46)
             Divider().opacity(0.5)
             if liste.isEmpty {
-                Text(verlauf.eintraege.isEmpty ? "Noch nichts diktiert" : "Nichts gefunden")
+                Text(verlauf.eintraege.isEmpty ? L("Noch nichts diktiert") : L("Nichts gefunden"))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { leser in
@@ -191,7 +191,7 @@ struct DiktatVerlaufListe: View {
                 }
             }
             Divider().opacity(0.5)
-            Text("↩ einfügen   ⌘↩ nur kopieren   esc schließen")
+            Text(L("↩ einfügen   ⌘↩ nur kopieren   esc schließen"))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity).frame(height: 26)
         }
@@ -230,8 +230,8 @@ struct DiktatVerlaufListe: View {
 
     static func wann(_ d: Date) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE")
-        f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : Calendar.current.isDateInYesterday(d) ? "'gestern' HH:mm" : "dd.MM. HH:mm"
+        f.locale = Sprache.locale
+        f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : Calendar.current.isDateInYesterday(d) ? L("'gestern' HH:mm") : "dd.MM. HH:mm"
         return f.string(from: d)
     }
 }

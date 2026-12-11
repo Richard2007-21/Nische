@@ -17,9 +17,9 @@ enum Anbieter: Hashable {
         case "grok": return .grok
         case "kiro": return .kiro
         case "pi": return .pi
-        case "muse": return .andere(name: "Muse Code")
+        case "muse": return .andere(name: L("Muse Code"))
         case "fx": return .andere(name: "fx")
-        case "antigravity": return .andere(name: "Antigravity")
+        case "antigravity": return .andere(name: L("Antigravity"))
         case "acpRegistry":
             let k = (agent ?? "").lowercased()
             if k.hasPrefix("gemini") { return .gemini }
@@ -47,16 +47,16 @@ enum Anbieter: Hashable {
 
     var name: String {
         switch self {
-        case .claude: "Claude"
-        case .codex: "Codex"
-        case .gemini: "Gemini"
-        case .cursor: "Cursor"
+        case .claude: L("Claude")
+        case .codex: L("Codex")
+        case .gemini: L("Gemini")
+        case .cursor: L("Cursor")
         case .opencode: "OpenCode"
-        case .copilot: "Copilot"
-        case .kiro: "Kiro"
-        case .pi: "Pi"
-        case .grok: "Grok"
-        case .goose: "Goose"
+        case .copilot: L("Copilot")
+        case .kiro: L("Kiro")
+        case .pi: L("Pi")
+        case .grok: L("Grok")
+        case .goose: L("Goose")
         case .andere(let n): n
         }
     }

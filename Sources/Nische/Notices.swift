@@ -116,14 +116,14 @@ final class BatteryWatcher {
         guard Pref.bool(Pref.enableBattery), let b = Self.read() else { return }
         if let was = lastCharging, was != b.plugged, b.plugged {
             // iPhone: Stromsparmodus gelb, sonst unter 20 % rot, darüber grün
-            onNotice?(Notice(symbol: "bolt.fill", label: "Laden", tint: Self.farbe(level: b.level, sonst: NotchFarbe.iosGruen),
+            onNotice?(Notice(symbol: "bolt.fill", label: L("Laden"), tint: Self.farbe(level: b.level, sonst: NotchFarbe.iosGruen),
                              trailing: .battery(level: b.level, charging: true)))
         }
         lastCharging = b.plugged
         let threshold = Int(Pref.double(Pref.lowBatteryThreshold))
         if !b.plugged, b.level <= threshold, (lastLevel ?? 100) > threshold || !warned, Pref.bool(Pref.warnOnLowBattery) {
             warned = true
-            onNotice?(Notice(symbol: "battery.25percent", label: "Akku schwach", tint: Self.farbe(level: b.level, sonst: NotchFarbe.lowBattery),
+            onNotice?(Notice(symbol: "battery.25percent", label: L("Akku schwach"), tint: Self.farbe(level: b.level, sonst: NotchFarbe.lowBattery),
                              trailing: .battery(level: b.level, charging: false)))
             if Pref.bool(Pref.playSoundOnLowBattery) { NSSound(named: "Funk")?.play() }
         }
@@ -135,7 +135,7 @@ final class BatteryWatcher {
         guard Pref.bool(Pref.enableBattery), Pref.bool(Pref.notifyOnLowPowerMode) else { return }
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         let level = Self.read()?.level ?? 0
-        onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? "Stromsparmodus" : "Stromsparmodus aus",
+        onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? L("Stromsparmodus") : L("Stromsparmodus aus"),
                          tint: Self.farbe(level: level, sonst: .white), trailing: .battery(level: level, charging: Self.read()?.plugged ?? false)))
     }
 
@@ -195,7 +195,7 @@ final class OutputWatcher {
             return
         }
         let short = name.count > 22 ? String(name.prefix(21)) + "…" : name
-        onNotice?(Notice(symbol: symbol, label: short, trailing: .text("Verbunden")))
+        onNotice?(Notice(symbol: symbol, label: short, trailing: .text(L("Verbunden"))))
     }
 }
 

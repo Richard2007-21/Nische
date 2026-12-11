@@ -74,7 +74,7 @@ final class LiveAudio: @unchecked Sendable {
         desc.uuid = UUID()
         desc.isPrivate = true
         desc.muteBehavior = .unmuted
-        desc.name = "Nische Wellenform"
+        desc.name = L("Nische Wellenform")
         var tap = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateProcessTap(desc, &tap) == noErr, tap != kAudioObjectUnknown else {
             fehler()
@@ -83,7 +83,7 @@ final class LiveAudio: @unchecked Sendable {
         }
         tapID = tap
         let agg: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Nische Wellenform",
+            kAudioAggregateDeviceNameKey: L("Nische Wellenform"),
             kAudioAggregateDeviceUIDKey: "nische.wellenform." + UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,

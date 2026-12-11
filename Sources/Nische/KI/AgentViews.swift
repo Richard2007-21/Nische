@@ -5,15 +5,15 @@ enum KISlotArt: String, CaseIterable {
     case symbol, anbieter, modell, punkte, sitzung, woche, beide, zeit, nichts
     var titel: String {
         switch self {
-        case .symbol: "App-Symbol"
+        case .symbol: L("App-Symbol")
         case .anbieter: "KI-Symbol"
         case .modell: "KI-Modell"
-        case .punkte: "Ladeanimation"
-        case .sitzung: "Sitzungslimit"
-        case .woche: "Wochenlimit"
-        case .beide: "Sitzung und Woche"
-        case .zeit: "Arbeitszeit"
-        case .nichts: "Nichts"
+        case .punkte: L("Ladeanimation")
+        case .sitzung: L("Sitzungslimit")
+        case .woche: L("Wochenlimit")
+        case .beide: L("Sitzung und Woche")
+        case .zeit: L("Arbeitszeit")
+        case .nichts: L("Nichts")
         }
     }
     static var links: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiLinks)) ?? .symbol }
@@ -29,7 +29,7 @@ enum KISlotArt: String, CaseIterable {
 enum KISlotFarbe: String, CaseIterable {
     case standard, ki, weiss, akzent
     var titel: String {
-        switch self { case .standard: "Dynamisch"; case .ki: "Farbe der KI"; case .weiss: "Weiß"; case .akzent: "Akzentfarbe" }
+        switch self { case .standard: L("Dynamisch"); case .ki: L("Farbe der KI"); case .weiss: L("Weiß"); case .akzent: L("Akzentfarbe") }
     }
     /// Eine Farbe für beide Seiten (Richard 11.12.2026)
     static var links: KISlotFarbe { KISlotFarbe(rawValue: Pref.string(Pref.aiFarbe)) ?? .standard }
@@ -281,8 +281,8 @@ struct LimitLeiste: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            balken("Sitzung", limits.sitzung, limits.sitzungNeu)
-            balken("Woche", limits.woche, limits.wocheNeu)
+            balken(L("Sitzung"), limits.sitzung, limits.sitzungNeu)
+            balken(L("Woche"), limits.woche, limits.wocheNeu)
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
@@ -314,7 +314,7 @@ struct LimitLeiste: View {
         let s = Int(d.timeIntervalSinceNow)
         guard s > 0 else { return "" }
         if s >= 86_400 {
-            let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EE HH:mm"
+            let f = DateFormatter(); f.locale = Sprache.locale; f.dateFormat = "EE HH:mm"
             return f.string(from: d)
         }
         return s >= 3600 ? "in \(s / 3600) h \(s % 3600 / 60)" : "in \(max(1, s / 60)) min"
@@ -428,7 +428,7 @@ struct WachSchalter: View {
             Haptics.tap()
             agents.updateAwake()
         }
-        .help(an ? "Mac bleibt wach, solange eine KI arbeitet" : "Mac wach halten, solange eine KI arbeitet")
+        .help(an ? L("Mac bleibt wach, solange eine KI arbeitet") : L("Mac wach halten, solange eine KI arbeitet"))
     }
 }
 
@@ -459,7 +459,7 @@ struct TonSchalter: View {
             if an { wellen += 1; KITon.fertig.spielen() }
             Haptics.tap()
         }
-        .help(an ? "Töne der KI-Anzeige an" : "Töne der KI-Anzeige aus")
+        .help(an ? L("Töne der KI-Anzeige an") : L("Töne der KI-Anzeige aus"))
     }
 }
 
@@ -536,11 +536,11 @@ private struct AgentRow: View {
 extension Zustand {
     var short: String {
         switch self {
-        case .frage: "Wartet"
-        case .fertig: "Fertig"
-        case .fehler: "Fehler"
-        case .limit: "Limit"
-        case .arbeitet: "Arbeitet"
+        case .frage: L("Wartet")
+        case .fertig: L("Fertig")
+        case .fehler: L("Fehler")
+        case .limit: L("Limit")
+        case .arbeitet: L("Arbeitet")
         case .ruhe: ""
         }
     }

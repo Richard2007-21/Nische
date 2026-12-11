@@ -345,7 +345,7 @@ struct SettingsRow<Control: View>: View {
 
 /// Kleiner runder Abspielknopf hinter dem Namen einer Ton-Einstellung: spielt den Ton zur Probe
 struct AbspielKnopf: View {
-    var hilfe = "Ton abspielen"
+    var hilfe = L("Ton abspielen")
     let action: () -> Void
     @State private var hovering = false
 
@@ -427,7 +427,7 @@ struct KlackSwitch: View {
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityElement()
         .accessibilityAddTraits(.isButton)
-        .accessibilityValue(isOn ? "Ein" : "Aus")
+        .accessibilityValue(isOn ? L("Ein") : L("Aus"))
     }
 }
 
@@ -1199,7 +1199,7 @@ struct InfoButton: View {
                 .frame(width: 280, alignment: .leading)
                 .padding(12)
         }
-        .accessibilityLabel("Info")
+        .accessibilityLabel(L("Info"))
     }
 }
 

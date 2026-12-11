@@ -299,7 +299,7 @@ final class CalendarService: ObservableObject {
         switch art {
         case "bald", "jetzt", "lang":
             let s = art == "bald" ? now.addingTimeInterval(600) : now.addingTimeInterval(-300)
-            let e = Item(id: "probe-\(art)", title: art == "lang" ? "Mathe Zulassungsklausur Analysis" : "Teammeeting",
+            let e = Item(id: "probe-\(art)", title: art == "lang" ? L("Mathe Zulassungsklausur Analysis") : L("Teammeeting"),
                          start: s, end: s.addingTimeInterval(art == "lang" ? 8100 : 1800), allDay: false,
                          color: Color(red: 0.35, green: 0.78, blue: 0.98),
                          kalender: "", ort: nil, lat: nil, lon: nil)
@@ -326,10 +326,10 @@ struct CalendarIdleView: View {
     var probeWetter: KalenderWetter.Lage? = nil
 
     private static let weekday: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EEE"; return f
+        let f = DateFormatter(); f.locale = Sprache.locale; f.dateFormat = "EEE"; return f
     }()
     private static let time: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "H:mm"; return f
+        let f = DateFormatter(); f.locale = Sprache.locale; f.dateFormat = "H:mm"; return f
     }()
 
     var body: some View {
@@ -357,11 +357,11 @@ struct CalendarIdleView: View {
                     .lineLimit(1)
                     .padding(.bottom, 2)
                 }
-                Text(showToday ? "\(calendar.today.count) \(calendar.today.count == 1 ? "Termin" : "Termine") heute"
-                               : "Keine weiteren Termine")
+                Text(showToday ? L(calendar.today.count == 1 ? "%@ Termin heute" : "%@ Termine heute", calendar.today.count)
+                               : L("Keine weiteren Termine"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Palette.secondary)
-                Text(showToday ? "Als Nächstes: \(Self.time.string(from: calendar.today[0].start))" : "Dein Tag ist frei")
+                Text(showToday ? L("Als Nächstes: %@", Self.time.string(from: calendar.today[0].start)) : L("Dein Tag ist frei"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Palette.tertiary)
                 Spacer(minLength: 0)
@@ -383,7 +383,7 @@ struct CalendarIdleView: View {
 
     private func liste(_ list: [CalendarService.Item], heute: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(heute ? "HEUTE" : "MORGEN")
+            Text(heute ? L("HEUTE") : L("MORGEN"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Palette.secondary)
                 .padding(.bottom, 5.5)
@@ -391,13 +391,13 @@ struct CalendarIdleView: View {
             if list.count > 2 {
                 HStack(spacing: 4) {
                     HStack(spacing: 1.5) { ForEach(0..<2, id: \.self) { _ in Capsule().fill(list[2].color).frame(width: 2.5, height: 11) } }
-                    Text("\(list.count - 2) weitere").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
+                    Text(L("%@ weitere", list.count - 2)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, 4)
             }
             if list.isEmpty {
-                Text("Keine Termine").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.tertiary)
+                Text(L("Keine Termine")).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.tertiary)
             }
             Spacer(minLength: 0)
         }
@@ -410,7 +410,7 @@ private struct TerminKachel: View {
     let termin: CalendarService.Item
     @State private var zeigerDarauf = false
     private static let time: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "H:mm"; return f
+        let f = DateFormatter(); f.locale = Sprache.locale; f.dateFormat = "H:mm"; return f
     }()
 
     var body: some View {
@@ -435,7 +435,7 @@ private struct TerminKachel: View {
             Haptics.tap()
             CalendarService.oeffnen(e)
         }
-        .help("Im Kalender öffnen")
+        .help(L("Im Kalender öffnen"))
     }
 }
 
@@ -444,7 +444,7 @@ private struct TerminKachel: View {
 struct MonatsAnsicht: View {
     let markierungen: [Int: [Color]]
     private static let monatsname: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "MMM"; return f
+        let f = DateFormatter(); f.locale = Sprache.locale; f.dateFormat = "MMM"; return f
     }()
     private let spalte: CGFloat = 21
     private let zeile: CGFloat = 20
@@ -464,7 +464,7 @@ struct MonatsAnsicht: View {
                 .foregroundStyle(NotchFarbe.rose)
                 .frame(height: 13)
             HStack(spacing: 0) {
-                ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { i, t in
+                ForEach(Array((Sprache.englisch ? ["M", "T", "W", "T", "F", "S", "S"] : ["M", "D", "M", "D", "F", "S", "S"]).enumerated()), id: \.offset) { i, t in
                     Text(t).font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(i >= 5 ? Palette.secondary : .white)
                         .frame(width: spalte)
@@ -512,13 +512,13 @@ enum KalenderSlot: String, CaseIterable {
     case name, symbol, uhrzeit, rest, beides, fortschritt, nichts
     var titel: String {
         switch self {
-        case .name: "Name mit Farbpunkt"
-        case .symbol: "Kalendersymbol"
-        case .uhrzeit: "Uhrzeit"
-        case .rest: "Restzeit"
-        case .beides: "Uhrzeit und Restzeit"
-        case .fortschritt: "Minuten und Ring"
-        case .nichts: "Nichts"
+        case .name: L("Name mit Farbpunkt")
+        case .symbol: L("Kalendersymbol")
+        case .uhrzeit: L("Uhrzeit")
+        case .rest: L("Restzeit")
+        case .beides: L("Uhrzeit und Restzeit")
+        case .fortschritt: L("Minuten und Ring")
+        case .nichts: L("Nichts")
         }
     }
     static var links: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarLinks)) ?? .name }
@@ -562,7 +562,7 @@ struct TerminSlot: View {
     private static let schrift = Font.system(size: 12, weight: .semibold)
     private static let ziffern = Font.system(size: 12, weight: .semibold).monospacedDigit()
     private static let uhr: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "H:mm"; return f
+        let f = DateFormatter(); f.locale = Sprache.locale; f.dateFormat = "H:mm"; return f
     }()
 
     var body: some View {

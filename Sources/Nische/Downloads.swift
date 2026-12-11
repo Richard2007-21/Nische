@@ -122,10 +122,10 @@ final class DownloadWaechter: ObservableObject {
     }
 
     private static func anzeigeName(_ url: URL?) -> String {
-        guard var u = url else { return "Download" }
+        guard var u = url else { return L("Download") }
         if browserEndungen.contains(u.pathExtension.lowercased()) { u.deletePathExtension() }
         let n = u.lastPathComponent
-        return n.isEmpty ? "Download" : n
+        return n.isEmpty ? L("Download") : n
     }
 
     private func neu(_ p: Progress) {
@@ -267,8 +267,8 @@ final class DownloadWaechter: ObservableObject {
 
     /// „12,3 MB von 45 MB · 2,1 MB/s“, fertig: „Fertig · 45 MB“
     static func zeile(_ e: Eintrag) -> String {
-        if e.fertig { return e.gesamt > 0 ? "Fertig · \(groesse(e.gesamt))" : "Fertig" }
-        var s = e.gesamt > 0 ? "\(groesse(e.geladen)) von \(groesse(e.gesamt))" : (e.geladen > 0 ? groesse(e.geladen) : "Lädt …")
+        if e.fertig { return e.gesamt > 0 ? "Fertig · \(groesse(e.gesamt))" : L("Fertig") }
+        var s = e.gesamt > 0 ? L("%@ von %@", groesse(e.geladen), groesse(e.gesamt)) : (e.geladen > 0 ? groesse(e.geladen) : L("Lädt …"))
         if e.tempo > 1024 { s += " · \(groesse(Int64(e.tempo)))/s" }
         return s
     }
@@ -407,7 +407,7 @@ struct DownloadSeite: View {
                 VStack(spacing: 7) {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: 20, weight: .semibold))
-                    Text("Keine Downloads")
+                    Text(L("Keine Downloads"))
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundStyle(Palette.secondary)
@@ -448,7 +448,7 @@ private struct DownloadZeile: View {
                         .offset(x: 3, y: 3)
                 }
             VStack(alignment: .leading, spacing: gross ? 2 : 1) {
-                Text(gross ? "Download" : e.name)
+                Text(gross ? L("Download") : e.name)
                     .font(.system(size: gross ? 15 : 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -475,7 +475,7 @@ private struct DownloadZeile: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(e.fertig ? "Im Finder zeigen" : "Download stoppen")
+            .help(e.fertig ? L("Im Finder zeigen") : L("Download stoppen"))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, gross ? 6 : 4)

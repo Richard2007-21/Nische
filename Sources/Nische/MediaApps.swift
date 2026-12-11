@@ -156,7 +156,7 @@ final class MediaAppScripts: @unchecked Sendable {
     /// Eigene Reihe für Befehle: Sie warten nicht hinter einer laufenden Abfrage (Titel + Cover ≈ 0,4 s)
     private let befehle = DispatchQueue(label: "Nische.MediaAppBefehle", qos: .userInteractive)
     /// Codes aus Musiks Skript-Wörterbuch (com.apple.Music.sdef, Suite „hook“)
-    private static let musikCodes = ["next track": "Next", "back track": "Back", "play": "Play", "pause": "Paus"]
+    private static let musikCodes = ["next track": L("Next"), "back track": L("Back"), "play": L("Play"), "pause": "Paus"]
     private static func code(_ s: String) -> FourCharCode { s.utf8.reduce(0) { $0 << 8 | FourCharCode($1) } }
 
     /// Befehl als direkter Apple Event an Musik: ohne AppleScript-Übersetzung und ohne auf Antwort zu warten.

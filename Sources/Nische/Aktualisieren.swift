@@ -49,7 +49,7 @@ final class NischeUpdate: ObservableObject {
         guard zustand != .sucht, zustand != .baut else { return }
         if ausRelease { return releaseSuchen(still: false) }
         guard let quelle, !basis.isEmpty else {
-            zustand = .fehler("Diese Version weiß nicht, woher sie stammt. Einmal mit build.sh neu bauen.")
+            zustand = .fehler(L("Diese Version weiß nicht, woher sie stammt. Einmal mit build.sh neu bauen."))
             return
         }
         zustand = .sucht
@@ -67,16 +67,16 @@ final class NischeUpdate: ObservableObject {
     /// Holt GitHub und vergleicht. Läuft im Hintergrund.
     nonisolated private static func pruefen(_ quelle: URL, basis b: String) -> (Zustand, Int) {
         guard FileManager.default.fileExists(atPath: quelle.appendingPathComponent(".git").path) else {
-            return (.fehler("Der Projektordner \(quelle.path) fehlt oder ist kein Git-Projekt."), 0)
+            return (.fehler(L("Der Projektordner %@ fehlt oder ist kein Git-Projekt.", quelle.path)), 0)
         }
         guard let fern = git(quelle, ["remote", "get-url", "origin"]).text, !fern.isEmpty else {
-            return (.fehler("Das Projekt ist noch mit keinem GitHub-Projekt verbunden (origin fehlt)."), 0)
+            return (.fehler(L("Das Projekt ist noch mit keinem GitHub-Projekt verbunden (origin fehlt).")), 0)
         }
         let holen = git(quelle, ["fetch", "--quiet", "--no-tags", "origin", zweig], zeit: 60)
         guard holen.ok else {
             return (.fehler(holen.zeitAus
-                ? "GitHub antwortet nicht. Später noch einmal versuchen."
-                : "GitHub ist nicht erreichbar. Gibt es Internet, und bist du bei GitHub angemeldet (gh auth login)?"), 0)
+                ? L("GitHub antwortet nicht. Später noch einmal versuchen.")
+                : L("GitHub ist nicht erreichbar. Gibt es Internet, und bist du bei GitHub angemeldet (gh auth login)?")), 0)
         }
         let ziel = "origin/\(zweig)"
         // Commits im Projekt, die noch nicht auf GitHub sind
@@ -106,7 +106,7 @@ final class NischeUpdate: ObservableObject {
         if ausRelease { return releaseInstallieren(still: false) }
         guard let quelle, zustand != .baut else { return }
         zustand = .baut
-        schritt = "Lädt von GitHub"
+        schritt = L("Lädt von GitHub")
         let log = FileManager.default.temporaryDirectory.appendingPathComponent("nische-build.log")
         Task.detached {
             if let fehler = Self.vorspulen(quelle) {
@@ -117,7 +117,7 @@ final class NischeUpdate: ObservableObject {
                 }
                 return
             }
-            await MainActor.run { self.schritt = "Wird gebaut" }
+            await MainActor.run { self.schritt = L("Wird gebaut") }
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/zsh")
             p.arguments = ["-lc", "./build.sh > \"\(log.path)\" 2>&1"]
@@ -128,7 +128,7 @@ final class NischeUpdate: ObservableObject {
                 Probe.logAnywhere("update: " + "Bauen \(ok ? "fertig, Neustart" : "fehlgeschlagen")")
                 self.schritt = ""
                 guard ok else {
-                    self.zustand = .fehler("Bauen hat nicht geklappt. Das Protokoll liegt in \(log.path).")
+                    self.zustand = .fehler(L("Bauen hat nicht geklappt. Das Protokoll liegt in %@.", log.path))
                     return
                 }
                 // Neue App nach dem Beenden starten
@@ -147,21 +147,21 @@ final class NischeUpdate: ObservableObject {
     /// Commits und nicht committete Änderungen bleiben unangetastet. Gibt eine Fehlermeldung zurück oder nil.
     nonisolated private static func vorspulen(_ quelle: URL) -> String? {
         let holen = git(quelle, ["fetch", "--quiet", "--no-tags", "origin", zweig], zeit: 90)
-        guard holen.ok else { return "GitHub ist nicht erreichbar. Gibt es Internet, und bist du bei GitHub angemeldet?" }
+        guard holen.ok else { return L("GitHub ist nicht erreichbar. Gibt es Internet, und bist du bei GitHub angemeldet?") }
         let ziel = "origin/\(zweig)"
         guard let aktuellerZweig = git(quelle, ["rev-parse", "--abbrev-ref", "HEAD"]).text, aktuellerZweig == zweig else {
-            return "Das Projekt steht nicht auf dem Zweig \(zweig). Bitte erst zurückwechseln."
+            return L("Das Projekt steht nicht auf dem Zweig %@. Bitte erst zurückwechseln.", zweig)
         }
         // Projekt hat GitHub schon (gleich oder weiter): nichts zu holen, nur bauen
         if git(quelle, ["merge-base", "--is-ancestor", ziel, "HEAD"]).ok { return nil }
         // Projekt und GitHub sind auseinandergelaufen: nicht selbst zusammenführen
         guard git(quelle, ["merge-base", "--is-ancestor", "HEAD", ziel]).ok else {
-            return "Im Projekt liegen Commits, die nicht auf GitHub sind, und auf GitHub gibt es neue. Das muss erst zusammengeführt werden (git pull), dann noch einmal aktualisieren."
+            return L("Im Projekt liegen Commits, die nicht auf GitHub sind, und auf GitHub gibt es neue. Das muss erst zusammengeführt werden (git pull), dann noch einmal aktualisieren.")
         }
         let spulen = git(quelle, ["merge", "--ff-only", "--quiet", ziel], zeit: 300)
         guard spulen.ok else {
-            if spulen.zeitAus { return "Git hat beim Vorspulen nicht geantwortet (hängt iCloud?). Im Projektordner „git status“ prüfen." }
-            return "Im Projekt gibt es nicht gespeicherte Änderungen an Dateien, die das Update auch ändert. Erst committen, dann noch einmal aktualisieren."
+            if spulen.zeitAus { return L("Git hat beim Vorspulen nicht geantwortet (hängt iCloud?). Im Projektordner „git status“ prüfen.") }
+            return L("Im Projekt gibt es nicht gespeicherte Änderungen an Dateien, die das Update auch ändert. Erst committen, dann noch einmal aktualisieren.")
         }
         return nil
     }
@@ -219,7 +219,7 @@ final class NischeUpdate: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let gefunden else {
                         Probe.log("update: Release-Suche ohne Ergebnis")
-                        self.zustand = still ? vorher : .fehler("GitHub ist nicht erreichbar. Später noch einmal versuchen.")
+                        self.zustand = still ? vorher : .fehler(L("GitHub ist nicht erreichbar. Später noch einmal versuchen."))
                         return
                     }
                     let neuer = Self.istNeuer(gefunden.version, gefunden.build, als: self.version, self.build)
@@ -297,13 +297,13 @@ final class NischeUpdate: ObservableObject {
             zustand = still ? .unbekannt : .fehler(text)
         }
         if ziel.path.contains("/AppTranslocation/") || ziel.path.hasPrefix("/Volumes/") {
-            return scheitern("Nische läuft gerade direkt aus dem Download. Zieh Nische zuerst in den Ordner „Programme“ und starte es von dort.")
+            return scheitern(L("Nische läuft gerade direkt aus dem Download. Zieh Nische zuerst in den Ordner „Programme“ und starte es von dort."))
         }
         guard FileManager.default.isWritableFile(atPath: ziel.deletingLastPathComponent().path) else {
-            return scheitern("Keine Schreibrechte im Ordner „\(ziel.deletingLastPathComponent().lastPathComponent)“.")
+            return scheitern(L("Keine Schreibrechte im Ordner „%@“.", ziel.deletingLastPathComponent().lastPathComponent))
         }
         zustand = .baut
-        schritt = "Wird geladen"
+        schritt = L("Wird geladen")
         URLSession.shared.downloadTask(with: ausgabe.dmg) { ort, _, fehler in
             // Die geladene Datei gibt es nur bis zum Ende dieses Aufrufs: gleich hier weiterarbeiten
             let ergebnis: String? = {
@@ -321,7 +321,7 @@ final class NischeUpdate: ObservableObject {
                 MainActor.assumeIsolated {
                     if let ergebnis { return scheitern(ergebnis) }
                     Probe.log("update: \(ausgabe.version) (\(ausgabe.build)) eingesetzt, Neustart")
-                    self.schritt = "Startet neu"
+                    self.schritt = L("Startet neu")
                     // Neue App starten, sobald diese hier wirklich beendet ist
                     let neu = Process()
                     neu.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -336,34 +336,34 @@ final class NischeUpdate: ObservableObject {
 
     /// Prüft die DMG und tauscht die App aus. Gibt eine Fehlermeldung zurück oder nil. Läuft im Hintergrund.
     nonisolated private static func einsetzen(dmg: URL, arbeit: URL, ziel: URL, summe: String) -> String? {
-        guard sha256(dmg) == summe else { return "Die Prüfsumme der DMG stimmt nicht." }
+        guard sha256(dmg) == summe else { return L("Die Prüfsumme der DMG stimmt nicht.") }
         let ort = arbeit.appendingPathComponent("mnt", isDirectory: true)
         try? FileManager.default.createDirectory(at: ort, withIntermediateDirectories: true)
         guard werkzeug("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", ort.path]) else {
-            return "Die DMG ließ sich nicht öffnen."
+            return L("Die DMG ließ sich nicht öffnen.")
         }
         defer { _ = werkzeug("/usr/bin/hdiutil", ["detach", ort.path, "-force"]) }
         guard let app = (try? FileManager.default.contentsOfDirectory(at: ort, includingPropertiesForKeys: nil))?
-            .first(where: { $0.pathExtension == "app" }) else { return "In der DMG ist keine App." }
+            .first(where: { $0.pathExtension == "app" }) else { return L("In der DMG ist keine App.") }
         // Dieselbe App (gleiche Kennung) mit derselben Unterschrift wie die laufende
         guard let id = Bundle(url: app)?.bundleIdentifier, id == Bundle.main.bundleIdentifier, gleicheSignatur(app) else {
-            return "Der Download ließ sich nicht prüfen (andere Signatur)."
+            return L("Der Download ließ sich nicht prüfen (andere Signatur).")
         }
         let ordner = ziel.deletingLastPathComponent()
         let neu = ordner.appendingPathComponent(neueFassung), alt = ordner.appendingPathComponent(alteFassung)
         try? FileManager.default.removeItem(at: neu)
-        guard werkzeug("/usr/bin/ditto", [app.path, neu.path]) else { return "Keine Schreibrechte im Ordner „\(ordner.lastPathComponent)“." }
+        guard werkzeug("/usr/bin/ditto", [app.path, neu.path]) else { return L("Keine Schreibrechte im Ordner „%@“.", ordner.lastPathComponent) }
         // Austausch, noch während Nische läuft: Das laufende Programm ist schon geladen, und ein Fehler lässt sich
         // hier noch melden und rückgängig machen. Die alte Fassung bleibt bis nach dem nächsten Start daneben liegen.
         try? FileManager.default.removeItem(at: alt)
         do { try FileManager.default.moveItem(at: ziel, to: alt) } catch {
             try? FileManager.default.removeItem(at: neu)
-            return "Nische ließ sich nicht ersetzen."
+            return L("Nische ließ sich nicht ersetzen.")
         }
         do { try FileManager.default.moveItem(at: neu, to: ziel) } catch {
             try? FileManager.default.moveItem(at: alt, to: ziel)
             try? FileManager.default.removeItem(at: neu)
-            return "Nische ließ sich nicht ersetzen."
+            return L("Nische ließ sich nicht ersetzen.")
         }
         _ = werkzeug("/usr/bin/xattr", ["-dr", "com.apple.quarantine", ziel.path])
         return nil
@@ -472,13 +472,13 @@ struct UeberPane: View {
 
     var body: some View {
         SettingsPage {
-            SettingsSection("Softwareupdate", note: hinweis) {
+            SettingsSection(L("Softwareupdate"), note: hinweis) {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage ?? NSImage())
                         .resizable()
                         .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Nische").font(.system(size: 15, weight: .semibold))
+                        Text(L("Nische")).font(.system(size: 15, weight: .semibold))
                         Text(update.ausRelease && update.build > 0 ? "Version \(update.version) (\(update.build))" : "Version \(update.version)")
                             .foregroundStyle(.secondary)
                         if !update.commit.isEmpty {
@@ -488,7 +488,7 @@ struct UeberPane: View {
                                 .textSelection(.enabled)
                         }
                         if !update.gebaut.isEmpty {
-                            Text("Gebaut am \(update.gebaut) Uhr")
+                            Text(L("Gebaut am %@ Uhr", update.gebaut))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.tertiary)
                         }
@@ -497,18 +497,18 @@ struct UeberPane: View {
                 }
                 .padding(.horizontal, SettingsTheme.rowPadding)
                 .padding(.vertical, 12)
-                SettingsRow("Updates") { knopf.fixedSize() }
+                SettingsRow(L("Updates")) { knopf.fixedSize() }
                 if update.ausRelease {
-                    ToggleRow("Automatisch aktualisieren",
-                              info: "Nische sucht alle paar Stunden auf GitHub nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Dabei startet Nische kurz neu.",
+                    ToggleRow(L("Automatisch aktualisieren"),
+                              info: L("Nische sucht alle paar Stunden auf GitHub nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Dabei startet Nische kurz neu."),
                               isOn: $autoUpdate)
                 }
-                ToggleRow("Diagnoseprotokoll",
-                          info: "Standardmäßig aus. Hält ausführlich fest, was in Nische passiert, um Fehler zu finden. Bleibt auf diesem Mac, bis du es sicherst.",
+                ToggleRow(L("Diagnoseprotokoll"),
+                          info: L("Standardmäßig aus. Hält ausführlich fest, was in Nische passiert, um Fehler zu finden. Bleibt auf diesem Mac, bis du es sicherst."),
                           isOn: diagnose)
                 if diagnoseAn {
-                    SettingsRow("Protokolldatei") {
-                        Button("Protokoll sichern") { Diagnose.sichern() }
+                    SettingsRow(L("Protokolldatei")) {
+                        Button(L("Protokoll sichern")) { Diagnose.sichern() }
                             .buttonStyle(KlackButtonStyle())
                     }
                 }
@@ -526,13 +526,13 @@ struct UeberPane: View {
         case .baut:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text(update.schritt.isEmpty ? "Wird gebaut" : update.schritt).foregroundStyle(.secondary)
+                Text(update.schritt.isEmpty ? L("Wird gebaut") : update.schritt).foregroundStyle(.secondary)
             }
         case .neu, .neueVersion:
-            Button("Aktualisieren") { update.aktualisieren() }
+            Button(L("Aktualisieren")) { update.aktualisieren() }
                 .buttonStyle(KlackButtonStyle(prominent: true))
         default:
-            Button("Nach Updates suchen") { update.suchen() }
+            Button(L("Nach Updates suchen")) { update.suchen() }
                 .buttonStyle(KlackButtonStyle())
         }
     }
@@ -540,19 +540,19 @@ struct UeberPane: View {
     private var hinweis: String {
         let text: String
         switch update.zustand {
-        case .aktuell: text = "Nische ist aktuell."
+        case .aktuell: text = L("Nische ist aktuell.")
         case .neu(let n, let c, let betreff, let autor):
-            let wer = autor.isEmpty ? "" : " von \(autor)"
-            text = (n == 1 ? "Eine neue Änderung" : "\(n) neue Änderungen") + " auf GitHub, zuletzt \(c)\(wer): „\(betreff)“. Aktualisieren holt sie, baut Nische neu (etwa eine Minute) und startet es wieder."
-        case .neueVersion(let v): text = "Version \(v) ist da. Aktualisieren lädt sie von GitHub, ersetzt Nische und startet es wieder."
-        case .baut where update.ausRelease: text = "Nische lädt die neue Version und startet danach von selbst."
-        case .baut: text = "Nische holt den Stand von GitHub, baut neu und startet danach von selbst."
+            let wer = autor.isEmpty ? "" : L(" von %@", autor)
+            text = (n == 1 ? L("Eine neue Änderung") : L("%@ neue Änderungen", n)) + L(" auf GitHub, zuletzt %@%@: „%@“. Aktualisieren holt sie, baut Nische neu (etwa eine Minute) und startet es wieder.", c, wer, betreff)
+        case .neueVersion(let v): text = L("Version %@ ist da. Aktualisieren lädt sie von GitHub, ersetzt Nische und startet es wieder.", v)
+        case .baut where update.ausRelease: text = L("Nische lädt die neue Version und startet danach von selbst.")
+        case .baut: text = L("Nische holt den Stand von GitHub, baut neu und startet danach von selbst.")
         case .fehler(let f): text = f
-        default: text = update.ausRelease ? "Neue Versionen kommen von GitHub." : "Neue Versionen kommen vom gemeinsamen Projekt auf GitHub."
+        default: text = update.ausRelease ? L("Neue Versionen kommen von GitHub.") : L("Neue Versionen kommen vom gemeinsamen Projekt auf GitHub.")
         }
         let n = update.nichtHochgeladen
         guard n > 0 else { return text }
-        return text + (n == 1 ? " Ein Commit im Projekt ist noch nicht auf GitHub (git push)." : " \(n) Commits im Projekt sind noch nicht auf GitHub (git push).")
+        return text + (n == 1 ? L(" Ein Commit im Projekt ist noch nicht auf GitHub (git push).") : L(" %@ Commits im Projekt sind noch nicht auf GitHub (git push).", n))
     }
 
 }

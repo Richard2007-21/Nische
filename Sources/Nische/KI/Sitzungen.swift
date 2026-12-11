@@ -10,7 +10,7 @@ enum TerminalSitzungen {
     static let praefix = "term:"
     /// Die laufende App selbst, egal wo sie liegt (Programme-Ordner oder anderswo)
     static let programm = Bundle.main.executablePath ?? "/Applications/Nische.app/Contents/MacOS/Nische"
-    static let ereignisse = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"]
+    static let ereignisse = ["UserPromptSubmit", "PreToolUse", "PostToolUse", L("Notification"), L("Stop"), "SessionEnd"]
 
     /// Aufruf als Hook: Ereignis von stdin lesen und den Stand der Sitzung schreiben. Keine Ausgabe,
     /// sonst landet sie im Chat. In T3 gestartete Sitzungen zeigt Nische schon aus T3s Datenbank.
@@ -221,12 +221,12 @@ enum DateiSitzungen {
         // Codex CLI und Codex-App, ein Ordner je Tag (nur heute und gestern ansehen, siehe dateien())
         Quelle(anbieter: .codex, praefix: "codex:", wurzel: ".codex/sessions", muster: ["*.jsonl"], ruhe: 12, app: "com.openai.codex"),
         Quelle(anbieter: .gemini, praefix: "gemini:", wurzel: ".gemini/tmp", muster: ["*", "chats", "*.json"]),
-        Quelle(anbieter: .andere(name: "Antigravity"), praefix: "agy:", wurzel: ".gemini/antigravity/conversations", muster: ["*"]),
-        Quelle(anbieter: .andere(name: "Qwen Code"), praefix: "qwen:", wurzel: ".qwen/tmp", muster: ["*", "chats", "*.json"]),
+        Quelle(anbieter: .andere(name: L("Antigravity")), praefix: "agy:", wurzel: ".gemini/antigravity/conversations", muster: ["*"]),
+        Quelle(anbieter: .andere(name: L("Qwen Code")), praefix: "qwen:", wurzel: ".qwen/tmp", muster: ["*", "chats", "*.json"]),
         Quelle(anbieter: .opencode, praefix: "opencode:", wurzel: ".local/share/opencode/storage/message", muster: ["*"]),
         Quelle(anbieter: .copilot, praefix: "copilot:", wurzel: ".copilot/session-state", muster: ["*"]),
         Quelle(anbieter: .cursor, praefix: "cursor:", wurzel: ".cursor/chats", muster: ["*", "*"]),
-        Quelle(anbieter: .andere(name: "Droid"), praefix: "droid:", wurzel: ".factory/sessions", muster: ["*"]),
+        Quelle(anbieter: .andere(name: L("Droid")), praefix: "droid:", wurzel: ".factory/sessions", muster: ["*"]),
         Quelle(anbieter: .goose, praefix: "goose:", wurzel: ".local/share/goose/sessions", muster: ["*"]),
     ]
 

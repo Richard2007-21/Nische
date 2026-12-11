@@ -362,7 +362,7 @@ final class AgentMonitor: ObservableObject {
             var id = IOPMAssertionID(0)
             if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
                                            IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                           "Nische: ein KI-Chat arbeitet" as CFString, &id) == kIOReturnSuccess { awake = id }
+                                           L("Nische: ein KI-Chat arbeitet") as CFString, &id) == kIOReturnSuccess { awake = id }
         } else if !want, let id = awake {
             IOPMAssertionRelease(id); awake = nil
         }

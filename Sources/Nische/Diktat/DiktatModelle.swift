@@ -27,7 +27,7 @@ struct DiktatModell: Identifiable, Codable, Equatable {
     var adresse: URL { url.flatMap { URL(string: $0) } ?? URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)/\(datei)")! }
     /// Zeile unter dem Namen
     var zeile: String {
-        if eigen { return groesse > 0 ? "Eigenes Modell · \(groesseText)" : "Eigenes Modell" }
+        if eigen { return groesse > 0 ? "Eigenes Modell · \(groesseText)" : L("Eigenes Modell") }
         return "\(groesseText) · \(sprachenText)"
     }
     var groesseText: String {
@@ -35,8 +35,8 @@ struct DiktatModell: Identifiable, Codable, Equatable {
                                  : "\(Int((Double(groesse) / 1e6).rounded())) MB"
     }
     var sprachenText: String {
-        if sprachen.count == 1 { return sprachen[0] == "en" ? "nur Englisch" : "nur \(sprachen[0].uppercased())" }
-        return "\(sprachen.count) Sprachen" + (kannDeutsch ? ", auch Deutsch" : ", kein Deutsch")
+        if sprachen.count == 1 { return sprachen[0] == "en" ? L("nur Englisch") : L("nur %@", sprachen[0].uppercased()) }
+        return "\(sprachen.count) Sprachen" + (kannDeutsch ? ", auch Deutsch" : L(", kein Deutsch"))
     }
 }
 
@@ -109,13 +109,13 @@ final class DiktatModelle: NSObject, ObservableObject {
         var text = eingabe.trimmingCharacters(in: .whitespacesAndNewlines)
         // Hugging Face: Seite der Datei („blob“) → die Datei selbst („resolve“)
         if text.contains("huggingface.co/") { text = text.replacingOccurrences(of: "/blob/", with: "/resolve/") }
-        guard let u = URL(string: text), u.scheme == "https", let host = u.host, !host.isEmpty else { return "Das ist kein Link (https://…)." }
-        guard u.pathExtension.lowercased() == "gguf" else { return "Der Link muss auf eine GGUF-Datei zeigen (endet auf .gguf)." }
+        guard let u = URL(string: text), u.scheme == "https", let host = u.host, !host.isEmpty else { return L("Das ist kein Link (https://…).") }
+        guard u.pathExtension.lowercased() == "gguf" else { return L("Der Link muss auf eine GGUF-Datei zeigen (endet auf .gguf).") }
         let name = u.deletingPathExtension().lastPathComponent
         let kennung = "eigen-" + String(name.lowercased().map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? $0 : "-" })
         // Schon bekannt (Katalog oder früher hinzugefügt): dieses laden
         if let da = alle.first(where: { $0.id == kennung || $0.adresse == u }) {
-            if istDa(da) { return "Dieses Modell ist schon da." }
+            if istDa(da) { return L("Dieses Modell ist schon da.") }
             laden(da)
             return nil
         }
@@ -249,7 +249,7 @@ extension DiktatModelle: URLSessionDownloadDelegate {
         let teil = Self.ordner.appendingPathComponent(id + ".teil")
         var problem: String?
         if status != 200 {
-            problem = "Server antwortet mit \(status)"
+            problem = L("Server antwortet mit %@", status)
         } else {
             do {
                 try FileManager.default.createDirectory(at: Self.ordner, withIntermediateDirectories: true)
@@ -269,7 +269,7 @@ extension DiktatModelle: URLSessionDownloadDelegate {
                 DispatchQueue.main.async {
                     guard stimmt else {
                         try? FileManager.default.removeItem(at: teil)
-                        self.fertig(id, fehler: m.eigen ? "Das ist keine GGUF-Datei." : "Datei beschädigt (Prüfsumme stimmt nicht), bitte noch einmal laden")
+                        self.fertig(id, fehler: m.eigen ? L("Das ist keine GGUF-Datei.") : L("Datei beschädigt (Prüfsumme stimmt nicht), bitte noch einmal laden"))
                         return
                     }
                     try? FileManager.default.removeItem(at: ziel)
@@ -284,7 +284,7 @@ extension DiktatModelle: URLSessionDownloadDelegate {
                             self.fertig(id, fehler: nil)
                         } else {
                             try? FileManager.default.removeItem(at: ziel)
-                            self.fertig(id, fehler: "Nische kann diese Datei nicht als Sprachmodell lesen.")
+                            self.fertig(id, fehler: L("Nische kann diese Datei nicht als Sprachmodell lesen."))
                         }
                     }
                 }

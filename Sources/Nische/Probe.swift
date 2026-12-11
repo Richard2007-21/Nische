@@ -68,7 +68,7 @@ enum Probe {
         case "laden":
             // „laden:<Prozent>“, Farbe wie die echte Meldung (Stromsparmodus gelb, wenig Akku rot)
             let level = p.count > 1 ? Int(p[1]) ?? 64 : 64
-            model.showNotice(Notice(symbol: "bolt.fill", label: "Laden", tint: BatteryWatcher.farbe(level: level, sonst: NotchFarbe.iosGruen),
+            model.showNotice(Notice(symbol: "bolt.fill", label: L("Laden"), tint: BatteryWatcher.farbe(level: level, sonst: NotchFarbe.iosGruen),
                                     trailing: .battery(level: level, charging: true)), duration: 3)
         case "titel": model.trackChanged()
         case "leer": model.media.probeLeeren()
@@ -115,7 +115,7 @@ enum Probe {
                 break
             }
             // „fokus:an“ / „fokus:aus“: Meldung wie beim Umschalten (Nicht stören)
-            let f = FokusWaechter.Fokus(name: "Nicht stören", kennung: "com.apple.donotdisturb.mode.default", symbol: "moon.fill",
+            let f = FokusWaechter.Fokus(name: L("Nicht stören"), kennung: "com.apple.donotdisturb.mode.default", symbol: "moon.fill",
                                          farbe: FokusWaechter.farbe("systemIndigoColor"))
             model.showNotice(FokusWaechter.meldung(f, an: p.count > 1 && p[1] == "an"), duration: 3)
         case "sperre":
@@ -126,7 +126,7 @@ enum Probe {
             // (prüft die Quelle „eigene App“); ohne Titel: nichts läuft
             if p.count > 1 {
                 model.media.probeSystem(["bundleIdentifier": p[1], "title": p.count > 2 ? p[2].replacingOccurrences(of: "_", with: " ") : "",
-                                         "artist": p.count > 3 ? p[3].replacingOccurrences(of: "_", with: " ") : "Probe", "playing": true, "duration": 200.0, "elapsedTime": 10.0])
+                                         "artist": p.count > 3 ? p[3].replacingOccurrences(of: "_", with: " ") : L("Probe"), "playing": true, "duration": 200.0, "elapsedTime": 10.0])
                 Probe.log("jetztlaeuft von \(p[1]): gezeigt=\(model.media.track.map { "\($0.title) (\($0.bundleID))" } ?? "nichts") quelle=\(Pref.string(Pref.mediaSource))")
             }
         case "klinke":

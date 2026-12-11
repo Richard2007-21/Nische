@@ -391,7 +391,7 @@ struct DemoPeekView: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "eye.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4))
-            Text("Demo").font(.system(size: 13.4, weight: .medium)).foregroundStyle(Color(white: 0.68))
+            Text(L("Demo")).font(.system(size: 13.4, weight: .medium)).foregroundStyle(Color(white: 0.68))
         }
         .lineLimit(1)
         .frame(width: width)
@@ -428,7 +428,7 @@ struct HUDCompactView: View {
                     .frame(width: 22.5)
                     .animation(.easeInOut(duration: 0.25), value: symbol)
                 if !Pref.bool(Pref.hudHideLabel) {
-                    Text(state.kind == .volume ? "Ton" : "Display")
+                    Text(state.kind == .volume ? L("Ton") : L("Display"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                 }
@@ -582,7 +582,7 @@ struct ExpandedView: View {
                 LeererPlayer(media: media, notch: model.notchSize)
             }
         case .ai where agents.relevant.isEmpty:
-            LeereSeite(symbol: "text.bubble", text: "Keine KI aktiv", notch: model.notchSize)
+            LeereSeite(symbol: "text.bubble", text: L("Keine KI aktiv"), notch: model.notchSize)
         case .ai:
             AgentListView(chats: agents.relevant, agents: agents)
                 .padding(.top, model.notchSize.height + 4)
@@ -610,7 +610,7 @@ struct ExpandedView: View {
             CalendarIdleView(calendar: model.calendar, notch: model.notchSize)
         case .rest:
             VStack(spacing: 5) {
-                Text("Nichts läuft")
+                Text(L("Nichts läuft"))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
             }
@@ -657,7 +657,7 @@ struct LeererPlayer: View {
                     .frame(width: 55.5, height: 55.5)
                     .offset(y: -14.5)
                     .frame(width: 55.5, height: 44, alignment: .top)
-                Text("Nichts läuft")
+                Text(L("Nichts läuft"))
                     .font(.system(size: 13.8, weight: .medium))
                     .foregroundStyle(Color(white: 0.36))
                     .padding(.leading, 17)
@@ -824,7 +824,7 @@ struct ControlsRow: View {
 
     private func rateText(_ r: Double) -> String {
         let f = NumberFormatter()
-        f.locale = Locale(identifier: "de_DE"); f.minimumFractionDigits = 0; f.maximumFractionDigits = 2
+        f.locale = Sprache.locale; f.minimumFractionDigits = 0; f.maximumFractionDigits = 2
         return (f.string(from: NSNumber(value: r)) ?? "1") + "×"
     }
 
@@ -964,7 +964,7 @@ struct ExplicitZeichen: View {
             .frame(width: 13, height: 13)
             .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color(white: 0.56)))
             .padding(.top, 1)
-            .accessibilityLabel("Explicit")
+            .accessibilityLabel(L("Explicit"))
     }
 }
 
@@ -1174,10 +1174,10 @@ struct NotchMenu: View {
             let aus = model.ausgeblendet.contains(id)
             Button("\(Funktionen.name(id)) \(aus ? "einblenden" : "ausblenden")") { model.ausblendenUmschalten(id) }
         }
-        Button("Einstellungen …") { AppDelegate.shared?.openSettings() }
+        Button(L("Einstellungen …")) { AppDelegate.shared?.openSettings() }
             .keyboardShortcut(",", modifiers: .command)
         Divider()
-        Button("Nische beenden") { NSApp.terminate(nil) }
+        Button(L("Nische beenden")) { NSApp.terminate(nil) }
             .keyboardShortcut("q", modifiers: .command)
     }
 }

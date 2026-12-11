@@ -127,15 +127,15 @@ final class KalenderWetter: ObservableObject {
     /// WMO-Wettercode → Symbol und Wort (Symbol und Zustand, z. B. Mond mit Sternen und „Klar“)
     static func lage(_ code: Int, tag: Bool) -> Lage {
         switch code {
-        case 0: Lage(symbol: tag ? "sun.max.fill" : "moon.stars.fill", text: "Klar")
-        case 1, 2: Lage(symbol: tag ? "cloud.sun.fill" : "cloud.moon.fill", text: code == 1 ? "Überwiegend klar" : "Teils bewölkt")
-        case 3: Lage(symbol: "cloud.fill", text: "Bewölkt")
-        case 45, 48: Lage(symbol: "cloud.fog.fill", text: "Nebel")
-        case 51...57: Lage(symbol: "cloud.drizzle.fill", text: "Nieselregen")
-        case 61...67, 80...82: Lage(symbol: "cloud.rain.fill", text: "Regen")
-        case 71...77, 85, 86: Lage(symbol: "cloud.snow.fill", text: "Schnee")
-        case 95...99: Lage(symbol: "cloud.bolt.rain.fill", text: "Gewitter")
-        default: Lage(symbol: "cloud.fill", text: "Bewölkt")
+        case 0: Lage(symbol: tag ? "sun.max.fill" : "moon.stars.fill", text: L("Klar"))
+        case 1, 2: Lage(symbol: tag ? "cloud.sun.fill" : "cloud.moon.fill", text: code == 1 ? L("Überwiegend klar") : L("Teils bewölkt"))
+        case 3: Lage(symbol: "cloud.fill", text: L("Bewölkt"))
+        case 45, 48: Lage(symbol: "cloud.fog.fill", text: L("Nebel"))
+        case 51...57: Lage(symbol: "cloud.drizzle.fill", text: L("Nieselregen"))
+        case 61...67, 80...82: Lage(symbol: "cloud.rain.fill", text: L("Regen"))
+        case 71...77, 85, 86: Lage(symbol: "cloud.snow.fill", text: L("Schnee"))
+        case 95...99: Lage(symbol: "cloud.bolt.rain.fill", text: L("Gewitter"))
+        default: Lage(symbol: "cloud.fill", text: L("Bewölkt"))
         }
     }
 }

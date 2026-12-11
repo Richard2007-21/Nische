@@ -89,7 +89,7 @@ final class TrackpadActuator {
 
         var service = IOIteratorNext(iterator)
         while service != 0 {
-            if let value = IORegistryEntryCreateCFProperty(service, "Multitouch ID" as CFString,
+            if let value = IORegistryEntryCreateCFProperty(service, L("Multitouch ID") as CFString,
                                                            kCFAllocatorDefault, 0)?.takeRetainedValue(),
                let number = value as? NSNumber,
                let actuator = create(number.uint64Value)?.takeRetainedValue(),

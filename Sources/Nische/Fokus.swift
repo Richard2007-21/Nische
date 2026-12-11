@@ -200,7 +200,7 @@ final class FokusWaechter {
         let grau = Color(white: 0.45)
         return Notice(symbol: f.symbol, label: Pref.bool(Pref.focusShowName) ? f.name : "",
                       tint: an ? f.farbe : grau,
-                      trailing: .farbtext(an ? "An" : "Aus", an ? f.farbe : grau),
+                      trailing: .farbtext(an ? L("An") : L("Aus"), an ? f.farbe : grau),
                       fokus: true)
     }
 }

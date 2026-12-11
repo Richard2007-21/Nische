@@ -49,7 +49,7 @@ enum Zugeklappt {
     /// Einmal einrichten: fragt nach dem Passwort und legt die Regel an. Rückgabe: Fehlertext oder nil.
     static func einrichten() -> String? {
         let nutzer = NSUserName()
-        guard nutzer.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else { return "Unbekannter Benutzername" }
+        guard nutzer.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else { return L("Unbekannter Benutzername") }
         let inhalt = "\(nutzer) ALL=(root) NOPASSWD: \(pmset) -a disablesleep 0, \(pmset) -a disablesleep 1\\n"
         let befehl = "t=$(/usr/bin/mktemp) && /usr/bin/printf '\(inhalt)' > \"$t\" && /usr/sbin/visudo -cf \"$t\" >/dev/null"
             + " && /usr/bin/install -m 0440 -o root -g wheel \"$t\" \(regel); r=$?; /bin/rm -f \"$t\"; exit $r"
@@ -66,7 +66,7 @@ enum Zugeklappt {
         var fehler: NSDictionary?
         NSAppleScript(source: quelle)?.executeAndReturnError(&fehler)
         if let f = fehler {
-            if (f[NSAppleScript.errorNumber] as? Int) == -128 { return "Abgebrochen" }
+            if (f[NSAppleScript.errorNumber] as? Int) == -128 { return L("Abgebrochen") }
             return f[NSAppleScript.errorMessage] as? String ?? "Fehler"
         }
         return nil

@@ -105,7 +105,7 @@ final class Diktat: ObservableObject {
     @discardableResult
     private func starten() -> Bool {
         guard let modell = DiktatModelle.shared.gewaehlt, let pfad = DiktatModelle.shared.pfad(modell) else {
-            beiHinweis("mic.slash.fill", "Kein Sprachmodell")
+            beiHinweis("mic.slash.fill", L("Kein Sprachmodell"))
             return false
         }
         switch DiktatAufnahme.erlaubt {
@@ -115,7 +115,7 @@ final class Diktat: ObservableObject {
             AVCaptureDevice.requestAccess(for: .audio) { _ in }
             return false
         default:
-            beiHinweis("mic.slash.fill", "Mikrofon gesperrt")
+            beiHinweis("mic.slash.fill", L("Mikrofon gesperrt"))
             return false
         }
         // Zuerst die Anzeige: Die Notch reagiert sofort auf die Taste. Mikrofon und Sprachmodell kommen danach im
@@ -150,7 +150,7 @@ final class Diktat: ObservableObject {
                 self.tonWiederAn()
                 self.haelt = false; self.eingerastet = false
                 self.zustand = .ruhe
-                self.beiHinweis("mic.slash.fill", "Kein Mikrofon")
+                self.beiHinweis("mic.slash.fill", L("Kein Mikrofon"))
             }
         }
         // Das Modell erst laden, wenn die Notch herausgewachsen ist (gebraucht wird es erst nach dem Sprechen)
@@ -404,7 +404,7 @@ struct DiktatKuerzel: Equatable {
     }
 
     private static func name(_ code: Int) -> String {
-        let fest: [Int: String] = [49: "Leertaste", 36: "↩", 48: "⇥", 51: "⌫", 53: "esc", 76: "⌤", 117: "⌦",
+        let fest: [Int: String] = [49: L("Leertaste"), 36: "↩", 48: "⇥", 51: "⌫", 53: "esc", 76: "⌤", 117: "⌦",
                                    123: "←", 124: "→", 125: "↓", 126: "↑", 122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5",
                                    97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
                                    105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19"]

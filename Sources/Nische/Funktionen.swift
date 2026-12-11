@@ -150,11 +150,11 @@ enum Funktionen {
 
     static func name(_ id: String) -> String {
         switch id {
-        case "media": return "Musik"
+        case "media": return L("Musik")
         case "ai": return "KI"
-        case "kalender": return "Kalender"
-        case "timer": return "Timer"
-        case "download": return "Downloads"
+        case "kalender": return L("Kalender")
+        case "timer": return L("Timer")
+        case "download": return L("Downloads")
         default:
             let p = String(id.dropFirst(7))
             return PluginHost.shared.plugins.first { $0.id == p }?.manifest.name ?? p
@@ -253,8 +253,8 @@ struct FunktionenPane: View {
         SettingsPage {
             SettingsSection {
                 // Gleicher Schieber wie Weiß/Akzentfarbe statt des blauen Systemknopfs (Richard 11.12.2026)
-                SettingsRow("Reihenfolge", info: "Eigene: so wie unten sortiert, Zeilen lassen sich verschieben. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn.") {
-                    SegmentedValue(selection: $reihenfolge, options: [("eigene", "Eigene"), ("zuletzt", "Zuletzt benutzt")])
+                SettingsRow(L("Reihenfolge"), info: L("Eigene: so wie unten sortiert, Zeilen lassen sich verschieben. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn.")) {
+                    SegmentedValue(selection: $reihenfolge, options: [("eigene", L("Eigene")), ("zuletzt", L("Zuletzt benutzt"))])
                 }
             }
             SettingsSection {
@@ -325,13 +325,13 @@ struct FunktionenPane: View {
             Text(Funktionen.name(e.id)).font(.system(size: 13.5)).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
             Spacer(minLength: 4)
             Picker("", selection: binding(e.id, \.modus)) {
-                Text("Immer").tag(FunktionEintrag.Modus.immer)
-                Text("Aktiv").tag(FunktionEintrag.Modus.aktiv)
-                Text("Aus").tag(FunktionEintrag.Modus.aus)
+                Text(L("Immer")).tag(FunktionEintrag.Modus.immer)
+                Text(L("Aktiv")).tag(FunktionEintrag.Modus.aktiv)
+                Text(L("Aus")).tag(FunktionEintrag.Modus.aus)
             }
             .pickerStyle(.segmented)
             .controlSize(.small)
-            .help("Immer: Seite ist immer da. Aktiv: nur wenn gerade etwas läuft. Aus: nie.")
+            .help(L("Immer: Seite ist immer da. Aktiv: nur wenn gerade etwas läuft. Aus: nie."))
             .labelsHidden()
             .fixedSize()
             tasteKnopf(e)
@@ -356,7 +356,7 @@ struct FunktionenPane: View {
                     .strokeBorder(nimmtAuf ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .help("Taste, die diese Funktion öffnet (Zeiger über der Notch). Löschen mit ⌫.")
+        .help(L("Taste, die diese Funktion öffnet (Zeiger über der Notch). Löschen mit ⌫."))
         .background(TastenAufnahme(aktiv: nimmtAuf) { zeichen in
             aufnahme = nil
             // nil = Esc (nichts ändern), "" = ⌫ (Taste entfernen)
