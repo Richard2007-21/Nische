@@ -10,8 +10,12 @@
 # Woher das Zertifikat kommt (der Reihe nach):
 # 1. GitHub Actions: Geheimnisse NISCHE_SIGNING_P12 (Base64 der .p12) und NISCHE_SIGNING_PASSWORD. Es wird in
 #    einen eigenen Schlüsselbund nur für diesen Lauf geladen. Das Zertifikat heißt „Nische Signatur“.
-# 2. Auf dem eigenen Mac: Identität aus dem Schlüsselbund (NISCHE_SIGN_ID, sonst „BarDrop Signatur“).
-# 3. Sonst ad hoc.
+# 2. Auf dem eigenen Mac mit der Datei der Signatur (Ordner NISCHE_SIGNATUR_ORDNER, sonst
+#    ~/Desktop/Ki/Nische-GitHub/Signatur mit Nische-Signatur.p12 und NISCHE_SIGNING_PASSWORD.txt): wie 1, also
+#    dieselbe Signatur wie die DMG von GitHub. Sonst bekäme jeder Wechsel zwischen eigenem Bau und GitHub-Fassung
+#    für macOS eine andere App, und die Bedienungshilfen müssten jedes Mal neu erlaubt werden (11.12.2026).
+# 3. Identität aus dem Schlüsselbund (NISCHE_SIGN_ID, sonst „BarDrop Signatur“).
+# 4. Sonst ad hoc.
 #
 # Der geheime Schlüssel gehört nie ins Repository und nie in den geteilten iCloud-Ordner: Wer ihn hat, könnte Apps
 # bauen, die macOS (und das Update von Nische) für Nische hält.
@@ -41,6 +45,11 @@ cleanup() {
 trap cleanup EXIT
 
 LOCAL_ID="${NISCHE_SIGN_ID:-BarDrop Signatur}"
+ORDNER="${NISCHE_SIGNATUR_ORDNER:-$HOME/Desktop/Ki/Nische-GitHub/Signatur}"
+if [ -z "${NISCHE_SIGNING_P12:-}" ] && [ -f "$ORDNER/Nische-Signatur.p12" ] && [ -f "$ORDNER/NISCHE_SIGNING_PASSWORD.txt" ]; then
+  NISCHE_SIGNING_P12="$(base64 < "$ORDNER/Nische-Signatur.p12")"
+  NISCHE_SIGNING_PASSWORD="$(tr -d '\n' < "$ORDNER/NISCHE_SIGNING_PASSWORD.txt")"
+fi
 if [ -n "${NISCHE_SIGNING_P12:-}" ] && [ -n "${NISCHE_SIGNING_PASSWORD:-}" ]; then
   TEMP_KEYCHAIN="${RUNNER_TEMP:-$(mktemp -d)}/nische-signing.keychain-db"
   KEYCHAIN_PASSWORD="$(uuidgen)"

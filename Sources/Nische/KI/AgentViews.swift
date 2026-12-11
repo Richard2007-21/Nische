@@ -139,11 +139,13 @@ struct AnbieterSymbol: View {
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-            // Gemini in seinen Farben wie das echte Zeichen (oben rot, links gelb, unten grün, rechts blau)
-            if a == .gemini, farbe == .standard {
-                AngularGradient(colors: [Self.blau, Self.gruen, Self.gelb, Self.rot, Self.blau], center: .center)
+            // Gemini in seinen Farben, nach dem Bild, das Richard geschickt hat (11.12.2026)
+            if a == .gemini, farbe == .standard, let bunt = Self.geminiFarbig {
+                Image(nsImage: bunt)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
                     .frame(width: size, height: size)
-                    .mask(form)
             } else {
                 form.foregroundStyle(farbe == .weiss ? .white : farbe == .ki ? a.farbe : a.zeichenFarbe)
             }
@@ -157,10 +159,8 @@ struct AnbieterSymbol: View {
         }
     }
 
-    private static let blau = Color(red: 0.26, green: 0.52, blue: 0.96)
-    private static let gruen = Color(red: 0.2, green: 0.66, blue: 0.33)
-    private static let gelb = Color(red: 0.98, green: 0.74, blue: 0.02)
-    private static let rot = Color(red: 0.92, green: 0.26, blue: 0.21)
+    @MainActor private static let geminiFarbig: NSImage? =
+        Bundle.main.url(forResource: "gemini-farbig", withExtension: "png", subdirectory: "KI-Zeichen").flatMap(NSImage.init(contentsOf:))
 
     /// Datei in `Resources/KI-Zeichen` (ohne Endung); nil: kein Zeichen, dann der Anfangsbuchstabe
     static func datei(_ a: Anbieter) -> String? {
