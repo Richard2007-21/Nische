@@ -22,14 +22,10 @@ enum Activity: Equatable {
 
 enum Motion {
     /// Tempo aus Allgemein → Animationen. Richard 10.12.2026: Die Stufe bestimmt nur das Tempo, die Bewegung bleibt
-    /// in allen Stufen gleich weich wie bei Alcove. Weich = langsamer, Schnell = wie Alcove, Sofort = sehr flott
-    /// (vorher ganz ohne Animation, das sprang).
+    /// in allen Stufen gleich weich wie bei Alcove. Weich = langsamer, Schnell = wie Alcove. Richard 11.12.2026: „Sofort“
+    /// gibt es nicht mehr; wer es noch gespeichert hat, bekommt Schnell.
     static var faktor: Double {
-        switch Pref.string(Pref.animationTempo) {
-        case "smooth": 1.4
-        case "instant": 0.45
-        default: 1
-        }
+        Pref.string(Pref.animationTempo) == "smooth" ? 1.4 : 1
     }
 
     /// Für `.transaction` an der Wurzel der Notch: gilt so für jede Animation darunter (nicht für die Einstellungen)

@@ -103,7 +103,7 @@ enum Pref {
     static let enableVolume = "enableVolume"
     static let enableBrightness = "enableBrightness"
     static let hudShowPercentage = "hudShowPercentage"
-    /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer), "fast" (wie Alcove), "instant" (sehr flott, aber weich)
+    /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer) oder "fast" (wie Alcove); ein altes "instant" zählt als "fast"
     static let animationTempo = "animationTempo"
 
     // KI

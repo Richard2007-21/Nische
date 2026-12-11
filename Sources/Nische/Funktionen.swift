@@ -252,21 +252,10 @@ struct FunktionenPane: View {
     var body: some View {
         SettingsPage {
             SettingsSection {
-                HStack {
-                    Text("Reihenfolge").font(.system(size: 13.5))
-                    Spacer(minLength: 8)
-                    Picker("", selection: $reihenfolge) {
-                        Text("Eigene").tag("eigene")
-                        Text("Zuletzt benutzt").tag("zuletzt")
-                    }
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .labelsHidden()
-                    .fixedSize()
-                    .help("Eigene: so wie unten sortiert, Zeilen lassen sich verschieben. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn.")
+                // Gleicher Schieber wie Weiß/Akzentfarbe statt des blauen Systemknopfs (Richard 11.12.2026)
+                SettingsRow("Reihenfolge", info: "Eigene: so wie unten sortiert, Zeilen lassen sich verschieben. Zuletzt benutzt: die zuletzt geöffnete Funktion kommt nach vorn.") {
+                    SegmentedValue(selection: $reihenfolge, options: [("eigene", "Eigene"), ("zuletzt", "Zuletzt benutzt")])
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
             }
             SettingsSection {
                 // Eigenes Verschieben (Richard 09.12.2026): Die ganze Zeile hebt sich an und folgt der Maus,

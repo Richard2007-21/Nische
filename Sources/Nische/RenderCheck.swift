@@ -127,7 +127,8 @@ enum RenderCheck {
             SettingsNavigation.shared.pane = pane
             let host = NSHostingView(rootView: SettingsRoot().background(Color(white: 0.16)))
             host.appearance = NSAppearance(named: .darkAqua)
-            host.frame = NSRect(x: 0, y: 0, width: 660, height: 560)
+            // Höher zeichnen, um lange Seiten ganz zu sehen: Nische --render <Ordner> -renderHoehe 1400
+            host.frame = NSRect(x: 0, y: 0, width: 660, height: max(560, UserDefaults.standard.double(forKey: "renderHoehe")))
             let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             win.contentView = host
             host.layoutSubtreeIfNeeded()

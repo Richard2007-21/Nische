@@ -109,7 +109,8 @@ struct DiktatPane: View {
     @AppStorage(Pref.diktatAusgabe) var ausgabe = "einfuegen"
     @AppStorage(Pref.diktatLeerzeichen) var leerzeichen = false
     @AppStorage(Pref.diktatZwischenablage) var zwischenablage = true
-    @AppStorage(Pref.diktatAlleModelle) var alleZeigen = false
+    /// Startet beim Öffnen immer eingeklappt: oben stehen nur fünf Modelle (Richard 11.12.2026)
+    @State private var alleZeigen = false
     @AppStorage(Pref.diktatStumm) var stumm = true
     @AppStorage(Pref.diktatVerlaufGrenze) var grenze = 50.0
     @AppStorage(Pref.diktatFarbe) var farbe = "weiss"
@@ -196,16 +197,19 @@ struct DiktatPane: View {
         }
     }
 
-    /// Die fünf besten für Deutsch (Stand 07.12.2026): schnell und genau zuerst. Dazu immer das gewählte Modell und
-    /// eines, das gerade lädt, damit man es sieht.
-    static let besteIDs = ["parakeet-ultra", "parakeet-tdt-0.6b-v3", "whisper-large-v3-turbo", "canary-1b-v2", "whisper-large-v3"]
+    /// Die besten für Deutsch (Stand 07.12.2026): schnell und genau zuerst.
+    static let besteIDs = ["parakeet-ultra", "parakeet-tdt-0.6b-v3", "whisper-large-v3-turbo", "canary-1b-v2", "whisper-large-v3",
+                           "Voxtral-Mini-4B-Realtime-2602", "cohere-transcribe-03-2026"]
 
+    /// Genau fünf (Richard 11.12.2026): zuerst das gewählte Modell und eines, das gerade lädt, dann die besten für Deutsch.
     private var beste: [DiktatModell] {
         _ = modelle.stand
-        var liste = Self.besteIDs.compactMap { id in modelle.alle.first { $0.id == id } }
-        for m in modelle.alle where (modelle.gewaehlt?.id == m.id || modelle.fortschritt[m.id] != nil) && !liste.contains(m) {
-            liste.insert(m, at: 0)
+        var liste = modelle.alle.filter { modelle.gewaehlt?.id == $0.id }
+        liste += modelle.alle.filter { modelle.fortschritt[$0.id] != nil && !liste.contains($0) }
+        for id in Self.besteIDs where liste.count < 5 {
+            if let m = modelle.alle.first(where: { $0.id == id }), !liste.contains(m) { liste.append(m) }
         }
+        for m in modelle.alle where liste.count < 5 && m.kannDeutsch && m.empfohlen && !liste.contains(m) { liste.append(m) }
         return liste
     }
 

@@ -619,8 +619,9 @@ private struct GeneralPane: View {
             }
 
             SettingsSection("Animationen") {
-                TilePicker(selection: $tempo, options: [("smooth", "Weich"), ("fast", "Schnell"), ("instant", "Sofort")], dark: false) { v, on in
-                    Image(systemName: v == "smooth" ? "tortoise.fill" : v == "fast" ? "hare.fill" : "bolt.fill")
+                // „Sofort“ ist raus (Richard 11.12.2026), nur noch Weich und Schnell
+                TilePicker(selection: $tempo, options: [("smooth", "Weich"), ("fast", "Schnell")], dark: false) { v, on in
+                    Image(systemName: v == "smooth" ? "tortoise.fill" : "hare.fill")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(on ? Color(nsColor: .controlAccentColor) : .secondary)
                 }
