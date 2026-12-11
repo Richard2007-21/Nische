@@ -39,6 +39,8 @@ cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 # Katalog der Sprachmodelle für das Diktat (aus der App Handy)
 cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
+# Zeichen der KI-Anbieter (Simple Icons, CC0): fest in der App, nicht aus den Apps auf dem Mac
+cp -R Resources/KI-Zeichen $APP/Contents/Resources/KI-Zeichen
 # Mitgelieferte Beispiel-Plugins (in den Einstellungen anfangs aus)
 cp -R Plugins $APP/Contents/Resources/Plugins
 

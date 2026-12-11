@@ -102,9 +102,10 @@ struct KISlot: View {
     }
 }
 
-/// Zeichen der KI selbst (Claude, ChatGPT bei Codex, Gemini …) statt der App, in der der Chat läuft, und ohne
-/// Kachel: Aus dem Symbol der App des Anbieters wird der Hintergrund herausgerechnet, übrig bleibt das Zeichen in
-/// seinen Farben. Ist die App nicht auf dem Mac, steht der Anfangsbuchstabe in der Farbe des Anbieters.
+/// Zeichen der KI selbst (Claude, ChatGPT bei Codex, Gemini …) statt der App, in der der Chat läuft. Die Zeichen
+/// liegen fest in der App (`Resources/KI-Zeichen`, aus Simple Icons): Vorher wurden sie aus den Apps der Anbieter
+/// auf dem Mac ausgeschnitten, und wer etwa Claude nur im Terminal nutzt, sah bloß ein „C“ (Richard 11.12.2026).
+/// So sieht es auf jedem Mac gleich aus. Ohne Zeichen steht der Anfangsbuchstabe in der Farbe des Anbieters.
 struct AnbieterSymbol: View {
     let anbieter: Anbieter?
     var size: CGFloat = 18
@@ -117,7 +118,6 @@ struct AnbieterSymbol: View {
     @Environment(\.notchActive) private var active
 
     var body: some View {
-        // Einmal je Auswertung bilden, nicht in jedem Bild des Takts: Die Suche nach der App fragt jedes Mal LaunchServices
         let zeichen = zeichenAnsicht
         if atmet {
             Bildtakt(intervall: 1.0 / 30, pausiert: !active) { ctx in
@@ -131,116 +131,60 @@ struct AnbieterSymbol: View {
         }
     }
 
-    /// Apps des Anbieters, die erste vorhandene zählt
-    static func apps(_ a: Anbieter) -> [String] {
-        switch a {
-        case .claude: ["com.anthropic.claudefordesktop"]
-        case .codex: ["com.openai.codex", "com.openai.chat"]
-        case .gemini: ["com.google.GeminiMacOS"]
-        case .cursor: ["com.todesktop.230313mzl4w4u92"]
-        case .copilot: ["com.microsoft.copilot-mac"]
-        case .grok: ["ai.x.GrokApp"]
-        case .kiro: ["dev.kiro.desktop"]
-        default: []
-        }
-    }
-
     @ViewBuilder private var zeichenAnsicht: some View {
-        if let a = anbieter,
-           let url = Self.apps(a).lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first,
-           let z = Self.zeichen(url) {
-            // Einfarbige Zeichen (Claude, ChatGPT) neu einfärben: So stand ChatGPT dunkelgrau auf der schwarzen
-            // Notch und war kaum zu sehen, Claude weiß statt orange (Richard 11.12.2026). Mehrfarbige (Gemini)
-            // behalten ihre Farben, außer bei „Weiß“.
-            if z.einfarbig || farbe == .weiss {
-                Image(nsImage: z.bild)
-                    .renderingMode(.template)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundStyle(farbe == .weiss ? .white : farbe == .ki ? a.farbe : a.zeichenFarbe)
+        if let a = anbieter, let bild = Self.zeichen(a) {
+            let form = Image(nsImage: bild)
+                .renderingMode(.template)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+            // Gemini in seinen Farben wie das echte Zeichen (oben rot, links gelb, unten grün, rechts blau)
+            if a == .gemini, farbe == .standard {
+                AngularGradient(colors: [Self.blau, Self.gruen, Self.gelb, Self.rot, Self.blau], center: .center)
                     .frame(width: size, height: size)
+                    .mask(form)
             } else {
-                Image(nsImage: z.bild)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: size, height: size)
+                form.foregroundStyle(farbe == .weiss ? .white : farbe == .ki ? a.farbe : a.zeichenFarbe)
             }
         } else if let a = anbieter {
             Text(String(a.name.prefix(1)))
                 .font(.system(size: size * 0.8, weight: .bold, design: .rounded))
-                .foregroundStyle(a.farbe)
+                .foregroundStyle(farbe == .weiss ? .white : a.farbe)
                 .frame(width: size, height: size)
         } else {
             Circle().fill(Palette.secondary).frame(width: size * 0.4, height: size * 0.4)
         }
     }
 
-    struct Zeichen {
-        let bild: NSImage
-        /// Nur eine Farbe (weiß, grau, schwarz): wird in der Farbe des Anbieters gezeichnet
-        let einfarbig: Bool
+    private static let blau = Color(red: 0.26, green: 0.52, blue: 0.96)
+    private static let gruen = Color(red: 0.2, green: 0.66, blue: 0.33)
+    private static let gelb = Color(red: 0.98, green: 0.74, blue: 0.02)
+    private static let rot = Color(red: 0.92, green: 0.26, blue: 0.21)
+
+    /// Datei in `Resources/KI-Zeichen` (ohne Endung); nil: kein Zeichen, dann der Anfangsbuchstabe
+    static func datei(_ a: Anbieter) -> String? {
+        switch a {
+        case .claude: "claude"
+        case .codex: "codex"
+        case .gemini: "gemini"
+        case .cursor: "cursor"
+        case .copilot: "copilot"
+        case .opencode: "opencode"
+        default: nil
+        }
     }
 
-    @MainActor private static var fertig: [String: Zeichen] = [:]
+    @MainActor private static var geladen: [String: NSImage] = [:]
 
-    /// Zeichen ohne Kachel: Alles, was der Farbe der Kachel gleicht, wird durchsichtig. Danach auf das Zeichen zugeschnitten.
-    @MainActor static func zeichen(_ app: URL) -> Zeichen? {
-        if let b = fertig[app.path] { return b }
-        let n = 160
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
-                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: n * 4, bitsPerPixel: 32),
-              let ctx = NSGraphicsContext(bitmapImageRep: rep), let px = rep.bitmapData else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = ctx
-        NSWorkspace.shared.icon(forFile: app.path).draw(in: NSRect(x: 0, y: 0, width: n, height: n))
-        NSGraphicsContext.restoreGraphicsState()
-        func farbe(_ x: Int, _ y: Int) -> (Double, Double, Double, Double) {
-            let i = (y * n + x) * 4, a = Double(px[i + 3]) / 255
-            guard a > 0 else { return (0, 0, 0, 0) }
-            return (Double(px[i]) / 255 / a, Double(px[i + 1]) / 255 / a, Double(px[i + 2]) / 255 / a, a)
-        }
-        // Wo die Kachel liegt (deckende Pixel): Das Symbol füllt nicht die ganze Fläche, drumherum ist Schatten
-        var kx0 = n, ky0 = n, kx1 = 0, ky1 = 0
-        for y in 0..<n { for x in 0..<n where px[(y * n + x) * 4 + 3] > 200 {
-            kx0 = min(kx0, x); kx1 = max(kx1, x); ky0 = min(ky0, y); ky1 = max(ky1, y)
-        } }
-        guard kx1 > kx0, ky1 > ky0 else { return nil }
-        let kb = Double(kx1 - kx0), kh = Double(ky1 - ky0)
-        // Nur das Innere der Kachel zählt, als abgerundetes Rechteck knapp innerhalb ihres Rands (Glanzkante und
-        // Schatten haben andere Farben als die Fläche). Vorher ein fester Ausschnitt von 16 bis 84 %: Der schnitt
-        // die Strahlen von Claude ab.
-        let rand = 0.05 * min(kb, kh)
-        let ix0 = Double(kx0) + rand, ix1 = Double(kx1) - rand, iy0 = Double(ky0) + rand, iy1 = Double(ky1) - rand
-        let radius = max(0, 0.225 * min(kb, kh) - rand)
-        func innen(_ x: Int, _ y: Int) -> Bool {
-            let mx = Double(x) + 0.5, my = Double(y) + 0.5
-            guard mx > ix0, mx < ix1, my > iy0, my < iy1 else { return false }
-            let dx = max(ix0 + radius - mx, 0, mx - (ix1 - radius)), dy = max(iy0 + radius - my, 0, my - (iy1 - radius))
-            return dx * dx + dy * dy <= radius * radius
-        }
-        // Farbe der Kachel: knapp unter ihrer Oberkante, in der Mitte (dort liegt bei keinem dieser Symbole das Zeichen)
-        let grund = farbe((kx0 + kx1) / 2, ky0 + Int(kh * 0.07))
-        var x0 = n, y0 = n, x1 = 0, y1 = 0
-        var buntSumme = 0.0, gewicht = 0.0
-        for y in 0..<n {
-            for x in 0..<n {
-                let f = farbe(x, y)
-                let abstand = max(abs(f.0 - grund.0), abs(f.1 - grund.1), abs(f.2 - grund.2))
-                let a = innen(x, y) ? f.3 * min(1, max(0, (abstand - 0.1) / 0.22)) : 0
-                let i = (y * n + x) * 4
-                px[i] = UInt8(f.0 * a * 255); px[i + 1] = UInt8(f.1 * a * 255); px[i + 2] = UInt8(f.2 * a * 255); px[i + 3] = UInt8(a * 255)
-                if a > 0.2 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
-                if a > 0.5 { buntSumme += (max(f.0, f.1, f.2) - min(f.0, f.1, f.2)) * a; gewicht += a }
-            }
-        }
-        guard x1 > x0, y1 > y0, let ganz = rep.cgImage,
-              let teil = ganz.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)) else { return nil }
-        let z = Zeichen(bild: NSImage(cgImage: teil, size: NSSize(width: teil.width, height: teil.height)),
-                        einfarbig: gewicht > 0 && buntSumme / gewicht < 0.12)
-        fertig[app.path] = z
-        return z
+    @MainActor static func zeichen(_ a: Anbieter) -> NSImage? {
+        guard let name = datei(a) else { return nil }
+        if let b = geladen[name] { return b }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "svg", subdirectory: "KI-Zeichen"),
+              let bild = NSImage(contentsOf: url) else { return nil }
+        bild.isTemplate = true
+        geladen[name] = bild
+        return bild
     }
 }
 
