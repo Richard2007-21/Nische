@@ -322,6 +322,8 @@ final class NotchModel: ObservableObject {
         // steht kurz „Demo“ darunter, wie die Zeile beim Titelwechsel (Richard 11.12.2026)
         if agents.vorschau, Pref.bool(Pref.aiEnabled) { return demoZeile ? .aiDemo : .ai }
         if agents.alert != nil && Pref.bool(Pref.aiEnabled) { return .peek }
+        // Wird irgendwo eine Datei gezogen, zeigt die Notch sofort, dass man sie hier ablegen kann (Richard 12.12.2026)
+        if Pref.bool(Pref.ablageAn), Ablage.shared.ziehen, !aus("ablage") { return .ablage }
         // Plugins: die Zeile darunter kommt sofort; die Anzeige selbst nach Musik und KI, außer sie hat Vorrang
         let plugins = PluginHost.shared
         if plugins.peek != nil, plugins.gezeigt != nil, !pluginAus { return .pluginPeek }

@@ -458,7 +458,6 @@ enum Uebersetzung {
         "Aus der Ablage entfernen": "Remove from Shelf",
         "Ausgeschaltet (unter Plugins einschalten)": "Turned off (turn on under Plugins)",
         "Bild": "Image",
-        "Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt.": "Up to five actions sit at the bottom of the shelf. Dragging something onto one runs it; a click applies it to the selected items. Folders take files (hold Option to copy); their contents aren't shown.",
         "Dateien hierher ziehen": "Drag files here",
         "Dateien, Links und Texte in die Notch ziehen: Sie bleiben dort liegen, bis du sie herausziehst oder entfernst. Zieht man etwas an die Notch, geht sie von selbst auf. Liegt etwas in der Ablage, ist sie nur einmal Tab oder einmal Wischen entfernt.": "Drag files, links and text into the notch: they stay there until you drag them out or remove them. The notch opens by itself when you drag something to it. While something is on the shelf, it is just one Tab or one swipe away.",
         "Die kleine Anzeige bleibt stehen, solange etwas in der Ablage liegt und sonst nichts läuft.": "The small indicator stays while something is on the shelf and nothing else is running.",
@@ -495,5 +494,14 @@ enum Uebersetzung {
         "Zwischenablage": "Clipboard",
         "Kopieren in der Notch anzeigen": "Show copying in the notch",
         "Kopierst du etwas (⌘C oder Kopieren im Menü), zeigt die Notch kurz links die Zwischenablage und rechts einen kleinen Haken. Passwörter aus Passwortmanagern zeigt sie nicht an.": "When you copy something (⌘C or Copy in a menu), the notch briefly shows the clipboard on the left and a small checkmark on the right. Passwords from password managers aren't shown.",
+        "Darstellung": "Appearance",
+        "Namen anzeigen": "Show names",
+        "Alle": "All",
+        "Nur Ordner": "Folders only",
+        "Keine": "None",
+        "Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie bei angehefteten Ordnern und Apps.": "Names under the actions at the bottom of the shelf. “Folders only” shows them for pinned folders and apps.",
+        "Ersetzen": "Replace",
+        "Ordner unten anheften": "Pin folder at the bottom",
+        "Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt. Einen Ordner oder eine App heftest du auch an, indem du sie auf „Anheften“ in der Ablage ziehst; sind alle fünf Plätze belegt, halte sie kurz über einen angehefteten Ordner, dann ersetzt sie ihn.": "Up to five actions sit at the bottom of the shelf. Drag something onto one to run it, or click it to apply it to the selected items. Folders take in files (hold Option to copy); their contents aren't shown. You can also pin a folder or app by dragging it onto “Pin” in the shelf; if all five slots are taken, hold it over a pinned folder for a moment to replace it.",
     ]
 }

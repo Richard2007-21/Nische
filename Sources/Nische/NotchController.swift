@@ -59,6 +59,8 @@ final class FixedSpace {
         guard space != 0, window.windowNumber > 0, let f = Self.addAndRemove, let aktiv = Self.aktiverRaum?(connection),
               aktiv != 0 else { return }
         _ = f(connection, aktiv, [window.windowNumber] as CFArray, 7)
+        // Aus dem eigenen Raum muss es ausdrücklich heraus, das obige nimmt es nur aus den Schreibtischen
+        CGSRemoveWindowsFromSpaces(connection, [window.windowNumber] as CFArray, [space] as CFArray)
     }
 
     private typealias AktiverRaum = @convention(c) (Int32) -> UInt64
@@ -81,6 +83,7 @@ final class FixedSpace {
 @_silgen_name("CGSSpaceSetAbsoluteLevel") private func CGSSpaceSetAbsoluteLevel(_ connection: Int32, _ space: UInt64, _ level: Int32)
 @_silgen_name("CGSShowSpaces") private func CGSShowSpaces(_ connection: Int32, _ spaces: CFArray)
 @_silgen_name("CGSAddWindowsToSpaces") private func CGSAddWindowsToSpaces(_ connection: Int32, _ windows: CFArray, _ spaces: CFArray)
+@_silgen_name("CGSRemoveWindowsFromSpaces") private func CGSRemoveWindowsFromSpaces(_ connection: Int32, _ windows: CFArray, _ spaces: CFArray)
 
 /// Nimmt Wischgesten auf dem Trackpad an.
 final class NotchHostingView<V: View>: NSHostingView<V> {
@@ -442,6 +445,8 @@ final class NotchController {
         if an {
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.draggingWindow)) - 1)
             FixedSpace.shared.freigeben(panel)
+            // Durchsichtige Stellen lassen das Ziehen trotzdem durch; über der Notch nimmt sie es an
+            panel.ignoresMouseEvents = false
         } else {
             panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
             FixedSpace.shared.hold(panel)
@@ -464,6 +469,7 @@ final class NotchController {
             guard !typen.isDisjoint(with: passend) else { return }
             ziehtEtwas = true
             Ablage.shared.ziehen = true
+            Ablage.shared.ziehPruefen()
             if Pref.bool(Pref.ablageAn) { ziehEbene(true) }
         }
         guard Pref.bool(Pref.ablageAn), !model.hidden, !model.gesperrt, !model.inMissionControl, let s = screen else { return }

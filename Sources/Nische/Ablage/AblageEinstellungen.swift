@@ -6,6 +6,7 @@ struct AblagePane: View {
     @AppStorage(Pref.ablageAn) var an = true
     @AppStorage(Pref.ablageHinweis) var hinweis = true
     @AppStorage(Pref.ablageDauerhaft) var dauerhaft = false
+    @AppStorage(Pref.ablageNamen) var namen = "alle"
     @ObservedObject var ablage = Ablage.shared
     @ObservedObject var plugins = PluginHost.shared
 
@@ -18,7 +19,7 @@ struct AblagePane: View {
                 MasterToggle(pane: .ablage, isOn: $an, info: L("Dateien, Links und Texte in die Notch ziehen: Sie bleiben dort liegen, bis du sie herausziehst oder entfernst. Zieht man etwas an die Notch, geht sie von selbst auf. Liegt etwas in der Ablage, ist sie nur einmal Tab oder einmal Wischen entfernt."))
             }
             if an {
-                SettingsSection(L("Aktionen"), info: L("Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt."),
+                SettingsSection(L("Aktionen"), info: L("Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt. Einen Ordner oder eine App heftest du auch an, indem du sie auf „Anheften“ in der Ablage ziehst; sind alle fünf Plätze belegt, halte sie kurz über einen angehefteten Ordner, dann ersetzt sie ihn."),
                                 note: ablage.aktionen.count >= AblageAktion.hoechstens ? L("Es sind schon fünf Aktionen da. Entferne eine, um eine andere hinzuzufügen.") : nil,
                                 trailing: { hinzufuegen }) {
                     if ablage.aktionen.isEmpty {
@@ -27,6 +28,10 @@ struct AblagePane: View {
                     ForEach(Array(ablage.aktionen.enumerated()), id: \.element.id) { i, a in
                         AktionZeile(aktion: a, erste: i == 0, letzte: i == ablage.aktionen.count - 1)
                     }
+                }
+                SettingsSection(L("Darstellung")) {
+                    PickerRow(L("Namen anzeigen"), info: L("Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie bei angehefteten Ordnern und Apps."),
+                              selection: $namen, options: [("alle", L("Alle")), ("ordner", L("Nur Ordner")), ("keine", L("Keine"))])
                 }
                 SettingsSection(L("Anzeige in der Notch")) {
                     ToggleRow(L("Nach dem Ablegen zeigen"), info: L("Kurz nach dem Ablegen erscheint klein in der Notch links eine Vorschau und rechts, wie viele Objekte in der Ablage liegen."), isOn: $hinweis)

@@ -37,19 +37,30 @@ struct AblageSeite: View {
 
     var body: some View {
         let aktionen = aktionenFest ?? ablage.sichtbareAktionen
+        // Ein Ordner oder eine App wird gezogen und es ist noch Platz: Feld „Anheften“ am Ende
+        let neu = ablage.ziehAnheften.flatMap { a in
+            !ablage.istAngeheftet(a) && ablage.aktionen.count < AblageAktion.hoechstens ? a : nil
+        }
+        let anzahl = aktionen.count + (neu == nil ? 0 : 1)
         VStack(spacing: 8) {
             Color.clear.frame(height: notch.height - 2)
             flaeche
-                .frame(height: aktionen.isEmpty ? 120 : 66)
-            if !aktionen.isEmpty {
+                .frame(height: anzahl == 0 ? 120 : 66)
+            if anzahl > 0 {
                 HStack(spacing: 0) {
                     ForEach(aktionen) { a in
                         AktionKachel(aktion: a)
                             .frame(maxWidth: .infinity)
                     }
+                    if let neu {
+                        AnheftenKachel(aktion: neu)
+                            .frame(maxWidth: .infinity)
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
                 }
                 .frame(height: 54)
-                .padding(.horizontal, aktionen.count < 4 ? 30 : 0)
+                .padding(.horizontal, anzahl < 4 ? 30 : 0)
+                .animation(.spring(duration: 0.3, bounce: 0.2), value: neu?.pfad)
             }
             Spacer(minLength: 0)
         }
@@ -75,19 +86,34 @@ struct AblageSeite: View {
     private var flaeche: some View {
         let form = RoundedRectangle(cornerRadius: 15, style: .continuous)
         return ZStack {
-            form.fill(ueberFlaeche ? ablageBlau.opacity(0.16) : Color(white: ablage.objekte.isEmpty ? 0.035 : 0.06))
+            // Beim Ziehen ist die Fläche immer blau umrandet, damit klar ist, wo es hineingeht; darüber kräftiger
+            let zieht = ablage.ziehen || ueberFlaeche
+            form.fill(ueberFlaeche ? ablageBlau.opacity(0.2) : zieht ? ablageBlau.opacity(0.07)
+                      : Color(white: ablage.objekte.isEmpty ? 0.035 : 0.06))
             if ablage.objekte.isEmpty {
-                form.strokeBorder(ueberFlaeche ? ablageBlau : Color(white: 0.24), style: StrokeStyle(lineWidth: 1.3, dash: [5, 4]))
+                form.strokeBorder(zieht ? ablageBlau.opacity(ueberFlaeche ? 1 : 0.7) : Color(white: 0.24),
+                                  style: StrokeStyle(lineWidth: ueberFlaeche ? 2 : 1.4, dash: ueberFlaeche ? [] : [5, 4]))
                 HStack(spacing: 8) {
                     Image(systemName: "tray.and.arrow.down.fill")
                         .font(.system(size: 17, weight: .semibold))
+                        .symbolEffect(.bounce.down, options: .repeat(.periodic(delay: 0.4)), isActive: ablage.ziehen && !ueberFlaeche)
                     Text(ablage.ziehen ? L("Hier loslassen") : L("Dateien hierher ziehen"))
                         .font(.system(size: 12.5, weight: .semibold))
                 }
-                .foregroundStyle(ueberFlaeche ? ablageBlau : Palette.secondary)
+                .foregroundStyle(zieht ? ablageBlau : Palette.secondary)
             } else {
-                if ueberFlaeche { form.strokeBorder(ablageBlau, lineWidth: 1.5) }
                 ObjektReihe(objekte: ablage.objekte, auswahl: ablage.auswahl)
+                    .opacity(zieht ? 0.45 : 1)
+                if zieht {
+                    form.strokeBorder(ablageBlau.opacity(ueberFlaeche ? 1 : 0.7),
+                                      style: StrokeStyle(lineWidth: ueberFlaeche ? 2 : 1.4, dash: ueberFlaeche ? [] : [5, 4]))
+                    Label(L("Hier loslassen"), systemImage: "plus.circle.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(ablageBlau)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(Color.black.opacity(0.75)))
+                        .allowsHitTesting(false)
+                }
             }
         }
         .background(GeometryReader { g in
@@ -96,10 +122,12 @@ struct AblageSeite: View {
                 .onChange(of: g.frame(in: .global)) { _, r in AblageWisch.rahmen = r }
         })
         .onDisappear { AblageWisch.rahmen = nil }
-        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, annehmen: { _ in true }) { inhalt in
+        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, annehmen: { _ in Ablage.shared.ziehPruefen(); return true }) { inhalt in
             Ablage.shared.hinzufuegen(inhalt)
         })
+        .scaleEffect(ueberFlaeche ? 1.02 : 1)
         .animation(.easeOut(duration: 0.15), value: ueberFlaeche)
+        .animation(.easeOut(duration: 0.2), value: ablage.ziehen)
     }
 }
 
@@ -316,16 +344,42 @@ struct ObjektBild: View {
 private struct AktionKachel: View {
     let aktion: AblageAktion
     @ObservedObject private var ablage = Ablage.shared
+    @AppStorage(Pref.ablageNamen) private var namen = "alle"
     @State private var ueber = false
     @State private var zeiger = false
     @State private var gedrueckt = false
+    /// Alle fünf Plätze belegt, ein Ordner wird gezogen und kurz über diesem Ordner gehalten: Loslassen ersetzt ihn
+    @State private var ersetzen = false
+
+    /// Dieser Platz darf beim Ziehen eines Ordners ersetzt werden
+    private var ersetzbar: Bool {
+        guard aktion.art == .ordner || aktion.art == .app, let a = ablage.ziehAnheften else { return false }
+        return ablage.aktionen.count >= AblageAktion.hoechstens && !ablage.istAngeheftet(a)
+    }
+
+    private var nameSichtbar: Bool {
+        switch namen {
+        case "keine": return false
+        case "ordner": return aktion.art == .ordner || aktion.art == .app
+        default: return true
+        }
+    }
 
     var body: some View {
         let lauf = aktion.art == .erweiterung ? aktion.pfad.flatMap { ablage.fortschritt[$0] } : nil
         VStack(spacing: 3) {
             AblageAktionSymbol(aktion: aktion, size: 34)
                 .overlay {
-                    if let lauf {
+                    if ersetzen {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(ablageBlau.opacity(0.85))
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 36, height: 36)
+                        .transition(.scale.combined(with: .opacity))
+                    } else if let lauf {
                         ZStack {
                             Circle().fill(Color.black.opacity(0.55))
                             DownloadRing(anteil: lauf.anteil ?? 0, unbestimmt: lauf.anteil == nil, strich: 2.4)
@@ -336,12 +390,14 @@ private struct AktionKachel: View {
                     }
                 }
                 .scaleEffect(ueber ? 1.2 : gedrueckt ? 0.92 : zeiger ? 1.06 : 1)
-            Text(lauf.flatMap { $0.text.isEmpty ? nil : $0.text } ?? aktion.titel)
+            // Ohne Namen bleibt die Zeile leer stehen: So stehen alle Symbole auf einer Höhe
+            Text(ersetzen ? L("Ersetzen") : lauf.flatMap { $0.text.isEmpty ? nil : $0.text } ?? aktion.titel)
                 .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(ueber ? Color.white : Color(white: 0.7))
+                .foregroundStyle(ersetzen ? ablageBlau : ueber ? Color.white : Color(white: 0.7))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 62)
+                .opacity(nameSichtbar || lauf != nil || ersetzen ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -350,21 +406,68 @@ private struct AktionKachel: View {
         .simultaneousGesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in if !gedrueckt { gedrueckt = true } }
             .onEnded { _ in gedrueckt = false })
-        .ablageZiel(AblageZiel(ueber: $ueber, verschieben: aktion.art == .ordner || aktion.art == .papierkorb,
+        .ablageZiel(AblageZiel(ueber: $ueber, verschieben: (aktion.art == .ordner || aktion.art == .papierkorb) && !ersetzen,
                                                        annehmen: { info in
             let dateien = info.hasItemsConforming(to: [.fileURL])
             let links = !dateien && info.hasItemsConforming(to: [.url])
             let text = !dateien && !links && info.hasItemsConforming(to: [.plainText, .utf8PlainText])
             let bild = !dateien && !links && info.hasItemsConforming(to: [.image])
+            Ablage.shared.ziehPruefen()
             return aktion.nimmt(dateien: dateien || bild, links: links, text: text)
         }) { inhalt in
-            Ablage.shared.ausfuehren(aktion, inhalt)
+            if ersetzen, let neu = Ablage.shared.ziehAnheften {
+                ersetzen = false
+                Ablage.shared.anheften(neu, statt: aktion.id)
+            } else {
+                Ablage.shared.ausfuehren(aktion, inhalt)
+            }
         })
+        // Kurz darüber halten (0,8 s), dann ersetzt der gezogene Ordner diesen
+        .task(id: ueber && ersetzbar) {
+            guard ueber && ersetzbar else { ersetzen = false; return }
+            try? await Task.sleep(for: .seconds(0.8))
+            if !Task.isCancelled, ueber, ersetzbar { ersetzen = true; Haptics.tap() }
+        }
+        .animation(.spring(duration: 0.25, bounce: 0.3), value: ersetzen)
         .help(aktion.hilfe)
         .animation(.spring(duration: 0.28, bounce: 0.35), value: ueber)
         .animation(.spring(duration: 0.2, bounce: 0.3), value: zeiger)
         .animation(.spring(duration: 0.15), value: gedrueckt)
         .animation(.easeOut(duration: 0.2), value: lauf != nil)
+    }
+}
+
+/// Erscheint am Ende der Aktionen, wenn ein Ordner oder eine App gezogen wird und noch Platz ist: dort loslassen
+/// heftet sie an. Danach nimmt der Ordner alles auf, was man auf ihn zieht.
+private struct AnheftenKachel: View {
+    let aktion: AblageAktion
+    @State private var ueber = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(ablageBlau.opacity(ueber ? 0.3 : 0.12))
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(ablageBlau.opacity(ueber ? 1 : 0.7), style: StrokeStyle(lineWidth: 1.4, dash: ueber ? [] : [4, 3]))
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ablageBlau)
+            }
+            .frame(width: 34, height: 34)
+            .scaleEffect(ueber ? 1.2 : 1)
+            Text(L("Anheften"))
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(ueber ? Color.white : ablageBlau)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .ablageZiel(AblageZiel(ueber: $ueber, verschieben: false, annehmen: { info in info.hasItemsConforming(to: [.fileURL]) }) { _ in
+            Ablage.shared.anheften(aktion)
+        })
+        .help(L("Ordner unten anheften"))
+        .animation(.spring(duration: 0.28, bounce: 0.35), value: ueber)
     }
 }
 
@@ -393,7 +496,9 @@ struct AblageZiel: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         ueber = false
-        let p = info.itemProviders(for: Ablage.typen)
+        // Dateien zuerst als Datei: Mit allen Typen auf einmal liefert macOS bei einer Textdatei nur ihren Inhalt
+        let dateien = info.itemProviders(for: [.fileURL])
+        let p = dateien.isEmpty ? info.itemProviders(for: Ablage.typen) : dateien
         guard !p.isEmpty else { return false }
         Task { @MainActor in
             let inhalt = await Ablage.laden(p)
@@ -427,7 +532,13 @@ struct AblageCompactView: View {
     }
 
     @ViewBuilder private var links: some View {
-        if let l = ablage.laufend {
+        if ablage.ziehen, ablage.laufend == nil {
+            // Es wird gerade etwas gezogen: Hier hinein
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ablageBlau)
+                .symbolEffect(.bounce.down, options: .repeat(.periodic(delay: 0.5)))
+        } else if let l = ablage.laufend {
             let e = plugins.plugins.first { $0.id == l.id }
             Image(systemName: e?.manifest.symbol ?? "puzzlepiece.extension.fill")
                 .font(.system(size: 15, weight: .semibold))
@@ -444,7 +555,12 @@ struct AblageCompactView: View {
     }
 
     @ViewBuilder private var rechts: some View {
-        if let l = ablage.laufend {
+        if ablage.ziehen, ablage.laufend == nil {
+            Image(systemName: "plus.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white, ablageBlau)
+                .symbolEffect(.pulse, options: .repeating)
+        } else if let l = ablage.laufend {
             DownloadRing(anteil: l.fortschritt.anteil ?? 0, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2)
                 .frame(width: 17, height: 17)
         } else {

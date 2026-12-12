@@ -138,7 +138,13 @@ final class Ablage: ObservableObject {
     @Published private(set) var aktionen: [AblageAktion] = []
     @Published var auswahl = Set<UUID>()
     /// Gerade wird etwas über den Bildschirm gezogen (Datei, Link, Text): Die Ablage-Seite steht bereit
-    @Published var ziehen = false
+    @Published var ziehen = false {
+        didSet { if !ziehen { ziehAnheften = nil; ziehGelesen = -1 } }
+    }
+    /// Wird genau ein Ordner oder eine App gezogen: so ließe er sich unten anheften
+    @Published private(set) var ziehAnheften: AblageAktion?
+    /// Stand der Zwischenablage fürs Ziehen, zu dem zuletzt gelesen wurde
+    private var ziehGelesen = -1
     /// Zuletzt abgelegt: Die kleine Anzeige in der Notch erscheint kurz (Einstellung „Nach dem Ablegen zeigen“)
     @Published private(set) var hinweis = false
     private var hinweisWeg: DispatchWorkItem?
@@ -281,6 +287,42 @@ final class Ablage: ObservableObject {
         return ordner.appendingPathComponent(UUID().uuidString + (endung.isEmpty ? "" : "." + endung))
     }
 
+    // MARK: Anheften durch Ziehen
+
+    /// Was gerade gezogen wird, aus der Zwischenablage fürs Ziehen lesen (einmal je Ziehen): genau ein Ordner wird
+    /// zum Ordner, genau eine App zur App
+    func ziehPruefen() {
+        let pb = NSPasteboard(name: .drag)
+        guard ziehen, pb.changeCount != ziehGelesen else { return }
+        ziehGelesen = pb.changeCount
+        let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let vorher = ziehAnheften
+        ziehAnheften = nil
+        guard urls.count == 1, let u = urls.first else { return }
+        var ordner: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: u.path, isDirectory: &ordner), ordner.boolValue else { return }
+        let app = u.pathExtension.lowercased() == "app"
+        guard app || !NSWorkspace.shared.isFilePackage(atPath: u.path) else { return }
+        let pfad = u.standardizedFileURL.path
+        // Dieselbe Kennung behalten, sonst springt das Feld „Anheften“ neu herein
+        ziehAnheften = vorher?.pfad == pfad ? vorher : AblageAktion(art: app ? .app : .ordner, pfad: pfad)
+    }
+
+    /// Schon angeheftet?
+    func istAngeheftet(_ a: AblageAktion) -> Bool { aktionen.contains { $0.art == a.art && $0.pfad == a.pfad } }
+
+    /// Ordner oder App unten anheften; mit `statt` ersetzt sie diese Aktion (alle fünf Plätze belegt)
+    func anheften(_ a: AblageAktion, statt: UUID? = nil) {
+        guard !istAngeheftet(a) else { return }
+        var l = aktionen
+        if let statt, let i = l.firstIndex(where: { $0.id == statt }) { l[i] = a }
+        else if l.count < AblageAktion.hoechstens { l.append(a) }
+        else { return }
+        setzeAktionen(l)
+        Haptics.tap()
+        Diagnose.notiz("ablage", "Angeheftet: \(a.art.rawValue) \(a.pfad ?? "")\(statt != nil ? " (ersetzt)" : "")")
+    }
+
     // MARK: Aktionen (Einstellungen)
 
     func setzeAktionen(_ l: [AblageAktion]) {
@@ -308,6 +350,7 @@ final class Ablage: ObservableObject {
     static func laden(_ provider: [NSItemProvider]) async -> [Abgelegt] {
         var r: [Abgelegt] = []
         for p in provider {
+            Diagnose.notiz("ablage", "Typen: \(p.registeredTypeIdentifiers.joined(separator: ", ")) url=\(p.canLoadObject(ofClass: NSURL.self))")
             if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier), let u = await url(p) {
                 r.append(u.isFileURL ? .datei(u) : .link(u))
             } else if p.hasItemConformingToTypeIdentifier(UTType.url.identifier), let u = await url(p) {

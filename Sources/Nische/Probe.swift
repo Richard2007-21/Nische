@@ -167,6 +167,9 @@ enum Probe {
             default:
                 Probe.log("ablage stand objekte=\(a.objekte.map(\.name)) auswahl=\(a.auswahl.count) aktionen=\(a.sichtbareAktionen.map(\.titel)) seiten=\(model.seiten) aktuell=\(model.aktuelleSeite) form=\(model.shown)")
             }
+        // Chat öffnen wie mit einem Klick auf die Zeile in der KI-Ansicht („ki:oeffnen:<Chat-ID>“)
+        case "ki":
+            if p.count > 2, p[1] == "oeffnen" { model.agents.open(p.dropFirst(2).joined(separator: ":")) }
         // Knopf eines Plugins drücken („plugin:knopf:<Plugin>:<Knopf>“) oder den Stand ins Protokoll („plugin:stand“)
         case "plugin":
             let host = PluginHost.shared

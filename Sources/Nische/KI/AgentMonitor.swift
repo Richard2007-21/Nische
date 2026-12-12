@@ -350,8 +350,19 @@ final class AgentMonitor: ObservableObject {
             else if let u = ws.urlForApplication(withBundleIdentifier: b) { ws.openApplication(at: u, configuration: .init()) }
             return
         }
-        if let env = daten.umgebung, let url = URL(string: "t3code://threads/\(env)/\(id)") { ws.open(url) }
-        else if let u = ws.urlForApplication(withBundleIdentifier: Self.t3) { ws.openApplication(at: u, configuration: .init()) }
+        // Den Chat in T3 Code öffnen. Ist sein Fenster schon offen, wechselt T3 Code zwar den Chat, kommt aber nicht
+        // selbst nach vorn (Richard 12.12.2026): darum danach ausdrücklich aktivieren
+        let app = ws.urlForApplication(withBundleIdentifier: Self.t3)
+        let vorn = NSWorkspace.OpenConfiguration()
+        vorn.activates = true
+        if let env = daten.umgebung, let link = URL(string: "t3code://threads/\(env)/\(id)") {
+            Diagnose.notiz("ki", "Chat öffnen: \(id)")
+            if let app { ws.open([link], withApplicationAt: app, configuration: vorn) } else { ws.open(link) }
+        }
+        if let app {
+            ws.openApplication(at: app, configuration: vorn)
+            NSRunningApplication.runningApplications(withBundleIdentifier: Self.t3).first?.activate()
+        }
     }
 
     func updateAwake() {

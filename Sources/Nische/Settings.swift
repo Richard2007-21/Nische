@@ -120,6 +120,8 @@ enum Pref {
     static let ablageDauerhaft = "ablageDauerhaft"
     /// Kopieren in der Notch anzeigen: links Zwischenablage, rechts Haken (Richard 12.12.2026, Zwischenablage.swift)
     static let zwischenablageAnzeige = "zwischenablageAnzeige"
+    /// Ablage: Namen unter den Aktionen ("alle", "ordner" = nur Ordner und Apps, "keine"); die Größe bleibt fest
+    static let ablageNamen = "ablageNamen"
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -252,6 +254,7 @@ enum Pref {
             ablageHinweis: true,
             ablageDauerhaft: false,
             zwischenablageAnzeige: true,
+            ablageNamen: "alle",
             enableVolume: true,
             enableBrightness: true,
             hudShowPercentage: false,
