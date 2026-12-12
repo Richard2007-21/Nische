@@ -26,8 +26,12 @@ enum Motion {
     /// in allen Stufen gleich weich. Weich = langsamer, Schnell = gemessenes Tempo. Richard 11.12.2026: „Sofort“
     /// gibt es nicht mehr; wer es noch gespeichert hat, bekommt Schnell.
     static var faktor: Double {
-        Pref.string(Pref.animationTempo) == "smooth" ? 1.4 : 1
+        !hudTempo && Pref.string(Pref.animationTempo) == "smooth" ? 1.4 : 1
     }
+
+    /// Lautstärke und Helligkeit laufen immer im gemessenen Tempo, auch bei „Weich“ (Richard 12.12.2026: Das
+    /// Aufgehen soll genau wie beim Vorbild aussehen). Gesetzt beim Wechsel zum HUD oder vom HUD weg.
+    static var hudTempo = false
 
     /// Für `.transaction` an der Wurzel der Notch: gilt so für jede Animation darunter (nicht für die Einstellungen)
     static func tempo(_ t: inout Transaction) {
@@ -397,6 +401,13 @@ final class NotchModel: ObservableObject {
             move(to: target, target == .closed ? Motion.shrink : Motion.diktat)
             return
         }
+        if target == .hud, from.isCompact {
+            // Lautstärke oder Helligkeit kommt, während eine kleine Anzeige steht (Musik, KI …): Die Form geht
+            // in einem Zug ins HUD über, statt sich erst zusammenzuziehen (Richard 12.12.2026, nach dem Vorbild:
+            // Das Zusammenziehen kostete gut 0,3 s, bevor sich überhaupt etwas tat).
+            move(to: target, Motion.grow)
+            return
+        }
         if from.isCompact || from == .peek, target.isCompact || target == .peek {
             contract(for: Motion.shrinkDuration)
             return
@@ -419,6 +430,7 @@ final class NotchModel: ObservableObject {
     var restHeight: CGFloat { max(bodySize.height, fromHeight) }
     private func move(to a: Activity, _ animation: Animation) {
         motion = (animation, Date())
+        Motion.hudTempo = a == .hud || shown == .hud
         fromHeight = bodySize.height
         let opening = a == .expanded && shown != .expanded
         if a.isPeek { peekCurve = true } else if a == .expanded { peekCurve = false }
@@ -549,7 +561,10 @@ final class NotchModel: ObservableObject {
         case .track: return CGSize(width: n.width + mediaWing * 2 + 19, height: 73.5)
         case .plugin: return CGSize(width: n.width + pluginWing * 2, height: n.height)
         case .pluginPeek: return CGSize(width: n.width + pluginWing * 2 + 19, height: 73.5)
-        case .hud, .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)
+        // HUD 1 pt je Seite schmaler (12.12.2026 auf jeder Höhe 2 pt breiter als das Vorbild gemessen); der Inhalt
+        // rückt dafür mit (HUDCompactView), steht also wie vorher
+        case .hud: return CGSize(width: n.width + (hudWing - 1) * 2, height: n.height)
+        case .peek: return CGSize(width: n.width + hudWing * 2, height: n.height)
         case .notice: return CGSize(width: n.width + (noticeContent?.wing ?? hudWing) * 2, height: n.height)
         case .expanded: return CGSize(width: 345, height: n.height + 143)
         }

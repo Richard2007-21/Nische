@@ -404,8 +404,8 @@ struct DemoPeekView: View {
 
 // MARK: - HUD: Symbol und Name links, Balken rechts
 
-/// Maße gemessen (03.12.2026): Balken 68 × 5 pt, 12 pt vom rechten Rand; Schrift beginnt 35 pt
-/// vom linken Rand; das Symbol steht mittig bei 19 pt.
+/// Maße gemessen (03.12.2026, Form seit 12.12.2026 je Seite 1 pt schmaler): Balken 68 × 5 pt, 11 pt vom rechten
+/// Rand; Schrift beginnt 33 pt vom linken Rand; das Symbol steht mittig bei 18 pt.
 struct HUDCompactView: View {
     let state: HUDState
     let notch: CGSize
@@ -421,22 +421,38 @@ struct HUDCompactView: View {
         let symbol = self.symbol
         let glyph = Self.glyph(symbol)
         HStack(spacing: 0) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(state.muted && state.kind == .volume ? Color(white: 0.62) : .white, .white)
-                    .contentTransition(.symbolEffect(.replace))
-                    .font(.system(size: glyph.size, weight: .semibold))
-                    .offset(x: glyph.dx, y: glyph.dy)
-                    .frame(width: 22.5)
-                    .animation(.easeInOut(duration: 0.25), value: symbol)
+            HStack(spacing: 4) { // Name 1 pt näher am Symbol (12.12.2026 nachgemessen)
+                Group {
+                    if state.kind == .brightness {
+                        // Helligkeit: Kern bleibt, die Strahlen werden mit dem Wert stufenlos länger
+                        SonnenSymbol(level: shownLevel)
+                            .fill(.white)
+                            .frame(width: 14, height: 14)
+                            .offset(x: -1.25, y: -0.5)
+                            .animation(.spring(response: 0.26, dampingFraction: 1), value: shownLevel)
+                    } else if symbol.hasPrefix("speaker") {
+                        LautsprecherSymbol(wellen: symbol.contains("wave.2") ? 2 : symbol.contains("wave.1") ? 1 : 0,
+                                           stumm: symbol.hasPrefix("speaker.slash"))
+                            .offset(y: -0.5)
+                    } else {
+                        // Ausgabegerät (Kopfhörer, Lautsprecher-Box …)
+                        Image(systemName: symbol)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(state.muted ? Color(white: 0.62) : .white, .white)
+                            .contentTransition(.symbolEffect(.replace))
+                            .font(.system(size: glyph.size, weight: .semibold))
+                            .offset(x: glyph.dx, y: glyph.dy)
+                            .animation(.easeInOut(duration: 0.25), value: symbol)
+                    }
+                }
+                .frame(width: 22.5)
                 if !Pref.bool(Pref.hudHideLabel) {
                     Text(state.kind == .volume ? L("Ton") : L("Display"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                 }
             }
-            .padding(.leading, 8)
+            .padding(.leading, 7)
             .offset(x: -s / 2)
             Spacer(minLength: 0)
             HStack(spacing: 7) {
@@ -451,7 +467,7 @@ struct HUDCompactView: View {
                 LevelBar(level: shownLevel, style: Pref.string(state.kind == .volume ? Pref.volumeStyle : Pref.brightnessStyle))
                     .frame(width: (prozent ? 44 : 68) + (stretch > 0 ? s * 0.1 : 0), height: 5)
             }
-            .padding(.trailing, 12)
+            .padding(.trailing, 11)
             .offset(x: s / 2)
         }
         .frame(height: notch.height)
@@ -482,6 +498,85 @@ struct HUDCompactView: View {
             if state.level < 0.28 { return "speaker.fill" }
             return state.level < 0.72 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"
         }
+    }
+}
+
+/// Lautsprecher der Lautstärkeanzeige, aus Teilen zusammengesetzt (12.12.2026 Bild für Bild am Vorbild gemessen).
+/// Mit den Systemsymbolen schrumpfte beim Wechsel das ganze Symbol und ploppte neu auf; hier bleibt der Körper
+/// stehen und gleitet nur um 1,5 pt je Welle zur Seite (so bleibt das Ganze mittig), die Welle blendet ein oder aus.
+/// Stumm: Ein grauer Strich zeichnet sich in ~0,2 s von links oben nach rechts unten über den Lautsprecher.
+/// Alle Teile stammen aus „speaker.wave.2.fill“ (20 pt breit): Körper bis 11,4 pt, innere Welle bis 14,9 pt, dann
+/// die äußere. Versatz je Wellenzahl so, dass jede Stufe dort steht, wo das passende Systemsymbol mittig stünde.
+struct LautsprecherSymbol: View {
+    let wellen: Int
+    let stumm: Bool
+
+    var body: some View {
+        let sichtbar = stumm ? 0 : wellen
+        let bild = Image(systemName: "speaker.wave.2.fill")
+            .font(.system(size: 13.7, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 15)
+        ZStack {
+            bild.mask(alignment: .leading) { Rectangle().frame(width: 11.4) }
+            bild.mask(alignment: .leading) { Rectangle().frame(width: 3.5).padding(.leading, 11.4) }
+                .opacity(sichtbar >= 1 ? 1 : 0)
+            bild.mask(alignment: .leading) { Rectangle().padding(.leading, 14.9) }
+                .opacity(sichtbar >= 2 ? 1 : 0)
+            // Strich: erst ein schwarzer, breiterer (die Lücke im Körper), darauf der graue
+            StummStrich().trim(from: 0, to: stumm ? 1 : 0)
+                .stroke(Color.black, style: StrokeStyle(lineWidth: 3.6, lineCap: .round))
+                .opacity(stumm ? 1 : 0)
+            StummStrich().trim(from: 0, to: stumm ? 1 : 0)
+                .stroke(Color(white: 0.64), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .opacity(stumm ? 1 : 0)
+        }
+        .frame(width: 20, height: 15)
+        .offset(x: [2.88, 1.5, 0][max(0, min(2, sichtbar))])
+        .animation(.easeOut(duration: 0.2), value: sichtbar)
+        .animation(.easeInOut(duration: 0.18), value: stumm)
+    }
+}
+
+/// Linie des Stumm-Strichs im 20 × 15 pt großen Feld von „speaker.wave.2.fill“
+private struct StummStrich: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        // Gemessen: reicht 3 pt links vor den Körper und 0,5 pt über ihn, 45° (Enden rund, 0,8 pt eingerückt)
+        p.move(to: CGPoint(x: r.minX - 1.0 + 0.8, y: r.minY + 0.5 + 0.8))
+        p.addLine(to: CGPoint(x: r.minX + 11.5 - 0.8, y: r.minY + 13.0 - 0.8))
+        return p
+    }
+}
+
+/// Sonne der Helligkeitsanzeige (gemessen am 12.12.2026, 2 px pro pt): Kern mit 3,1 pt Halbmesser, 8 runde
+/// Strahlen 1,5 pt dick ab 4,25 pt vom Mittelpunkt. Bei 0 % sind die Strahlen Punkte (bis 5,75 pt), bei 100 %
+/// reichen sie bis 7 pt. Dazwischen wachsen sie stufenlos mit dem Wert.
+struct SonnenSymbol: Shape {
+    var level: Double
+
+    var animatableData: Double {
+        get { level }
+        set { level = newValue }
+    }
+
+    func path(in r: CGRect) -> Path {
+        let c = CGPoint(x: r.midX, y: r.midY)
+        let k = min(r.width, r.height) / 14
+        let dicke = 1.5 * k
+        let innen = 4.25 * k + dicke / 2
+        let aussen = innen + 1.25 * k * max(0, min(1, level))
+        var strahlen = Path()
+        for i in 0..<8 {
+            let a = Double(i) * .pi / 4
+            let d = CGPoint(x: cos(a), y: sin(a))
+            strahlen.move(to: CGPoint(x: c.x + d.x * innen, y: c.y + d.y * innen))
+            strahlen.addLine(to: CGPoint(x: c.x + d.x * aussen + d.x * 0.001, y: c.y + d.y * aussen + d.y * 0.001))
+        }
+        var p = strahlen.strokedPath(StrokeStyle(lineWidth: dicke, lineCap: .round))
+        let kern = 3.1 * k
+        p.addEllipse(in: CGRect(x: c.x - kern, y: c.y - kern, width: kern * 2, height: kern * 2))
+        return p
     }
 }
 
