@@ -170,6 +170,7 @@ enum Pref {
     static let kiSprechenAn = "kiSprechenAn"
     static let kiSprechenTaste = "kiSprechenTaste" // Form wie diktatTaste, Standard ⌃⌥
     static let kiSprechenZiel = "kiSprechenZiel" // t3, claude, chatgpt
+    static let kiSprechenStil = "kiSprechenStil" // ki (Zeichen und Farbe der KI), bunt (Funkeln und bunte Striche)
 
     static func registerDefaults() {
         // Vor dem Anmelden der Voreinstellungen fragen: danach liefert `object(forKey:)` immer einen Wert
@@ -292,6 +293,7 @@ enum Pref {
             kiSprechenAn: true,
             kiSprechenTaste: "m:786432",   // ⌃⌥
             kiSprechenZiel: "t3",
+            kiSprechenStil: "ki",
         ])
         // Die kürzeste Dauer für Ton und Display ist jetzt 1 s (Richard 11.12.2026): ältere 0,5 s anheben
         let d = UserDefaults.standard

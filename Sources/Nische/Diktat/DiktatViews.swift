@@ -6,6 +6,7 @@ import SwiftUI
 struct DiktatCompactView: View {
     @ObservedObject var diktat = Diktat.shared
     @AppStorage(Pref.diktatFarbe) private var farbwahl = "weiss"
+    @AppStorage(Pref.kiSprechenStil) private var kiStil = "ki"
     let notch: CGSize
     let wing: CGFloat
 
@@ -15,7 +16,8 @@ struct DiktatCompactView: View {
         // Mikrofon und Striche weiß oder in der Akzentfarbe des Systems (Einstellungen → Diktat)
         let farbe = farbwahl == "akzent" ? Color(nsColor: .controlAccentColor) : Color.white
         // „Mit der KI sprechen“ mit bekannter KI: ihr Zeichen links, alles leuchtet in ihrer Farbe (Richard 12.12.2026)
-        let anbieter = ki ? diktat.kiAnbieter : nil
+        // „Bunt“ (Einstellungen → KI-Status → Mit der KI sprechen): wie früher Funkeln und bunte Striche
+        let anbieter = ki && kiStil != "bunt" ? diktat.kiAnbieter : nil
         let verlauf = anbieter.map(KIFarben.verlauf(fuer:)) ?? KIFarben.verlauf
         let laut = Double(diktat.pegel.suffix(3).max() ?? 0)
         HStack(spacing: 0) {

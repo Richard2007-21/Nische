@@ -227,6 +227,7 @@ enum KIEingabe {
 struct KISprechenAbschnitt: View {
     @AppStorage(Pref.kiSprechenAn) var an = true
     @AppStorage(Pref.kiSprechenZiel) var ziel = "t3"
+    @AppStorage(Pref.kiSprechenStil) var stil = "ki"
     @AppStorage(Pref.diktatModus) var modus = "beides"
     @ObservedObject var modelle = DiktatModelle.shared
 
@@ -237,6 +238,8 @@ struct KISprechenAbschnitt: View {
             if an {
                 PickerRow(L("Senden an"), selection: $ziel, options: KIEingabe.Ziel.allCases.map { ($0.rawValue, $0.name) }, menu: true)
                 SettingsRow(L("Tastenkürzel")) { DiktatKuerzelFeld(schluessel: Pref.kiSprechenTaste, standard: "m:786432") }
+                PickerRow(L("Aussehen"), info: L("Zeichen der KI: Links steht das Zeichen der KI, mit der du sprichst, und alles leuchtet in ihrer Farbe (Claude orange). Bei T3 Code ist es die KI des offenen Chats. Bunt: Funkeln und Striche in bunten Farben."),
+                          selection: $stil, options: [("ki", L("Zeichen der KI")), ("bunt", L("Bunt"))])
             }
         }
     }
