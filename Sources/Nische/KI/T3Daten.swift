@@ -125,6 +125,22 @@ final class T3Daten {
       AND (r.completed_at IS NULL OR r.completed_at > ?1)
     """
 
+    /// KI eines Chats nach seiner Kennung (letzter Lauf), auch wenn er lange ruht. Für „Mit der KI sprechen“:
+    /// `lesen()` kennt nur Chats der letzten 20 Minuten, mit einem ruhenden Chat kam sonst das bunte Funkeln.
+    /// Ohne Kennung: die KI des zuletzt gestarteten Laufs überhaupt.
+    func anbieter(chat: String?) -> Anbieter? {
+        guard oeffnen() else { return nil }
+        let sql = chat == nil
+            ? "SELECT provider FROM orchestration_v2_projection_runs WHERE status NOT IN ('queued','rolled_back') ORDER BY requested_at DESC LIMIT 1"
+            : "SELECT provider FROM orchestration_v2_projection_runs WHERE thread_id = ?1 AND status NOT IN ('queued','rolled_back') ORDER BY ordinal DESC LIMIT 1"
+        var st: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { sqlite3_finalize(st); return nil }
+        defer { sqlite3_finalize(st) }
+        if let chat { sqlite3_bind_text(st, 1, chat, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) }
+        guard sqlite3_step(st) == SQLITE_ROW, let p = sqlite3_column_text(st, 0) else { return nil }
+        return anbieter(String(cString: p))
+    }
+
     /// So lange bleibt ein beendeter Chat (fertig, Fehler, Limit) sichtbar.
     static let nachlauf: TimeInterval = 20 * 60
 

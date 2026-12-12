@@ -39,6 +39,19 @@ final class Diktat: ObservableObject {
     var chatAnbieter: (String) -> Anbieter? = { _ in nil }
     var letzterT3Anbieter: () -> Anbieter? = { nil }
 
+    /// Eigene Verbindung zu T3s Datenbank, nur auf dieser Schlange benutzt (nicht die des KI-Status im Hintergrund)
+    nonisolated(unsafe) private static let t3Daten = T3Daten()
+    private static let t3Schlange = DispatchQueue(label: "Nische.KISprechen", qos: .userInitiated)
+
+    /// Das KI-Kürzel enthält das Diktat-Kürzel (Fn → Fn+⌥): Die eben begonnene Aufnahme wird zum Sprechen mit der
+    /// KI, statt verworfen und neu begonnen zu werden (vorher kurz die Diktat-Anzeige und das Mikrofon zweimal)
+    func zuKIWechseln() {
+        guard zustand == .aufnahme, ziel == .text, Pref.bool(Pref.kiSprechenAn) else { return }
+        Probe.log("diktat wird ki-sprechen")
+        ziel = .ki
+        kiAnbieterBestimmen()
+    }
+
     private func kiAnbieterBestimmen() {
         switch KIEingabe.ziel {
         case .claude: kiAnbieter = .claude
@@ -50,10 +63,12 @@ final class Diktat: ObservableObject {
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: KIEingabe.Ziel.t3.bundle).first else { return }
             let pid = app.processIdentifier
             let nummer = lauf
-            DispatchQueue.global(qos: .userInitiated).async {
-                guard let chat = KIEingabe.offenerT3Chat(pid) else { return }
+            Self.t3Schlange.async {
+                // Die KI des offenen Chats steht in T3s Datenbank, auch wenn der Chat lange ruht
+                let chat = KIEingabe.offenerT3Chat(pid)
+                let a = chat.flatMap { Self.t3Daten.anbieter(chat: $0) } ?? Self.t3Daten.anbieter(chat: nil)
                 Task { @MainActor in
-                    guard self.lauf == nummer, self.ziel == .ki, let a = self.chatAnbieter(chat) else { return }
+                    guard self.lauf == nummer, self.ziel == .ki, let a = a ?? chat.flatMap(self.chatAnbieter) else { return }
                     self.kiAnbieter = a
                 }
             }
@@ -198,13 +213,14 @@ final class Diktat: ObservableObject {
     func beenden() {
         guard zustand == .aufnahme else { return }
         // Das Mikrofon war noch nicht offen: Es gibt nichts umzusetzen, und warten müsste hier der Hauptfaden
-        guard bereit else { abbrechen(); return }
+        guard bereit else { abbrechen("Mikrofon noch nicht offen"); return }
         let toene = aufnahme.stop()
         tonWiederAn()
         let dauer = Double(toene.count) / 16000
         haelt = false; eingerastet = false
         // Unter 0,3 s war es ein Versehen
         guard dauer >= 0.3, let modell = DiktatModelle.shared.gewaehlt, let pfad = DiktatModelle.shared.pfad(modell) else {
+            Probe.log("diktat verworfen: zu kurz (\(String(format: "%.1f", dauer)) s)")
             zustand = .ruhe
             return
         }
@@ -230,9 +246,11 @@ final class Diktat: ObservableObject {
         return m.sprachen.contains(mac) ? mac : nil
     }
 
-    /// Aufnahme verwerfen (Esc)
-    func abbrechen() {
+    /// Aufnahme verwerfen (Esc). Der Grund steht im Protokoll: Vorher endete gut ein Viertel der Aufnahmen
+    /// still, ohne dass sich sagen ließ, warum (Fehleranalyse 12.12.2026).
+    func abbrechen(_ grund: String = "") {
         guard zustand == .aufnahme else { return }
+        Probe.log("diktat verworfen\(grund.isEmpty ? "" : ": " + grund)")
         aufnahme.verwerfen()
         tonWiederAn()
         haelt = false; eingerastet = false
@@ -510,8 +528,13 @@ final class DiktatTaste {
                 if passt, !istUnten { setze(true); diktat.gedrueckt(ki: ki) }
                 else if !passt, istUnten {
                     setze(false)
-                    // Weitere Sondertaste dazu (⌃⌥ → ⌃⌥⌘): Das war ein anderes Kürzel, keine Aufnahme
-                    if sonder.isSuperset(of: k.sonder) { diktat.abbrechen() } else { diktat.losgelassen() }
+                    // Weitere Sondertaste dazu (⌃⌥ → ⌃⌥⌘): Das war ein anderes Kürzel, keine Aufnahme. Ist es das
+                    // Kürzel „Mit der KI sprechen“, wird die laufende Aufnahme dazu, statt neu zu beginnen.
+                    if !ki, let andere = kuerzel.first(where: { $0.ki }), andere.k.taste == nil, sonder == andere.k.sonder,
+                       diktat.zustand == .aufnahme, diktat.ziel == .text {
+                        kiUnten = true
+                        diktat.zuKIWechseln()
+                    } else if sonder.isSuperset(of: k.sonder) { diktat.abbrechen("anderes Kürzel") } else { diktat.losgelassen() }
                 }
                 continue
             }
@@ -529,12 +552,12 @@ final class DiktatTaste {
 
         guard type == .keyDown, diktat.zustand == .aufnahme else { return false }
         switch code {
-        case 53: diktat.abbrechen(); return true          // Esc
+        case 53: diktat.abbrechen("Esc"); return true          // Esc
         case 36, 76: diktat.beenden(); return true        // Enter
         default:
             // Eine andere Taste, während nur Sondertasten gehalten sind: Das Kürzel war als Sondertaste gemeint
             // (z. B. Fn + Rückschritt oder ⌃⌥V). Aufnahme verwerfen, wenn sie eben erst begonnen hat.
-            if kuerzel.contains(where: { $0.k.taste == nil && ($0.ki ? kiUnten : unten) }) { diktat.abbrechen() }
+            if kuerzel.contains(where: { $0.k.taste == nil && ($0.ki ? kiUnten : unten) }) { diktat.abbrechen("Taste \(code) während des Kürzels") }
             return false
         }
     }
