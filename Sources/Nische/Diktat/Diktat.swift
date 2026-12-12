@@ -31,11 +31,41 @@ final class Diktat: ObservableObject {
     /// Nur im Probelauf: Text nicht einfügen, nur ins Protokoll
     var nurProtokoll = false
 
+    /// „Mit der KI sprechen“: die KI, mit der man gerade spricht (Richard 12.12.2026). Ihr Zeichen steht links in
+    /// der Notch, die Striche leuchten in ihrer Farbe (Claude orange). Bei Claude und ChatGPT steht sie fest; bei
+    /// T3 Code ist es die KI des Chats, der dort gerade offen ist. nil: unbekannt, dann das bunte Funkeln.
+    @Published private(set) var kiAnbieter: Anbieter?
+    /// Setzt main.swift: Anbieter eines Chats nach seiner Kennung, und der zuletzt benutzte Chat in T3 Code
+    var chatAnbieter: (String) -> Anbieter? = { _ in nil }
+    var letzterT3Anbieter: () -> Anbieter? = { nil }
+
+    private func kiAnbieterBestimmen() {
+        switch KIEingabe.ziel {
+        case .claude: kiAnbieter = .claude
+        case .chatgpt: kiAnbieter = .chatgpt
+        case .t3:
+            // Sofort eine Schätzung (zuletzt benutzter Chat), damit nichts umspringt; dann der Chat, der im Fenster
+            // offen ist (über die Bedienungshilfen, abseits des Hauptfadens)
+            kiAnbieter = letzterT3Anbieter() ?? kiAnbieter
+            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: KIEingabe.Ziel.t3.bundle).first else { return }
+            let pid = app.processIdentifier
+            let nummer = lauf
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let chat = KIEingabe.offenerT3Chat(pid) else { return }
+                Task { @MainActor in
+                    guard self.lauf == nummer, self.ziel == .ki, let a = self.chatAnbieter(chat) else { return }
+                    self.kiAnbieter = a
+                }
+            }
+        }
+    }
+
     /// Nur für `--render`: Aufnahme mit Pegel zeigen, ohne Mikrofon (nil: wieder Ruhe)
     func fuerRender(_ z: Ziel?) {
         bereit = true
         zustand = z == nil ? .ruhe : .aufnahme
         ziel = z ?? .text
+        kiAnbieter = z == .ki ? .claude : nil
         pegel = (0..<Diktat.striche).map { Float(0.25 + 0.6 * abs(sin(Double($0) * 0.9))) }
     }
 
@@ -78,6 +108,7 @@ final class Diktat: ObservableObject {
             guard Pref.bool(ki ? Pref.kiSprechenAn : Pref.diktatAn) else { return }
             ziel = ki ? .ki : .text
             guard starten() else { return }
+            if ki { kiAnbieterBestimmen() }
             haelt = true
             seit = Date()
             eingerastet = modus == "umschalten"

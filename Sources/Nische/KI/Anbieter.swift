@@ -4,6 +4,8 @@ import AppKit
 /// werden zusammengelegt, damit ein Chat nicht doppelt zählt.
 enum Anbieter: Hashable {
     case claude, codex, gemini, cursor, opencode, copilot, kiro, pi, grok, goose
+    /// Die ChatGPT-App (gleiches Zeichen wie Codex, aber eigener Name)
+    case chatgpt
     case andere(name: String)
 
     /// T3 speichert pro Lauf die Instanz-ID (z. B. "claude-proxy"). Entscheidend ist ihr Treiber
@@ -45,6 +47,20 @@ enum Anbieter: Hashable {
         }
     }
 
+    /// Anbieter einer Chat-App nach ihrem Namen (Richard 12.12.2026: In der Claude-App stand statt des Zeichens nur
+    /// ein „C“, weil die Apps als „andere“ geführt wurden und für die kein Zeichen da ist)
+    static func zu(appName n: String) -> Anbieter {
+        switch n.lowercased() {
+        case let k where k.contains("claude"): .claude
+        case let k where k.contains("chatgpt") || k.contains("openai"): .chatgpt
+        case let k where k.contains("gemini"): .gemini
+        case let k where k.contains("copilot"): .copilot
+        case let k where k.contains("grok"): .grok
+        case let k where k.contains("cursor"): .cursor
+        default: .andere(name: n)
+        }
+    }
+
     var name: String {
         switch self {
         case .claude: L("Claude")
@@ -57,6 +73,7 @@ enum Anbieter: Hashable {
         case .pi: L("Pi")
         case .grok: L("Grok")
         case .goose: L("Goose")
+        case .chatgpt: "ChatGPT"
         case .andere(let n): n
         }
     }

@@ -40,6 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Diktat.shared.beiHinweis = { [weak self] symbol, text in
             self?.model.showNotice(Notice(symbol: symbol, label: text), duration: 3)
         }
+        // Mit der KI sprechen: welche KI im Chat antwortet (T3-Chats haben keine Vorsilbe wie „codex:“)
+        Diktat.shared.chatAnbieter = { [weak self] id in self?.agents.chats.first { $0.id == id }?.anbieter }
+        Diktat.shared.letzterT3Anbieter = { [weak self] in
+            self?.agents.chats.filter { !$0.id.contains(":") }.max { $0.seit < $1.seit }?.anbieter
+        }
         // Mit der KI sprechen: links das Symbol der App, rechts ein Papierflieger, kein Text (Richard 08.12.2026)
         Diktat.shared.beiGesendet = { [weak self] bundle in
             self?.model.showNotice(Notice(symbol: "paperplane.fill", label: "", trailing: .symbol("paperplane.fill"), app: bundle), duration: 1.6)

@@ -58,7 +58,7 @@ final class ChatApps {
             if l.arbeitet { z = .arbeitet }
             else if let e = l.ende, jetzt.timeIntervalSince(e) < T3Daten.nachlauf { z = .fertig }
             else { return nil }
-            var c = Chat(id: Self.praefix + b, titel: l.titel, anbieter: .andere(name: Self.bekannt[b] ?? l.titel),
+            var c = Chat(id: Self.praefix + b, titel: l.titel, anbieter: Anbieter.zu(appName: Self.bekannt[b] ?? l.titel),
                          zustand: z, seit: z == .arbeitet ? l.seit : l.ende!)
             c.app = b
             c.ungelesen = z == .fertig

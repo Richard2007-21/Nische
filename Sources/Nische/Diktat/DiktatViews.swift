@@ -14,19 +14,31 @@ struct DiktatCompactView: View {
         let ki = diktat.ziel == .ki
         // Mikrofon und Striche weiß oder in der Akzentfarbe des Systems (Einstellungen → Diktat)
         let farbe = farbwahl == "akzent" ? Color(nsColor: .controlAccentColor) : Color.white
+        // „Mit der KI sprechen“ mit bekannter KI: ihr Zeichen links, alles leuchtet in ihrer Farbe (Richard 12.12.2026)
+        let anbieter = ki ? diktat.kiAnbieter : nil
+        let verlauf = anbieter.map(KIFarben.verlauf(fuer:)) ?? KIFarben.verlauf
+        let laut = Double(diktat.pegel.suffix(3).max() ?? 0)
         HStack(spacing: 0) {
-            // „Mit der KI sprechen“: Funkeln in den Farben des Leuchtens statt des Mikrofons
-            Image(systemName: ki ? "sparkles" : "mic.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ki ? AnyShapeStyle(LinearGradient(colors: KIFarben.verlauf, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    : AnyShapeStyle(farbe))
-                // Blass, bis das Mikrofon wirklich offen ist (und beim Umsetzen)
-                .opacity(erkennt ? 0.55 : diktat.bereit ? 1 : 0.35)
-                .shadow(color: ki ? KIFarben.verlauf[1].opacity(0.4 + 0.6 * Double(diktat.pegel.last ?? 0)) : .clear, radius: 4)
-                .padding(.leading, 9)
-                .frame(width: wing, alignment: .leading)
+            Group {
+                if let anbieter {
+                    AnbieterSymbol(anbieter: anbieter, size: 15)
+                        .shadow(color: anbieter.leuchtFarbe.opacity(0.35 + 0.65 * min(1, laut * 1.3)), radius: 3 + 4 * min(1, laut * 1.3))
+                } else {
+                    // Ohne bekannte KI: Funkeln in den Farben des Leuchtens statt des Mikrofons
+                    Image(systemName: ki ? "sparkles" : "mic.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(ki ? AnyShapeStyle(LinearGradient(colors: verlauf, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            : AnyShapeStyle(farbe))
+                        .shadow(color: ki ? verlauf[1].opacity(0.4 + 0.6 * Double(diktat.pegel.last ?? 0)) : .clear, radius: 4)
+                }
+            }
+            // Blass, bis das Mikrofon wirklich offen ist (und beim Umsetzen)
+            .opacity(erkennt ? 0.55 : diktat.bereit ? 1 : 0.35)
+            .padding(.leading, 9)
+            .frame(width: wing, alignment: .leading)
+            .animation(.easeOut(duration: 0.2), value: anbieter)
             Spacer(minLength: 0)
-            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt, ki: ki, farbe: farbe)
+            DiktatStriche(pegel: diktat.pegel, erkennt: erkennt, ki: ki, farbe: farbe, verlauf: verlauf)
                 .padding(.trailing, 9.3)
                 .frame(width: wing, alignment: .trailing)
         }
@@ -42,6 +54,17 @@ enum KIFarben {
     static let verlauf: [Color] = [Color(red: 0.35, green: 0.55, blue: 1), Color(red: 0.72, green: 0.42, blue: 1),
                                    Color(red: 1, green: 0.38, blue: 0.62), Color(red: 1, green: 0.62, blue: 0.3),
                                    Color(red: 0.35, green: 0.55, blue: 1)]
+
+    /// Verlauf in der Farbe einer KI: hell, eigene Farbe, etwas dunkler, warm aufgehellt, und wieder hell (läuft im Kreis)
+    static func verlauf(fuer a: Anbieter) -> [Color] {
+        let c = a.leuchtFarbe
+        return [c.mix(with: .white, by: 0.4), c, c.mix(with: .black, by: 0.18), c.mix(with: .white, by: 0.2), c.mix(with: .white, by: 0.4)]
+    }
+}
+
+extension Anbieter {
+    /// Farbe des Leuchtens beim Sprechen: die Erkennungsfarbe, bei Gemini das Blau seines Zeichens
+    var leuchtFarbe: Color { farbe }
 }
 
 /// Neun Striche: bei der Aufnahme die letzten Lautstärken, beim Umsetzen eine ruhige Welle.
@@ -53,6 +76,8 @@ struct DiktatStriche: View {
     var ki = false
     /// Farbe der Striche beim normalen Diktat
     var farbe = Color.white
+    /// Farben des Leuchtens bei „Mit der KI sprechen“ (bunt oder in der Farbe der KI)
+    var verlauf = KIFarben.verlauf
 
     /// Lautstärke gerade eben (0…1), für die Stärke des Leuchtens; beim Umsetzen ruhig mittel
     private var laut: Float { erkennt ? 0.45 : min(1, (pegel.suffix(3).max() ?? 0) * 1.3) }
@@ -82,7 +107,7 @@ struct DiktatStriche: View {
                 Bildtakt(intervall: 1 / 30, pausiert: !active) { ctx in
                     // Zwei Durchgänge des Verlaufs, um einen verschoben: läuft ohne Sprung im Kreis
                     let t = CGFloat(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.5) / 2.5)
-                    let verlauf = LinearGradient(colors: KIFarben.verlauf + KIFarben.verlauf.dropFirst(),
+                    let verlauf = LinearGradient(colors: verlauf + verlauf.dropFirst(),
                                                  startPoint: UnitPoint(x: -t, y: 0.5), endPoint: UnitPoint(x: 2 - t, y: 0.5))
                     // Wie das Leuchten von Siri: je lauter, desto heller und weiter der Schein
                     let l = CGFloat(laut)
