@@ -5,7 +5,8 @@
 * Ein Plugin ist **eine Datei mit der Endung `.nische`**. Darin steckt ein ZIP-Archiv mit `manifest.json` und einem JavaScript-Skript.
 * Ein Plugin zeigt etwas in der Notch, gedacht wie eine Live-Aktivität auf dem iPhone: Es liefert den **Inhalt** für feste Bereiche. **Form und Bewegung** der Notch (Größen, Federn, Übergänge, Rundungen) bestimmt allein Nische, daran kommt kein Plugin.
 * Das Skript läuft in **JavaScriptCore**, solange das Plugin eingeschaltet ist. Es sieht nur das Objekt `nische`. Internet, Programme und Zwischenablage gibt es nur mit **Rechten**, die Nische beim Einschalten erfragt.
-* Nische liefert zwei Beispiele mit (Kurzzeitwecker, Systemlast, im Projekt unter `Plugins/`). Sie sind anfangs aus.
+* Nische liefert drei Beispiele mit (Kurzzeitwecker, Systemlast, Downloader, im Projekt unter `Plugins/`). Sie sind anfangs aus.
+* Ein Plugin kann zusätzlich eine **Aktion für die Ablage** haben (Abschnitt 11): Dateien, Links oder Text daraufziehen, das Skript bekommt sie in `nische.onDrop`. Solche Plugins heißen in den Einstellungen „Erweiterungen“.
 
 | Bereich | Wo | Was |
 | --- | --- | --- |
@@ -57,8 +58,10 @@ Unbekannte Schlüssel werden ignoriert.
 | `tools` | Liste | nein | Programme, die Nische nachlädt, siehe 5. Verlangt das Recht `run`. |
 | `settings` | Liste | nein | Einstellungen des Plugins, siehe 3.3. |
 | `consent` | Text (3.2) | nein | Hinweis, dem man einmal zustimmt, bevor das Plugin eingeschaltet wird. |
+| `actionTitle` | Text (3.2) | nein | Name der Aktion unten in der Ablage. Macht das Plugin zur Erweiterung der Ablage (Abschnitt 11). |
+| `match` | Objekt | nein | Was die Aktion annimmt (Abschnitt 11). Fehlt es, nimmt sie Dateien und Links. |
 
-Andere Felder (etwa `match`, `triggers`, `actionTitle`) gibt es nicht: Ein Notch-Plugin hängt an keinem Objekt und läuft dauernd. Stehen sie im Manifest, werden sie ignoriert.
+Andere Felder (etwa `triggers`) gibt es nicht: Ein Plugin läuft dauernd, solange es eingeschaltet ist. Stehen sie im Manifest, werden sie ignoriert.
 
 ### 3.2 Texte in zwei Sprachen
 
@@ -218,7 +221,7 @@ Aufrufe mit `await` liefern ein Versprechen.
 | `await nische.sleep(ms)` | | Wartet `ms` Millisekunden. |
 | `nische.log(text)` | | Zeile im Protokoll (nur im Probelauf `--probe`: `/tmp/nische-probe.log`). |
 | `await nische.fetch(url, options)` | `network` | `options` optional: `method`, `headers` (Objekt), `body` (Text). Nur `http`/`https`, 60 s Zeitlimit, Kennung `Nische/<Version>`. Liefert `{status, url, headers, text}`; `headers` mit klein geschriebenen Namen. Abgelehnt wird nur bei Netzwerkfehlern, nicht bei Status 404 oder 500. |
-| `await nische.run(befehl, argumente, options)` | `run` | Startet ein Programm und wartet, bis es endet (höchstens 10 Minuten). `befehl`: eine `id` aus `tools`, ein absoluter Pfad oder ein Name, gesucht in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/opt/homebrew/bin`, `/usr/local/bin`. Keine Shell (dafür `"/bin/sh", ["-c", "…"]`). `PATH` enthält die Ordner der geladenen Programme. `options.onOutput(zeile)` bekommt jede Zeile von stdout und stderr, bevor das Ergebnis kommt. Liefert `{code, stdout, stderr}`; ein Code ungleich 0 wird nicht abgelehnt. |
+| `await nische.run(befehl, argumente, options)` | `run` | Startet ein Programm und wartet, bis es endet (höchstens 10 Minuten, mit `options.timeout` in Sekunden bis 3 Stunden). `befehl`: eine `id` aus `tools`, ein absoluter Pfad oder ein Name, gesucht in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/opt/homebrew/bin`, `/usr/local/bin`. Keine Shell (dafür `"/bin/sh", ["-c", "…"]`). `PATH` enthält die Ordner der geladenen Programme. `options.onOutput(zeile)` bekommt jede Zeile von stdout und stderr sofort, während das Programm läuft (auch Zeilen, die mit `\r` enden, etwa ein Fortschrittsbalken). Liefert `{code, stdout, stderr}`; ein Code ungleich 0 wird nicht abgelehnt. |
 | `nische.setClipboard(text)` | `clipboard` | Legt Text in die Zwischenablage. |
 | `nische.readFile(name)` | | Liest eine Textdatei aus dem eigenen Plugin-Ordner (höchstens 1 MB), sonst `undefined`. |
 | `nische.setOptions(key, gruppe, liste)` | | Einträge für eine Gruppe einer `favorites`-Einstellung (3.3), höchstens 2000. |
@@ -272,3 +275,43 @@ $N --aktivitaet '{"id":"backup","end":true}'
 ```
 
 Knöpfe solcher Aktivitäten können nur Adressen öffnen (`url`).
+
+## 11. Erweiterungen für die Ablage
+
+In die Notch lassen sich Dateien, Links und Texte ziehen (Einstellungen → Ablage). Unten in der Ablage stehen bis zu fünf Aktionen. Ein Plugin mit `actionTitle` wird eine solche Aktion: Etwas daraufziehen (oder Objekte in der Ablage auswählen und die Aktion anklicken) gibt es an das Skript. Eingeschaltet steht die Erweiterung von selbst unten in der Ablage, wenn dort Platz ist.
+
+```json
+"actionTitle": { "de": "Download", "en": "Download" },
+"match": { "links": { "hosts": ["youtube.com", "youtu.be"] }, "files": { "extensions": ["mp4", "mov"] }, "text": true }
+```
+
+| Schlüssel in `match` | Bedeutung |
+| --- | --- |
+| `links` | `true`: alle `http`/`https`-Links. `{"hosts": […]}`: nur diese Hosts (Unterdomains zählen mit). Fehlt: keine Links. |
+| `files` | `true`: alle Dateien. `{"extensions": […]}`: nur diese Endungen (klein, ohne Punkt). Fehlt: keine Dateien. |
+| `text` | `true`: auch reiner Text. Text geht außerdem an jede Erweiterung, die Links annimmt (darin können Links stehen). |
+
+Fehlt `match`, nimmt die Aktion Dateien und Links. Was nicht passt, bekommt das Skript nicht; passt gar nichts, piept es.
+
+```js
+nische.onDrop = async function (items) {
+  // items: [{type: "file", path, name, extension}, {type: "link", url, host}, {type: "text", text}]
+  nische.progress(0.4, "40 %");            // Ring auf der Aktion und klein in der Notch; -1 = unbestimmt
+  var r = await nische.run("tool", [...], { timeout: 3600, onOutput: function (z) { … } });
+  nische.shelf.add(nische.downloadsDir + "/Ergebnis.mp4");   // fertige Datei in die Ablage legen
+  nische.notify("Fertig");
+  // Ein Fehler (throw) erscheint als Mitteilung in der Notch und rot beim Plugin
+};
+```
+
+| Aufruf | Bedeutung |
+| --- | --- |
+| `nische.onDrop = async function (items)` | Wird je Ablegen einmal gerufen. Solange das Versprechen läuft, zeigt die Aktion einen Ring. |
+| `nische.progress(anteil, text)` | Fortschritt 0 bis 1 (oder `-1`) und ein kurzer Text (höchstens 40 Zeichen) unter der Aktion. |
+| `nische.shelf.add(pfad)` | Legt eine vorhandene Datei (absoluter Pfad) in die Ablage. |
+| `nische.downloadsDir` | Ordner Downloads des Benutzers. |
+| `nische.tempDir` | Eigener Ordner des Plugins für Ergebnisse (`~/Library/Application Support/Nische/Ablage/<id>`). |
+
+**Ausprobieren ohne Fenster:** `Nische --ablage-test <Plugin-Ordner> <Link|Pfad|Text> …` führt die Aktion aus und schreibt Fortschritt und Ergebnis ins Terminal. Mit `NISCHE_DOWNLOADS=<Ordner>` landet nichts im echten Ordner Downloads, mit `NISCHE_TOOLS=<Ordner>` werden die Programme woanders abgelegt, `NISCHE_TEST_EINSTELLUNGEN="key=wert,…"` ändert Einstellungen des Plugins.
+
+Beispiel: `Plugins/Downloader` (Links von YouTube, Instagram, TikTok und vielen weiteren Seiten mit yt-dlp, einfache Dateien mit curl, Spotify und Apple Music über YouTube Music).

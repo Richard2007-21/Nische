@@ -112,6 +112,14 @@ enum Pref {
     static let titelZeichen = "titelZeichen"
     /// Sprache der App (Richard 11.12.2026): "system" (wie macOS), "de" oder "en", siehe Sprache.swift
     static let sprache = "sprache"
+    /// Ablage (Richard 12.12.2026): Dateien in die Notch ziehen, unten bis zu fünf Aktionen (Ablage/)
+    static let ablageAn = "ablageAn"
+    /// Kurz nach dem Ablegen klein in der Notch: links Vorschau, rechts Anzahl
+    static let ablageHinweis = "ablageHinweis"
+    /// Klein in der Notch, solange etwas in der Ablage liegt (und sonst nichts läuft)
+    static let ablageDauerhaft = "ablageDauerhaft"
+    /// Kopieren in der Notch anzeigen: links Zwischenablage, rechts Haken (Richard 12.12.2026, Zwischenablage.swift)
+    static let zwischenablageAnzeige = "zwischenablageAnzeige"
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -240,6 +248,10 @@ enum Pref {
             trackPeekWechsel: true,
             trackPeekDauer: 2.0,
             titelZeichen: "explicit",
+            ablageAn: true,
+            ablageHinweis: true,
+            ablageDauerhaft: false,
+            zwischenablageAnzeige: true,
             enableVolume: true,
             enableBrightness: true,
             hudShowPercentage: false,

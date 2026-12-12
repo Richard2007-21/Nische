@@ -374,6 +374,7 @@ private struct PluginZeile: View {
                 HStack(spacing: 6) {
                     Text(m.name).font(.system(size: 13.5))
                     if eintrag.eingebaut { PluginMarke(text: L("Beispiel")) }
+                    if m.ablage != nil { PluginMarke(text: L("Ablage")) }
                 }
                 if let f = eintrag.fehler {
                     Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red).lineLimit(2)

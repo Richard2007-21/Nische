@@ -98,7 +98,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, downloads, ai, lockScreen, dictation, plugins, erweitert, ueber
+    case general, funktionen, battery, connectivity, focus, display, sound, nowPlaying, calendar, timer, downloads, ai, lockScreen, dictation, ablage, plugins, erweitert, ueber
     var id: String { rawValue }
 
     var title: String {
@@ -117,6 +117,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .ai: "KI-Status"
         case .lockScreen: L("Sperrbildschirm")
         case .dictation: L("Diktat")
+        case .ablage: L("Ablage")
         case .plugins: L("Plugins")
         case .erweitert: L("Erweitert")
         case .ueber: L("Über Nische")
@@ -139,6 +140,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .ai: "text.bubble.fill"
         case .lockScreen: "lock.fill"
         case .dictation: "mic.fill"
+        case .ablage: "tray.full.fill"
         case .plugins: "puzzlepiece.extension.fill"
         case .erweitert: "slider.horizontal.3"
         case .ueber: "info"
@@ -161,6 +163,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .ai: Color(red: 0.86, green: 0.5, blue: 0.27)
         case .lockScreen: Color(white: 0.1)
         case .dictation: Color(red: 0.22, green: 0.56, blue: 0.98)
+        case .ablage: Color(red: 0.0, green: 0.62, blue: 0.9)
         case .plugins: Color(red: 0.36, green: 0.72, blue: 0.42)
         case .erweitert: Color(white: 0.45)
         case .ueber: Color(white: 0.5)
@@ -171,7 +174,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// einzeln darin: Sie liegen zusammen auf der Seite „Erweitert“ (Richard 11.12.2026).
     static let seitenleiste: [SettingsPane] = [
         .general, .funktionen, .battery, .connectivity, .display, .sound,
-        .nowPlaying, .calendar, .timer, .ai, .dictation, .plugins, .erweitert,
+        .nowPlaying, .calendar, .timer, .ai, .dictation, .ablage, .plugins, .erweitert,
     ]
     /// Was auf der Seite „Erweitert“ liegt
     static let erweiterteSeiten: [SettingsPane] = [.focus, .downloads, .lockScreen]
@@ -410,6 +413,7 @@ struct SettingsRoot: View {
             case .nowPlaying: NowPlayingPane()
             case .ai: AIPane()
             case .dictation: DiktatPane()
+            case .ablage: AblagePane()
             case .plugins: PluginPane()
             case .ueber: UeberPane()
             }
@@ -1106,7 +1110,19 @@ private struct ErweitertPane: View {
         SettingsPage {
             FocusPane()
             DownloadsPane()
+            ZwischenablagePane()
             LockScreenPane()
+        }
+    }
+}
+
+/// Kopieren in der Notch anzeigen (Richard 12.12.2026)
+private struct ZwischenablagePane: View {
+    @AppStorage(Pref.zwischenablageAnzeige) var an = true
+
+    var body: some View {
+        SettingsSection(L("Zwischenablage")) {
+            ToggleRow(L("Kopieren in der Notch anzeigen"), info: L("Kopierst du etwas (⌘C oder Kopieren im Menü), zeigt die Notch kurz links die Zwischenablage und rechts einen kleinen Haken. Passwörter aus Passwortmanagern zeigt sie nicht an."), isOn: $an)
         }
     }
 }

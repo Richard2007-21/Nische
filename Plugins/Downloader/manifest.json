@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "de.nische.downloader",
+  "name": "Downloader",
+  "description": {
+    "de": "Link in die Ablage ziehen: lädt Videos, Musik und Dateien von YouTube, Instagram, TikTok, Vimeo, X und über tausend weiteren Seiten.",
+    "en": "Drop a link on it: downloads videos, music and files from YouTube, Instagram, TikTok, Vimeo, X and over a thousand other sites."
+  },
+  "version": "1.0",
+  "author": "Nische",
+  "icon": { "symbol": "arrow.down.circle.fill", "color": "#0A84FF" },
+  "actionTitle": { "de": "Download", "en": "Download" },
+  "match": { "links": true, "text": true },
+  "script": "main.js",
+  "permissions": ["run", "network"],
+  "minAppVersion": "0.1",
+  "tools": [
+    {
+      "id": "yt-dlp",
+      "name": "yt-dlp",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos",
+      "checksums": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS",
+      "license": "Unlicense",
+      "refreshDays": 7
+    },
+    {
+      "id": "deno",
+      "name": "Deno",
+      "url": "https://github.com/denoland/deno/releases/latest/download/deno-{arch}-apple-darwin.zip",
+      "checksums": "https://github.com/denoland/deno/releases/latest/download/deno-{arch}-apple-darwin.zip.sha256sum",
+      "archive": "zip",
+      "executable": "deno",
+      "license": "MIT",
+      "refreshDays": 30
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg 9.0.2",
+      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/ffmpeg.zip",
+      "sha256": "c8ed4c4e6978a03c485edbfe4e0a5dc2380f8a30bba5150531b31b094492d924",
+      "archive": "zip",
+      "executable": "ffmpeg",
+      "license": "GPL-3.0"
+    }
+  ],
+  "consent": {
+    "de": "Lade nur Videos, Musik und Dateien, die du selbst gemacht hast oder verwenden darfst. Fremde Inhalte zu laden, erlauben die Bedingungen vieler Seiten (YouTube, Instagram, TikTok) nicht, und es kann Urheberrechte verletzen. Bei Spotify und Apple Music lädt der Downloader nichts von dort: Er liest Titel und Künstler und sucht denselben Song auf YouTube Music. yt-dlp und Deno werden beim Einschalten von GitHub geladen, FFmpeg von ffmpeg.martin-riedl.de; sie gehören nicht zu Nische.",
+    "en": "Only download videos, music and files you made yourself or may use. Many sites (YouTube, Instagram, TikTok) don't allow downloading other people's content, and it may infringe copyright. For Spotify and Apple Music nothing is loaded from there: the downloader reads title and artist and looks for the same song on YouTube Music. yt-dlp and Deno are loaded from GitHub when you turn it on, FFmpeg from ffmpeg.martin-riedl.de; they are not part of Nische."
+  },
+  "settings": [
+    {
+      "key": "ziel", "type": "choice", "default": "downloads",
+      "title": { "de": "Speichern in", "en": "Save to" },
+      "info": { "de": "Downloads: die Datei landet im Ordner Downloads. Nur Ablage: Sie liegt nur in der Ablage (im Ordner von Nische), bis du sie herausziehst.", "en": "Downloads: the file goes to your Downloads folder. Shelf only: it stays in the shelf (in Nische's folder) until you drag it out." },
+      "options": [
+        { "value": "downloads", "title": "Downloads" },
+        { "value": "ablage", "title": { "de": "Nur Ablage", "en": "Shelf only" } }
+      ]
+    },
+    {
+      "key": "inAblage", "type": "toggle", "default": true,
+      "title": { "de": "Fertige Datei in die Ablage legen", "en": "Put the finished file in the shelf" },
+      "info": { "de": "So lässt sie sich gleich aus der Notch weiterziehen, etwa in eine Mail oder einen Chat.", "en": "So you can drag it straight from the notch into a mail or chat." }
+    },
+    {
+      "key": "qualitaet", "type": "choice", "default": "best",
+      "title": { "de": "Videoqualität", "en": "Video quality" },
+      "info": { "de": "Höchste Auflösung bis zu dieser Grenze.", "en": "Highest resolution up to this limit." },
+      "options": [
+        { "value": "best", "title": { "de": "Beste", "en": "Best" } },
+        { "value": "2160", "title": "4K" },
+        { "value": "1440", "title": "1440p" },
+        { "value": "1080", "title": "1080p" },
+        { "value": "720", "title": "720p" },
+        { "value": "480", "title": "480p" }
+      ]
+    },
+    {
+      "key": "quicktime", "type": "toggle", "default": true,
+      "title": { "de": "Für QuickTime und Vorschau", "en": "For QuickTime and Preview" },
+      "info": { "de": "Bevorzugt H.264 und AAC als MP4, das spielt jeder Mac ab. Bei YouTube heißt das höchstens 1080p. Aus: die beste Qualität in jedem Format (VP9, AV1, oft als MKV).", "en": "Prefers H.264 and AAC as MP4, which every Mac plays. On YouTube that means up to 1080p. Off: best quality in any format (VP9, AV1, often MKV)." }
+    },
+    {
+      "key": "nurTon", "type": "toggle", "default": false,
+      "title": { "de": "Nur Ton (M4A)", "en": "Audio only (M4A)" },
+      "info": { "de": "Lädt von Videos nur den Ton, etwa einen TikTok-Sound oder einen Song.", "en": "Downloads only the audio of videos, e.g. a TikTok sound or a song." }
+    },
+    {
+      "key": "musik", "type": "toggle", "default": true,
+      "title": { "de": "Spotify und Apple Music", "en": "Spotify and Apple Music" },
+      "info": { "de": "Links von dort lädt der Downloader als Song von YouTube Music (M4A), mit demselben Titel und Künstler. Nur einzelne Songs.", "en": "Links from there are downloaded as the same song from YouTube Music (M4A). Single songs only." }
+    },
+    {
+      "key": "cookies", "type": "choice", "default": "off",
+      "title": { "de": "Anmeldung aus dem Browser", "en": "Sign in from browser" },
+      "info": { "de": "YouTube sperrt Downloads manchmal als Bot, Instagram zeigt vieles nur angemeldet. Dann nimmt der Downloader deine Anmeldung aus diesem Browser. Chrome, Brave und Edge fragen einmal nach dem Schlüsselbund, Safari braucht Festplattenvollzugriff für Nische.", "en": "YouTube sometimes blocks downloads as a bot, Instagram shows a lot only when signed in. Then the downloader uses your login from this browser." },
+      "options": [
+        { "value": "off", "title": { "de": "Aus", "en": "Off" } },
+        { "value": "safari", "title": "Safari" },
+        { "value": "chrome", "title": "Chrome" },
+        { "value": "firefox", "title": "Firefox" },
+        { "value": "brave", "title": "Brave" },
+        { "value": "edge", "title": "Edge" }
+      ]
+    }
+  ]
+}

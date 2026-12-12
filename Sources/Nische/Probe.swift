@@ -42,6 +42,8 @@ enum Probe {
 
     /// Setzt NotchController: Wischgeste nachstellen
     static var wischen: ((CGFloat, CGFloat) -> Void)?
+    /// Ablage: Notch wie beim Ziehen unter das Zeigerbild legen (an) oder wieder ganz nach oben (aus)
+    static var ziehEbene: ((Bool) -> Void)?
 
     static func send(_ text: String) {
         DistributedNotificationCenter.default().postNotificationName(name, object: text, userInfo: nil, deliverImmediately: true)
@@ -148,6 +150,22 @@ enum Probe {
             // „kopfhoerer“ oder „kopfhoerer:schwach“: Meldung mit dem echten Akku der verbundenen Kopfhörer
             KopfhoererAkku.lesen(name: "") { akku in
                 model.showNotice(KopfhoererWaechter.meldung(name: "AirPods Pro", akku: akku, schwach: p.count > 1 && p[1] == "schwach"), duration: 6)
+            }
+        // Ablage: „ablage:dazu:<Pfad|Link>“, „ablage:oeffnen“, „ablage:ziehen:an|aus“, „ablage:leeren“,
+        // „ablage:waehlen:<n>“, „ablage:stand“ (Objekte, Aktionen und Reihenfolge der Seiten ins Protokoll)
+        case "ablage":
+            let a = Ablage.shared
+            let rest = p.count > 2 ? p.dropFirst(2).joined(separator: ":") : ""
+            switch p.count > 1 ? p[1] : "stand" {
+            case "dazu":
+                if let u = URL(string: rest), ["http", "https"].contains(u.scheme ?? "") { a.hinzufuegen([.link(u)]) }
+                else { a.hinzufuegen([.datei(URL(fileURLWithPath: rest))]) }
+            case "oeffnen": model.ablageOeffnen()
+            case "ziehen": a.ziehen = rest != "aus"; ziehEbene?(rest != "aus")
+            case "leeren": a.leeren()
+            case "waehlen": if let n = Int(rest), a.objekte.indices.contains(n) { a.auswaehlen(a.objekte[n].id) }
+            default:
+                Probe.log("ablage stand objekte=\(a.objekte.map(\.name)) auswahl=\(a.auswahl.count) aktionen=\(a.sichtbareAktionen.map(\.titel)) seiten=\(model.seiten) aktuell=\(model.aktuelleSeite) form=\(model.shown)")
             }
         // Knopf eines Plugins drücken („plugin:knopf:<Plugin>:<Knopf>“) oder den Stand ins Protokoll („plugin:stand“)
         case "plugin":

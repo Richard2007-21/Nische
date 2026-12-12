@@ -1,0 +1,204 @@
+import AppKit
+import SwiftUI
+
+/// Einstellungen → Ablage: Aktionen unten in der Ablage (bis zu fünf), Anzeige in der Notch, Erweiterungen
+struct AblagePane: View {
+    @AppStorage(Pref.ablageAn) var an = true
+    @AppStorage(Pref.ablageHinweis) var hinweis = true
+    @AppStorage(Pref.ablageDauerhaft) var dauerhaft = false
+    @ObservedObject var ablage = Ablage.shared
+    @ObservedObject var plugins = PluginHost.shared
+
+    /// Installierte Erweiterungen für die Ablage (Plugins mit `actionTitle`)
+    private var erweiterungen: [PluginHost.Eintrag] { plugins.plugins.filter { $0.manifest.ablage != nil } }
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection {
+                MasterToggle(pane: .ablage, isOn: $an, info: L("Dateien, Links und Texte in die Notch ziehen: Sie bleiben dort liegen, bis du sie herausziehst oder entfernst. Zieht man etwas an die Notch, geht sie von selbst auf. Liegt etwas in der Ablage, ist sie nur einmal Tab oder einmal Wischen entfernt."))
+            }
+            if an {
+                SettingsSection(L("Aktionen"), info: L("Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt."),
+                                note: ablage.aktionen.count >= AblageAktion.hoechstens ? L("Es sind schon fünf Aktionen da. Entferne eine, um eine andere hinzuzufügen.") : nil,
+                                trailing: { hinzufuegen }) {
+                    if ablage.aktionen.isEmpty {
+                        SettingsRow(L("Keine Aktionen")) { EmptyView() }
+                    }
+                    ForEach(Array(ablage.aktionen.enumerated()), id: \.element.id) { i, a in
+                        AktionZeile(aktion: a, erste: i == 0, letzte: i == ablage.aktionen.count - 1)
+                    }
+                }
+                SettingsSection(L("Anzeige in der Notch")) {
+                    ToggleRow(L("Nach dem Ablegen zeigen"), info: L("Kurz nach dem Ablegen erscheint klein in der Notch links eine Vorschau und rechts, wie viele Objekte in der Ablage liegen."), isOn: $hinweis)
+                    ToggleRow(L("Solange etwas drin ist"), info: L("Die kleine Anzeige bleibt stehen, solange etwas in der Ablage liegt und sonst nichts läuft."), isOn: $dauerhaft)
+                }
+                SettingsSection(L("Erweiterungen"), note: L("Erweiterungen sind Plugins mit einer Aktion für die Ablage. Man findet und verwaltet sie unter Plugins, eingeschaltet erscheinen sie hier und unten in der Ablage. Wie man eine schreibt, steht in Plugins.md (Abschnitt Ablage)."),
+                                trailing: {
+                    Button(L("Alle Plugins")) { SettingsNavigation.shared.pane = .plugins }.buttonStyle(KlackButtonStyle())
+                }) {
+                    if erweiterungen.isEmpty {
+                        SettingsRow(L("Keine Erweiterungen installiert")) { EmptyView() }
+                    }
+                    ForEach(erweiterungen) { e in ErweiterungZeile(eintrag: e, host: plugins) }
+                }
+                SettingsSection {
+                    SettingsRow(L("Ablage leeren"), subtitle: ablage.anzahl == 1 ? L("1 Objekt") : L("%@ Objekte", ablage.anzahl)) {
+                        Button(L("Leeren")) { ablage.leeren() }
+                            .buttonStyle(KlackButtonStyle())
+                            .disabled(ablage.anzahl == 0)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Plus oben rechts: eingebaute Aktionen, Ordner oder App anheften, eingeschaltete Erweiterungen
+    private var hinzufuegen: some View {
+        let voll = ablage.aktionen.count >= AblageAktion.hoechstens
+        let da = Set(ablage.aktionen.filter { $0.art != .ordner && $0.art != .app }.map { "\($0.art.rawValue)|\($0.pfad ?? "")" })
+        let eingebaut: [AblageAktion.Art] = [.airdrop, .teilen, .mail, .nachrichten, .zwischenablage, .papierkorb]
+        return Menu {
+            ForEach(eingebaut, id: \.self) { art in
+                let a = AblageAktion(art: art)
+                Button(a.titel) { dazu(a) }.disabled(da.contains("\(art.rawValue)|"))
+            }
+            Divider()
+            Button(L("Ordner anheften …")) { anheften(ordner: true) }
+            Button(L("App anheften …")) { anheften(ordner: false) }
+            let an = erweiterungen.filter { plugins.istAn($0) }
+            if !an.isEmpty {
+                Divider()
+                ForEach(an) { e in
+                    Button(e.manifest.ablage?.titel ?? e.manifest.name) { dazu(AblageAktion(art: .erweiterung, pfad: e.id)) }
+                        .disabled(da.contains("erweiterung|\(e.id)"))
+                }
+            }
+        } label: {
+            Label(L("Hinzufügen"), systemImage: "plus")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .disabled(voll)
+    }
+
+    private func dazu(_ a: AblageAktion) {
+        guard ablage.aktionen.count < AblageAktion.hoechstens else { return }
+        ablage.setzeAktionen(ablage.aktionen + [a])
+    }
+
+    private func anheften(ordner: Bool) {
+        let panel = NSOpenPanel()
+        panel.title = ordner ? L("Ordner anheften") : L("App anheften")
+        panel.prompt = L("Anheften")
+        panel.canChooseDirectories = ordner
+        panel.canChooseFiles = !ordner
+        panel.allowsMultipleSelection = false
+        if !ordner {
+            panel.allowedContentTypes = [.application]
+            panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        }
+        panel.begin { antwort in
+            guard antwort == .OK, let u = panel.url else { return }
+            dazu(AblageAktion(art: ordner ? .ordner : .app, pfad: u.path))
+        }
+    }
+}
+
+/// Eine Aktion in der Liste: Symbol wie in der Notch, Name, was sie tut; verschieben und entfernen
+private struct AktionZeile: View {
+    let aktion: AblageAktion
+    let erste: Bool
+    let letzte: Bool
+    @ObservedObject private var ablage = Ablage.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AblageAktionSymbol(aktion: aktion, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(aktion.titel).font(.system(size: 13.5))
+                Text(fehlt ?? aktion.hilfe)
+                    .font(.system(size: 11))
+                    .foregroundStyle(fehlt != nil ? Color.orange : .secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                knopf("chevron.up", L("Nach vorn"), aus: erste) { schieben(-1) }
+                knopf("chevron.down", L("Nach hinten"), aus: letzte) { schieben(1) }
+                knopf("minus.circle.fill", L("Entfernen"), aus: false) {
+                    ablage.setzeAktionen(ablage.aktionen.filter { $0.id != aktion.id })
+                }
+            }
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .padding(.vertical, 7)
+    }
+
+    /// Ordner oder App gibt es nicht mehr, Erweiterung ist aus oder entfernt
+    private var fehlt: String? {
+        switch aktion.art {
+        case .ordner, .app:
+            return aktion.pfad.map { FileManager.default.fileExists(atPath: $0) } == true ? nil : L("Nicht mehr vorhanden")
+        case .erweiterung:
+            guard let e = aktion.erweiterung else { return L("Nicht mehr installiert") }
+            return PluginHost.shared.istAn(e) ? nil : L("Ausgeschaltet (unter Plugins einschalten)")
+        default: return nil
+        }
+    }
+
+    private func knopf(_ symbol: String, _ hilfe: String, aus: Bool, _ tun: @escaping () -> Void) -> some View {
+        Button(action: tun) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(symbol.hasPrefix("minus") ? Color.red.opacity(0.85) : .secondary)
+        .disabled(aus)
+        .opacity(aus ? 0.3 : 1)
+        .help(hilfe)
+    }
+
+    private func schieben(_ r: Int) {
+        var l = ablage.aktionen
+        guard let i = l.firstIndex(of: aktion), l.indices.contains(i + r) else { return }
+        l.swapAt(i, i + r)
+        ablage.setzeAktionen(l)
+    }
+}
+
+/// Eine Erweiterung: Symbol, Name, Schalter; Klick öffnet ihre Einstellungen unter Plugins
+private struct ErweiterungZeile: View {
+    let eintrag: PluginHost.Eintrag
+    @ObservedObject var host: PluginHost
+    @State private var hover = false
+
+    var body: some View {
+        let m = eintrag.manifest
+        let an = Binding(get: { host.istAn(eintrag) }, set: { host.setze(eintrag, an: $0) })
+        HStack(spacing: 10) {
+            AblageAktionSymbol(aktion: AblageAktion(art: .erweiterung, pfad: eintrag.id), size: 30)
+                .environment(\.colorfulIcons, true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(m.name).font(.system(size: 13.5))
+                if let f = eintrag.fehler {
+                    Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix(L("Lädt")) ? Color.secondary : .red).lineLimit(2)
+                } else {
+                    Text(m.beschreibung).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            KlackSwitch(isOn: an).accessibilityLabel(m.name)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(hover ? 0.04 : 0))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { SettingsNavigation.shared.zeigePlugin(eintrag.id) }
+    }
+}

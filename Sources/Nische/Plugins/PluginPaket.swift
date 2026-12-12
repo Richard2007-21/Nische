@@ -126,7 +126,9 @@ enum PluginRechte {
 
 /// Programme, die ein Plugin nachlädt: `~/Library/Application Support/Nische/Tools/<id>/<id>`, mit Prüfsumme.
 enum PluginTools {
-    static let ordner = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Nische/Tools")
+    /// `NISCHE_TOOLS`: anderer Ordner (nur für `--ablage-test`)
+    static let ordner = ProcessInfo.processInfo.environment["NISCHE_TOOLS"].map { URL(fileURLWithPath: $0) }
+        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Nische/Tools")
     static func pfad(_ id: String) -> URL { ordner.appendingPathComponent(id).appendingPathComponent(id) }
     private static var arch: String {
         #if arch(arm64)

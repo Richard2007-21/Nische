@@ -49,6 +49,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Diktat.shared.beiKopiert = { [weak self] in
             self?.model.showNotice(Notice(symbol: "doc.on.clipboard", label: "", trailing: .haken), duration: 1.6)
         }
+        // Etwas kopiert (überall im System): dieselbe kurze Anzeige (Einstellungen → Erweitert)
+        ZwischenablageWaechter.shared.beiKopiert = { [weak self] in
+            self?.model.showNotice(Notice(symbol: "doc.on.clipboard", label: "", trailing: .haken), duration: 1.6)
+        }
+        ZwischenablageWaechter.shared.start()
         if !CommandLine.arguments.contains("--probe") { DiktatTaste.shared.start() }
         DiktatVerlaufFenster.shared.start()
         // Aus der DMG installiert: von selbst nach neuen Versionen auf GitHub sehen (selbst gebaut: nichts)
@@ -139,9 +144,19 @@ if let i = args.firstIndex(of: "--probe-send"), i + 1 < args.count {
     MainActor.assumeIsolated { Probe.send(args[i + 1]) }
     exit(0)
 }
+// Erweiterung der Ablage ohne Fenster ausprobieren: Nische --ablage-test <Plugin-Ordner> <Link|Pfad|Text> …
+if let i = args.firstIndex(of: "--ablage-test"), i + 2 < args.count {
+    MainActor.assumeIsolated { AblageTest.starten(ordner: args[i + 1], eingaben: Array(args[(i + 2)...])) }
+    RunLoop.main.run()
+}
 // Aktivität von außen an die laufende App schicken (siehe Plugins.md): Nische --aktivitaet '<JSON>'
 if let i = args.firstIndex(of: "--aktivitaet"), i + 1 < args.count {
     PluginHost.sende(args[i + 1])
+    exit(0)
+}
+if let i = args.firstIndex(of: "--render-ablage"), i + 1 < args.count {
+    let rest = Array(args[(i + 2)...])
+    MainActor.assumeIsolated { RenderCheck.ablage(outDir: args[i + 1], plugin: rest.first, dateien: Array(rest.dropFirst())) }
     exit(0)
 }
 if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {

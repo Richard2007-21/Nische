@@ -300,6 +300,8 @@ struct PluginManifest: Equatable, Identifiable {
     var tools: [PluginTool] = []
     /// Hinweis, dem man einmal zustimmen muss, bevor das Plugin eingeschaltet wird
     var zustimmung: String?
+    /// Aktion für die Ablage (`actionTitle`, `match`): Das Plugin nimmt Dateien, Links oder Texte an (`nische.onDrop`)
+    var ablage: PluginAblage?
 
     static let bekannteRechte: Set<String> = ["network", "run", "clipboard"]
     static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
@@ -352,6 +354,7 @@ struct PluginManifest: Equatable, Identifiable {
         symbol = icon?["symbol"] as? String ?? "puzzlepiece.extension.fill"
         farbe = (icon?["color"] as? String).flatMap(Color.init(hex:)) ?? Color(white: 0.5)
         zustimmung = Self.text(d["consent"])
+        ablage = PluginAblage(d, name: name)
         for roh in (d["settings"] as? [[String: Any]]) ?? [] {
             guard let key = roh["key"] as? String, let art = (roh["type"] as? String).flatMap(PluginEinstellung.Art.init(rawValue:)),
                   let titel = Self.text(roh["title"]) else { throw PluginFehler(text: L("settings: key, type oder title fehlt")) }

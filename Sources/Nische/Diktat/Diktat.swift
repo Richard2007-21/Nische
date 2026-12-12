@@ -252,6 +252,7 @@ final class Diktat: ObservableObject {
         // Nur kopieren, wenn so eingestellt oder wenn es kein Textfeld gibt (im Finder würde ⌘V sonst eine
         // Textdatei anlegen, Richard 07.12.2026). Die Notch zeigt dann kurz „kopiert“.
         if Pref.string(Pref.diktatAusgabe) == "kopieren" || !Self.textfeldVorne() {
+            ZwischenablageWaechter.stumm(1)
             pb.clearContents()
             pb.setString(text, forType: .string)
             beiKopiert()
@@ -263,6 +264,8 @@ final class Diktat: ObservableObject {
             for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
             return d
         }
+        // Einfügen und Zurücklegen sind kein Kopieren: keine Anzeige
+        ZwischenablageWaechter.stumm(2.5)
         pb.clearContents()
         pb.setString(text, forType: .string)
         let marke = pb.changeCount

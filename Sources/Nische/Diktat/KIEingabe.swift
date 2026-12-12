@@ -141,6 +141,7 @@ enum KIEingabe {
                     // Ist die KI-App nicht nach vorn gekommen (oder wurde inzwischen gewechselt), landeten Text und
                     // Enter in einer fremden App: dann nur in die Zwischenablage
                     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+                        ZwischenablageWaechter.stumm(1)
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
                         Diktat.shared.beiKopiert()
@@ -193,6 +194,7 @@ enum KIEingabe {
             for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
             return d
         }
+        ZwischenablageWaechter.stumm(2)
         pb.clearContents()
         pb.setString(text, forType: .string)
         let marke = pb.changeCount

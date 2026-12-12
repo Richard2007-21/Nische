@@ -1,0 +1,458 @@
+import AppKit
+import SwiftUI
+import QuickLookThumbnailing
+import UniformTypeIdentifiers
+
+/// Blau der Ablage: wie AirDrop (Rahmen beim Darüberziehen, Auswahl)
+private let ablageBlau = Color(red: 0.04, green: 0.52, blue: 1)
+
+/// Fläche der Objekte in Fensterkoordinaten (SwiftUI, oben links): Wischen zur Seite blättert dort durch die
+/// Objekte statt die Seite zu wechseln (NotchController)
+enum AblageWisch {
+    static var rahmen: CGRect?
+    /// Mehr Objekte, als nebeneinander passen
+    static var blaetterbar = false
+    /// Bildprüfung: ohne Ablegeflächen und ohne Bildlauf (der Renderer zeichnet beides nicht)
+    static var render = false
+}
+
+extension View {
+    /// Ablegefläche (in der Bildprüfung weggelassen)
+    @ViewBuilder func ablageZiel(_ ziel: AblageZiel) -> some View {
+        if AblageWisch.render { self } else { onDrop(of: Ablage.typen, delegate: ziel) }
+    }
+}
+
+// MARK: - Seite in der geöffneten Notch
+
+/// Ablage: oben, was abgelegt wurde (Dateien, Links, Texte), unten bis zu fünf Aktionen. Neben der Kamera links
+/// „Ablage“ mit der Anzahl, rechts „Leeren“.
+struct AblageSeite: View {
+    @ObservedObject var ablage = Ablage.shared
+    @ObservedObject var plugins = PluginHost.shared
+    let notch: CGSize
+    /// Nur für die Bildprüfung: feste Aktionen statt der eingestellten
+    var aktionenFest: [AblageAktion]?
+    @State private var ueberFlaeche = false
+
+    var body: some View {
+        let aktionen = aktionenFest ?? ablage.sichtbareAktionen
+        VStack(spacing: 8) {
+            Color.clear.frame(height: notch.height - 2)
+            flaeche
+                .frame(height: aktionen.isEmpty ? 120 : 66)
+            if !aktionen.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(aktionen) { a in
+                        AktionKachel(aktion: a)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: 54)
+                .padding(.horizontal, aktionen.count < 4 ? 30 : 0)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        // Neben der Kamera wie auf der KI-Seite runde Knöpfe (Richard 12.12.2026): links die Ablage mit der Anzahl,
+        // rechts Leeren (nur, wenn etwas drin liegt)
+        .overlay(alignment: .topLeading) {
+            let ohr = max(0, (345 - notch.width) / 2)
+            AblageZaehler(anzahl: ablage.anzahl)
+                .frame(width: ohr, height: notch.height)
+                .offset(x: -4)
+        }
+        .overlay(alignment: .topTrailing) {
+            let ohr = max(0, (345 - notch.width) / 2)
+            LeerenKnopf(sichtbar: ablage.anzahl > 0) { ablage.leeren() }
+                .frame(width: ohr, height: notch.height)
+                .offset(x: 4)
+        }
+        .animation(.spring(duration: 0.3, bounce: 0.1), value: aktionen.map(\.id))
+    }
+
+    /// Fläche für die Objekte: leer ein gestrichelter Rahmen mit Hinweis, sonst die Objekte nebeneinander
+    private var flaeche: some View {
+        let form = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        return ZStack {
+            form.fill(ueberFlaeche ? ablageBlau.opacity(0.16) : Color(white: ablage.objekte.isEmpty ? 0.035 : 0.06))
+            if ablage.objekte.isEmpty {
+                form.strokeBorder(ueberFlaeche ? ablageBlau : Color(white: 0.24), style: StrokeStyle(lineWidth: 1.3, dash: [5, 4]))
+                HStack(spacing: 8) {
+                    Image(systemName: "tray.and.arrow.down.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text(ablage.ziehen ? L("Hier loslassen") : L("Dateien hierher ziehen"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .foregroundStyle(ueberFlaeche ? ablageBlau : Palette.secondary)
+            } else {
+                if ueberFlaeche { form.strokeBorder(ablageBlau, lineWidth: 1.5) }
+                ObjektReihe(objekte: ablage.objekte, auswahl: ablage.auswahl)
+            }
+        }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { AblageWisch.rahmen = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { _, r in AblageWisch.rahmen = r }
+        })
+        .onDisappear { AblageWisch.rahmen = nil }
+        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, annehmen: { _ in true }) { inhalt in
+            Ablage.shared.hinzufuegen(inhalt)
+        })
+        .animation(.easeOut(duration: 0.15), value: ueberFlaeche)
+    }
+}
+
+/// Linkes Ohr: Ablage-Symbol im runden Knopf, daran die Anzahl als kleines Abzeichen
+private struct AblageZaehler: View {
+    let anzahl: Int
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(white: 0.17))
+            Image(systemName: anzahl > 0 ? "tray.full.fill" : "tray.fill")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Color(white: 0.55))
+        }
+        .frame(width: 24, height: 24)
+        .overlay(alignment: .topTrailing) {
+            if anzahl > 0 {
+                Text("\(anzahl)")
+                    .font(.system(size: 9, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 3.5)
+                    .frame(minWidth: 14, minHeight: 14)
+                    .background(Capsule().fill(ablageBlau))
+                    .offset(x: 6, y: -3)
+                    .contentTransition(.numericText())
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.3, bounce: 0.3), value: anzahl)
+        .help(L("Ablage"))
+    }
+}
+
+/// Rechtes Ohr: X im runden Knopf leert die Ablage (die Dateien selbst bleiben, wo sie sind)
+private struct LeerenKnopf: View {
+    let sichtbar: Bool
+    let leeren: () -> Void
+    @State private var ueber = false
+
+    var body: some View {
+        Button(action: leeren) {
+            ZStack {
+                Circle().fill(Color(white: ueber ? 0.25 : 0.17))
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(ueber ? Color.white : Color(white: 0.55))
+            }
+            .frame(width: 24, height: 24)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { ueber = $0 }
+        .help(L("Ablage leeren"))
+        .opacity(sichtbar ? 1 : 0)
+        .scaleEffect(sichtbar ? 1 : 0.6)
+        .allowsHitTesting(sichtbar)
+        .animation(.spring(duration: 0.3, bounce: 0.2), value: sichtbar)
+        .animation(.easeOut(duration: 0.12), value: ueber)
+    }
+}
+
+/// Objekte nebeneinander; passen nicht alle, lässt sich mit zwei Fingern zur Seite blättern
+private struct ObjektReihe: View {
+    let objekte: [AblageObjekt]
+    let auswahl: Set<UUID>
+
+    var body: some View {
+        GeometryReader { g in
+            let breite: CGFloat = 56, abstand: CGFloat = 4
+            let passen = Int((g.size.width - 12 + abstand) / (breite + abstand))
+            if AblageWisch.render {
+                HStack(spacing: abstand) {
+                    ForEach(objekte.prefix(passen)) { o in ObjektKachel(objekt: o, gewaehlt: auswahl.contains(o.id)).frame(width: breite) }
+                }
+                .padding(.horizontal, 6)
+                .frame(width: g.size.width, height: g.size.height, alignment: objekte.count <= passen ? .center : .leading)
+            } else {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: abstand) {
+                        ForEach(objekte) { o in
+                            ObjektKachel(objekt: o, gewaehlt: auswahl.contains(o.id))
+                                .frame(width: breite)
+                                .id(o.id)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: g.size.width, alignment: objekte.count <= passen ? .center : .leading)
+                    .frame(height: g.size.height)
+                }
+                .scrollDisabled(objekte.count <= passen)
+                .onAppear { AblageWisch.blaetterbar = objekte.count > passen }
+                .onChange(of: objekte.count) { _, n in
+                    AblageWisch.blaetterbar = n > passen
+                    // Neu Abgelegtes ist zu sehen
+                    if let letztes = objekte.last { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(letztes.id, anchor: .trailing) } }
+                }
+            }
+            }
+        }
+    }
+}
+
+/// Ein Objekt: Vorschau und Name. Klick wählt aus (für die Aktionen), Doppelklick öffnet, Herausziehen legt es
+/// woanders ab. Unter dem Zeiger erscheint oben rechts ein X zum Entfernen.
+private struct ObjektKachel: View {
+    let objekt: AblageObjekt
+    let gewaehlt: Bool
+    @State private var ueber = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ObjektBild(objekt: objekt, groesse: 36)
+                .overlay {
+                    if gewaehlt {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(ablageBlau, lineWidth: 2)
+                            .padding(-3)
+                    }
+                }
+            Text(objekt.name)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(gewaehlt ? Color.white : Color(white: 0.78))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 3)
+                .background(Capsule().fill(gewaehlt ? ablageBlau : .clear))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(ueber && !gewaehlt ? 0.07 : 0)))
+        .overlay(alignment: .topTrailing) {
+            if ueber {
+                Button { Ablage.shared.entfernen(objekt.id) } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.black, Color(white: 0.75))
+                }
+                .buttonStyle(.plain)
+                .offset(x: 2, y: 2)
+                .transition(.opacity)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { ueber = h } }
+        .gesture(TapGesture(count: 2).onEnded { oeffnen() }
+            .exclusively(before: TapGesture().onEnded { Ablage.shared.auswaehlen(objekt.id) }))
+        .onDrag {
+            if objekt.url.isFileURL, let p = NSItemProvider(contentsOf: objekt.url) {
+                p.suggestedName = objekt.url.lastPathComponent
+                return p
+            }
+            return NSItemProvider(object: objekt.url as NSURL)
+        }
+        .contextMenu {
+            Button(L("Öffnen")) { oeffnen() }
+            if objekt.url.isFileURL {
+                Button(L("Im Finder zeigen")) { NSWorkspace.shared.activateFileViewerSelecting([objekt.url]) }
+            }
+            Button(L("Kopieren")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([objekt.url as NSURL])
+            }
+            Divider()
+            Button(L("Aus der Ablage entfernen")) { Ablage.shared.entfernen(objekt.id) }
+        }
+        .help(objekt.istLink ? objekt.url.absoluteString : objekt.url.path)
+    }
+
+    private func oeffnen() { NSWorkspace.shared.open(objekt.url) }
+}
+
+/// Vorschau einer Datei (Quick Look, sonst das Symbol des Finders) oder Link-Kachel
+struct ObjektBild: View {
+    let objekt: AblageObjekt
+    let groesse: CGFloat
+    @State private var vorschau: NSImage?
+
+    var body: some View {
+        Group {
+            if objekt.istLink {
+                RoundedRectangle(cornerRadius: groesse * 0.22, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.15)], startPoint: .top, endPoint: .bottom))
+                    .overlay(Image(systemName: "link").font(.system(size: groesse * 0.42, weight: .semibold)).foregroundStyle(Color(white: 0.85)))
+                    .frame(width: groesse, height: groesse)
+            } else if let v = vorschau {
+                Image(nsImage: v)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: groesse, height: groesse)
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: objekt.url.path))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: groesse, height: groesse)
+            }
+        }
+        .task(id: objekt.url) { await laden() }
+    }
+
+    private func laden() async {
+        guard objekt.url.isFileURL, FileManager.default.fileExists(atPath: objekt.url.path) else { return }
+        let skala = NSScreen.main?.backingScaleFactor ?? 2
+        let anfrage = QLThumbnailGenerator.Request(fileAt: objekt.url, size: CGSize(width: groesse, height: groesse), scale: skala,
+                                                   representationTypes: .thumbnail)
+        guard let t = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: anfrage) else { return }
+        vorschau = t.nsImage
+    }
+}
+
+/// Eine Aktion unten: Symbol und Name. Darauf ziehen führt sie aus (sie wird dabei größer), ein Klick wendet sie
+/// auf die ausgewählten Objekte an. Läuft eine Erweiterung, zeigt ein Ring den Fortschritt.
+private struct AktionKachel: View {
+    let aktion: AblageAktion
+    @ObservedObject private var ablage = Ablage.shared
+    @State private var ueber = false
+    @State private var zeiger = false
+    @State private var gedrueckt = false
+
+    var body: some View {
+        let lauf = aktion.art == .erweiterung ? aktion.pfad.flatMap { ablage.fortschritt[$0] } : nil
+        VStack(spacing: 3) {
+            AblageAktionSymbol(aktion: aktion, size: 34)
+                .overlay {
+                    if let lauf {
+                        ZStack {
+                            Circle().fill(Color.black.opacity(0.55))
+                            DownloadRing(anteil: lauf.anteil ?? 0, unbestimmt: lauf.anteil == nil, strich: 2.4)
+                                .frame(width: 22, height: 22)
+                        }
+                        .frame(width: 30, height: 30)
+                        .transition(.opacity)
+                    }
+                }
+                .scaleEffect(ueber ? 1.2 : gedrueckt ? 0.92 : zeiger ? 1.06 : 1)
+            Text(lauf.flatMap { $0.text.isEmpty ? nil : $0.text } ?? aktion.titel)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(ueber ? Color.white : Color(white: 0.7))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 62)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onHover { zeiger = $0 }
+        .onTapGesture { Ablage.shared.ausfuehrenAufAuswahl(aktion) }
+        .simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in if !gedrueckt { gedrueckt = true } }
+            .onEnded { _ in gedrueckt = false })
+        .ablageZiel(AblageZiel(ueber: $ueber, verschieben: aktion.art == .ordner || aktion.art == .papierkorb,
+                                                       annehmen: { info in
+            let dateien = info.hasItemsConforming(to: [.fileURL])
+            let links = !dateien && info.hasItemsConforming(to: [.url])
+            let text = !dateien && !links && info.hasItemsConforming(to: [.plainText, .utf8PlainText])
+            let bild = !dateien && !links && info.hasItemsConforming(to: [.image])
+            return aktion.nimmt(dateien: dateien || bild, links: links, text: text)
+        }) { inhalt in
+            Ablage.shared.ausfuehren(aktion, inhalt)
+        })
+        .help(aktion.hilfe)
+        .animation(.spring(duration: 0.28, bounce: 0.35), value: ueber)
+        .animation(.spring(duration: 0.2, bounce: 0.3), value: zeiger)
+        .animation(.spring(duration: 0.15), value: gedrueckt)
+        .animation(.easeOut(duration: 0.2), value: lauf != nil)
+    }
+}
+
+/// Ziel zum Ablegen: meldet, wann etwas darüber gezogen wird (mit einem Tippen), und liest beim Loslassen
+/// Dateien, Links und Texte
+struct AblageZiel: DropDelegate {
+    @Binding var ueber: Bool
+    var verschieben = false
+    let annehmen: (DropInfo) -> Bool
+    let ablegen: ([Abgelegt]) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { annehmen(info) }
+
+    func dropEntered(info: DropInfo) {
+        guard annehmen(info) else { return }
+        ueber = true
+        Haptics.tap()
+    }
+
+    func dropExited(info: DropInfo) { ueber = false }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard annehmen(info) else { return DropProposal(operation: .forbidden) }
+        return DropProposal(operation: verschieben && !NSEvent.modifierFlags.contains(.option) ? .move : .copy)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        ueber = false
+        let p = info.itemProviders(for: Ablage.typen)
+        guard !p.isEmpty else { return false }
+        Task { @MainActor in
+            let inhalt = await Ablage.laden(p)
+            ablegen(inhalt)
+        }
+        return true
+    }
+}
+
+// MARK: - Klein in der Notch
+
+/// Nach dem Ablegen (und auf Wunsch, solange etwas drin ist): links die Vorschau des zuletzt Abgelegten, rechts
+/// die Anzahl. Läuft eine Erweiterung (z. B. ein Download), links ihr Symbol und rechts ein Ring.
+struct AblageCompactView: View {
+    @ObservedObject var ablage = Ablage.shared
+    @ObservedObject var plugins = PluginHost.shared
+    let notch: CGSize
+    let wing: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            links
+                .padding(.leading, 9)
+                .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            rechts
+                .padding(.trailing, 9.5)
+                .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+    }
+
+    @ViewBuilder private var links: some View {
+        if let l = ablage.laufend {
+            let e = plugins.plugins.first { $0.id == l.id }
+            Image(systemName: e?.manifest.symbol ?? "puzzlepiece.extension.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(e?.manifest.farbe ?? ablageBlau)
+        } else if let o = ablage.objekte.last {
+            ObjektBild(objekt: o, groesse: 19)
+                .id(o.id)
+                .transition(.scale.combined(with: .opacity))
+        } else {
+            Image(systemName: "tray.full.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ablageBlau)
+        }
+    }
+
+    @ViewBuilder private var rechts: some View {
+        if let l = ablage.laufend {
+            DownloadRing(anteil: l.fortschritt.anteil ?? 0, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2)
+                .frame(width: 17, height: 17)
+        } else {
+            Text("\(ablage.anzahl)")
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .contentTransition(.numericText())
+                .animation(.spring(duration: 0.3), value: ablage.anzahl)
+        }
+    }
+}

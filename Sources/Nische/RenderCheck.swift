@@ -197,6 +197,68 @@ enum RenderCheck {
         }
     }
 
+    /// Ablage als PNG (Nische --render-ablage <Ordner> [Plugin-Ordner des Downloaders] [Beispieldateien …]).
+    /// Speichert nichts: Objekte und Fortschritt stehen nur im Speicher.
+    static func ablage(outDir: String, plugin: String?, dateien: [String]) {
+        Pref.registerDefaults()
+        let notch = CGSize(width: 185, height: 32)
+        func shot<V: View>(_ name: String, _ v: V, _ w: CGFloat, _ h: CGFloat) {
+            let r = ImageRenderer(content: v.frame(width: w, height: h).background(Color.black).environment(\.colorScheme, .dark))
+            r.scale = 2
+            if let img = r.nsImage, let tiff = img.tiffRepresentation,
+               let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+            }
+        }
+        let a = Ablage.shared
+        AblageWisch.render = true
+        var aktionen = [AblageAktion(art: .airdrop), AblageAktion(art: .teilen),
+                        AblageAktion(art: .ordner, pfad: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path)]
+        if let plugin, let m = try? PluginPaket.manifest(in: URL(fileURLWithPath: plugin)) {
+            PluginHost.shared.fuerRender(eintrag: PluginHost.Eintrag(manifest: m, ordner: URL(fileURLWithPath: plugin), eingebaut: true))
+            aktionen.append(AblageAktion(art: .erweiterung, pfad: m.id))
+        }
+        aktionen.append(AblageAktion(art: .papierkorb))
+        let standard = AblageAktion.standard
+        let urls = dateien.map { URL(fileURLWithPath: $0) } + [URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!]
+        let seite = { (l: [AblageAktion]) in AblageSeite(notch: notch, aktionenFest: l) }
+        a.fuerRender([])
+        shot("a1-leer", seite(standard), 345, notch.height + 143)
+        a.ziehen = true
+        shot("a1b-leer-ziehen", seite(standard), 345, notch.height + 143)
+        a.ziehen = false
+        a.fuerRender(urls, gewaehlt: [1])
+        IconAppearance.shared.fuerRender(dunkel: false)
+        shot("a2-objekte-hell", seite(aktionen), 345, notch.height + 143)
+        IconAppearance.shared.fuerRender(dunkel: true)
+        shot("a3-objekte-dunkel", seite(aktionen), 345, notch.height + 143)
+        if let id = aktionen.first(where: { $0.art == .erweiterung })?.pfad {
+            a.fortschrittBeginn(id)
+            a.fortschrittSetzen(id, anteil: 0.42, text: "42 %")
+            shot("a4-erweiterung-laeuft", seite(aktionen), 345, notch.height + 143)
+            shot("a5-kompakt-laeuft", AblageCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
+            a.fortschrittEnde(id)
+        }
+        a.fuerRender(Array((urls + urls + urls).prefix(9)))
+        shot("a6-viele", seite(aktionen), 345, notch.height + 143)
+        shot("a7-kompakt-anzahl", AblageCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
+        a.fuerRender(urls)
+        shot("a8-ohne-aktionen", seite([]), 345, notch.height + 143)
+        IconAppearance.shared.fuerRender(dunkel: false)
+        shot("a9-symbole-hell", HStack(spacing: 14) {
+            ForEach(aktionen + [AblageAktion(art: .mail), AblageAktion(art: .nachrichten), AblageAktion(art: .zwischenablage)]) { x in
+                AblageAktionSymbol(aktion: x, size: 64)
+            }
+        }.padding(20), 760, 110)
+        IconAppearance.shared.fuerRender(dunkel: true)
+        shot("a10-symbole-dunkel", HStack(spacing: 14) {
+            ForEach(aktionen + [AblageAktion(art: .mail), AblageAktion(art: .nachrichten), AblageAktion(art: .zwischenablage)]) { x in
+                AblageAktionSymbol(aktion: x, size: 64)
+            }
+        }.padding(20), 760, 110)
+        a.fuerRender([])
+    }
+
     /// Timer und Pomodoro als PNG (Nische --render-timer <Ordner>). Startet den Timer kurz und bricht ihn wieder ab;
     /// die zuletzt gestellte Dauer bleibt, wie sie war.
     static func timer(outDir: String) {

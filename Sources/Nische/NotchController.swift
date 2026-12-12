@@ -52,6 +52,22 @@ final class FixedSpace {
         }
     }
 
+    /// Beim Ziehen einer Datei (Ablage): Das Fenster kurz in den aktuellen Schreibtisch holen. Im eigenen Raum
+    /// liegt die Notch über dem Bild, das macOS beim Ziehen am Zeiger zeigt, und nimmt das Abgelegte nicht an
+    /// (Richard 12.12.2026). `hold` holt es danach zurück.
+    func freigeben(_ window: NSWindow) {
+        guard space != 0, window.windowNumber > 0, let f = Self.addAndRemove, let aktiv = Self.aktiverRaum?(connection),
+              aktiv != 0 else { return }
+        _ = f(connection, aktiv, [window.windowNumber] as CFArray, 7)
+    }
+
+    private typealias AktiverRaum = @convention(c) (Int32) -> UInt64
+    private static let aktiverRaum: AktiverRaum? = {
+        guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW),
+              let f = dlsym(h, "SLSGetActiveSpace") else { return nil }
+        return unsafeBitCast(f, to: AktiverRaum.self)
+    }()
+
     private typealias AddAndRemove = @convention(c) (Int32, UInt64, CFArray, Int32) -> Int32
     private static let addAndRemove: AddAndRemove? = {
         guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW),
@@ -69,7 +85,12 @@ final class FixedSpace {
 /// Nimmt Wischgesten auf dem Trackpad an.
 final class NotchHostingView<V: View>: NSHostingView<V> {
     var onScroll: ((NSEvent) -> Void)?
-    override func scrollWheel(with event: NSEvent) { onScroll?(event) }
+    /// Auch an SwiftUI weitergeben (Ablage: zur Seite durch die Objekte blättern)
+    var durchreichen: ((NSEvent) -> Bool)?
+    override func scrollWheel(with event: NSEvent) {
+        if durchreichen?(event) == true { super.scrollWheel(with: event) }
+        onScroll?(event)
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -95,8 +116,21 @@ final class NotchController {
         self.model = model
         hosting = NotchHostingView(rootView: NotchRootView(model: model, media: model.media))
         hosting.onScroll = { [weak self] e in self?.scrolled(e) }
+        hosting.durchreichen = { [weak self] e in
+            guard let self else { return false }
+            if e.phase == .began || e.phase == .mayBegin { self.ablageBlaettert = self.zeigerAufAblage }
+            return self.ablageBlaettert
+        }
+        // Teilen in der Ablage: Die Auswahl der Dienste erscheint am Zeiger
+        Ablage.shared.anker = { [weak self] in
+            guard let self else { return nil }
+            let w = self.panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+            let p = self.hosting.convert(w, from: nil)
+            return (self.hosting, NSRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2))
+        }
         // Probelauf: Wischen auf dem Trackpad nachstellen („wisch:dx:dy“), ohne die Maus zu bewegen
         Probe.wischen = { [weak self] dx, dy in self?.probeWisch(dx: dx, dy: dy) }
+        Probe.ziehEbene = { [weak self] an in self?.ziehEbene(an) }
         panel.contentView = hosting
         layout()
         panel.orderFrontRegardless()
@@ -140,7 +174,15 @@ final class NotchController {
         let mon3 = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.clickedOutside() }
         }
-        monitors = [mon1, mon2, mon3].compactMap { $0 }
+        // Ziehen zur Ablage: Beginn und Ende eines Ziehvorgangs, in Nische und in anderen Apps
+        let mon4 = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
+            MainActor.assumeIsolated { self?.maustaste(e.type == .leftMouseDown) }
+        }
+        let mon5 = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
+            MainActor.assumeIsolated { self?.maustaste(e.type == .leftMouseDown) }
+            return e
+        }
+        monitors = [mon1, mon2, mon3, mon4, mon5].compactMap { $0 }
 
         // Nach jeder Zustandsänderung die Klickfläche neu prüfen.
         model.objectWillChange
@@ -268,6 +310,7 @@ final class NotchController {
 
     private func mouseMoved(fromUser: Bool = true) {
         guard !Probe.active else { return }
+        if fromUser { ziehenPruefen() }
         let roh = NSEvent.mouseLocation
         let vorher = letzterZeiger
         letzterZeiger = roh
@@ -362,6 +405,81 @@ final class NotchController {
         return ziel
     }
 
+    // MARK: Ziehen zur Ablage
+
+    /// Stand der Zwischenablage fürs Ziehen beim Drücken der Maustaste: Ändert er sich danach, wird etwas gezogen
+    private var ziehStand = NSPasteboard(name: .drag).changeCount
+    private var ziehtEtwas = false
+    /// Diese Wischgeste blättert in der Ablage durch die Objekte (Zeiger darauf, mehr Objekte als Platz)
+    private var ablageBlaettert = false
+
+    private var zeigerAufAblage: Bool {
+        guard model.expanded, model.aktuelleSeite == .ablage, AblageWisch.blaetterbar, let r = AblageWisch.rahmen else { return false }
+        let w = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+        return r.contains(CGPoint(x: w.x, y: hosting.bounds.height - w.y))
+    }
+
+    private func maustaste(_ gedrueckt: Bool) {
+        if gedrueckt {
+            ziehStand = NSPasteboard(name: .drag).changeCount
+        } else if ziehtEtwas {
+            ziehtEtwas = false
+            // Etwas später: Das Ablegen selbst läuft noch
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, !self.ziehtEtwas else { return }
+                Ablage.shared.ziehen = false
+                self.ziehEbene(false)
+            }
+        }
+    }
+
+    /// Während gezogen wird, liegt die Notch im normalen Schreibtisch direkt unter dem Bild am Zeiger: So sieht man
+    /// die Datei über der Notch, und macOS gibt das Abgelegte an sie weiter. Danach wieder ganz oben im eigenen Raum.
+    private var ziehModus = false
+    private func ziehEbene(_ an: Bool) {
+        guard an != ziehModus else { return }
+        ziehModus = an
+        if an {
+            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.draggingWindow)) - 1)
+            FixedSpace.shared.freigeben(panel)
+        } else {
+            panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+            FixedSpace.shared.hold(panel)
+        }
+        Diagnose.notiz("ablage", an ? "Ziehen: Notch unter dem Zeigerbild" : "Ziehen vorbei: Notch wieder ganz oben")
+    }
+
+    /// Wird eine Datei, ein Link oder Text gezogen und kommt der Zeiger an die Notch, klappt sie auf und zeigt die
+    /// Ablage (auch wenn sie gerade eine andere Seite zeigt). Der Fangbereich ist größer als die Notch selbst.
+    private func ziehenPruefen() {
+        guard NSEvent.pressedMouseButtons & 1 != 0 else {
+            if ziehtEtwas { maustaste(false) }
+            return
+        }
+        if !ziehtEtwas {
+            let pb = NSPasteboard(name: .drag)
+            guard pb.changeCount != ziehStand else { return }
+            let typen = Set(pb.types ?? [])
+            let passend: Set<NSPasteboard.PasteboardType> = [.fileURL, .URL, .string, .png, .tiff, NSPasteboard.PasteboardType("public.url")]
+            guard !typen.isDisjoint(with: passend) else { return }
+            ziehtEtwas = true
+            Ablage.shared.ziehen = true
+            if Pref.bool(Pref.ablageAn) { ziehEbene(true) }
+        }
+        guard Pref.bool(Pref.ablageAn), !model.hidden, !model.gesperrt, !model.inMissionControl, let s = screen else { return }
+        let p = NSEvent.mouseLocation
+        let breite = max(model.shapeSize.width, model.notchSize.width + 160)
+        let hoehe = max(model.shapeSize.height, model.notchSize.height) + 46
+        let fang = NSRect(x: s.frame.midX - breite / 2, y: s.frame.maxY - hoehe, width: breite, height: hoehe)
+        guard fang.contains(p) else { return }
+        // Die Notch muss das Ziehen annehmen können
+        if panel.ignoresMouseEvents, activeRect.insetBy(dx: -2, dy: -2).contains(p) { panel.ignoresMouseEvents = false }
+        if !(model.expanded && model.aktuelleSeite == .ablage) {
+            collapseTimer?.cancel(); collapseTimer = nil
+            model.ablageOeffnen()
+        }
+    }
+
     private func clickedOutside() {
         if !Probe.active, model.expanded, !activeRect.contains(NSEvent.mouseLocation) { model.setExpanded(false) }
     }
@@ -420,6 +538,9 @@ final class NotchController {
 
         // Timer-Seite: zur Seite wischen verstellt das Lineal wie Ziehen. Im horizontalen Modus nur mit dem Zeiger
         // auf dem Lineal, sonst wechselt es wie überall die Funktion (Richard 10.12.2026)
+        // Ablage mit mehr Objekten als Platz: zur Seite wischen blättert durch die Objekte (SwiftUI scrollt selbst)
+        if ablageBlaettert, achse == .horizontal { return }
+
         if linealAktiv || (achse == .horizontal && linealWischbar(wechsel)) {
             linealAktiv = true
             LinealWisch.bewegen?(dx)

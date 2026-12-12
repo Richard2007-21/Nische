@@ -13,9 +13,10 @@ enum Activity: Equatable {
     /// `download`: Browser lädt etwas herunter (links Symbol, rechts Ring, am Ende Haken; Downloads.swift)
     /// `termin`: Termin bald oder gerade (was links und rechts steht, ist einstellbar)
     /// `aiDemo`: KI-Anzeige als Vorschau, solange Einstellungen → KI-Status offen ist, mit der Zeile „Demo“ darunter
-    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download, termin, aiDemo
+    /// `ablage`: etwas wurde abgelegt (links Vorschau, rechts Anzahl) oder eine Erweiterung läuft (Symbol und Ring)
+    case closed, media, ai, hud, notice, peek, track, expanded, dictation, plugin, pluginPeek, timer, timerAlarm, download, termin, aiDemo, ablage
 
-    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download || self == .termin }
+    var isCompact: Bool { self == .media || self == .ai || self == .hud || self == .notice || self == .dictation || self == .plugin || self == .timer || self == .timerAlarm || self == .download || self == .termin || self == .ablage }
     /// Kompakte Anzeige mit einer Zeile darunter (Titelwechsel, Zeile eines Plugins): gleiche Form und Rundungen
     var isPeek: Bool { self == .track || self == .pluginPeek || self == .aiDemo }
 }
@@ -207,6 +208,7 @@ final class NotchModel: ObservableObject {
         NischeTimer.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         // Nur, wenn sich ändert, was zu zeigen ist (nicht bei jedem Fortschritt)
         DownloadWaechter.shared.$kennung.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
+        Ablage.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         media.$trackChange.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.trackChanged() }
         }.store(in: &bag)
@@ -243,6 +245,8 @@ final class NotchModel: ObservableObject {
             if let p = t.pomodoro { return "\(t.dauer)|\(p.sitzung)|\(p.pause)" }
             return "\(t.dauer)"
         case .download: return DownloadWaechter.shared.eintraege.map(\.id.uuidString).joined()
+        // Weggewischt bleibt die Anzeige weg, bis wieder etwas abgelegt wird oder eine Erweiterung startet
+        case .ablage: return "\(Ablage.shared.objekte.last?.id.uuidString ?? "")|\(Ablage.shared.fortschritt.keys.sorted())"
         case .termin: return calendar.aktiv?.id ?? ""
         default: return ""
         }
@@ -273,6 +277,7 @@ final class NotchModel: ObservableObject {
             case .pomodoro: return "pomodoro"
             case .ai: return "ai"
             case .download: return "download"
+            case .ablage: return "ablage"
             case .plugin(let id): return "plugin:" + id
             case .kalender: return "kalender"
             case .rest: return nil
@@ -283,6 +288,7 @@ final class NotchModel: ObservableObject {
         case .timer: return NischeTimer.shared.pomodoro != nil ? "pomodoro" : "timer"
         case .ai, .aiDemo: return "ai"
         case .download: return "download"
+        case .ablage: return "ablage"
         case .termin: return "kalender"
         case .plugin, .pluginPeek: return PluginHost.shared.gezeigt.map { "plugin:" + $0.id }
         default: return nil
@@ -322,6 +328,9 @@ final class NotchModel: ObservableObject {
         if let g = plugins.gezeigt, plugins.vorrang(g.id), !isDismissed(.plugin), !pluginAus { return .plugin }
         // Downloads wie AirDrop beim iPhone: sofort zu sehen, auch vor Timer und Musik (Richard 10.12.2026)
         if Pref.bool(Pref.downloadsAn), DownloadWaechter.shared.zeigen, !isDismissed(.download), !aus("download") { return .download }
+        // Ablage: eben abgelegt (kurz) oder eine Erweiterung arbeitet (z. B. ein Download aus einem Link)
+        let ablage = Ablage.shared
+        if Pref.bool(Pref.ablageAn), ablage.hinweis || ablage.laufend != nil, !isDismissed(.ablage), !aus("ablage") { return .ablage }
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
         if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer),
            !aus(NischeTimer.shared.pomodoro != nil ? "pomodoro" : "timer") { return .timer }
@@ -334,6 +343,8 @@ final class NotchModel: ObservableObject {
         // Nur solange eine KI arbeitet (Richard 07.12.2026). Fertig, Fehler und Fragen meldet einmal die kurze Meldung (.peek).
         if !agents.working.isEmpty, Pref.bool(Pref.aiEnabled), !isDismissed(.ai), !aus("ai") { return .ai }
         if plugins.gezeigt != nil, !isDismissed(.plugin), !pluginAus { return .plugin }
+        // Auf Wunsch bleibt die Ablage klein stehen, solange etwas drin liegt und sonst nichts läuft
+        if Pref.bool(Pref.ablageAn), Pref.bool(Pref.ablageDauerhaft), ablage.anzahl > 0, !isDismissed(.ablage), !aus("ablage") { return .ablage }
         return .closed
     }
 
@@ -505,6 +516,8 @@ final class NotchModel: ObservableObject {
     var timerWing: CGFloat { NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
     /// Download: links Symbol, rechts Ring (so breit wie die Musik-Anzeige)
     var downloadWing: CGFloat { mediaWing }
+    /// Ablage: links Vorschau, rechts Anzahl oder Ring (so breit wie die Musik-Anzeige)
+    var ablageWing: CGFloat { mediaWing }
     /// Abgelaufener Timer: links „Timer“, rechts zwei runde Knöpfe
     static let timerAlarmWing: CGFloat = 84
     /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
@@ -527,6 +540,7 @@ final class NotchModel: ObservableObject {
         case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
         case .timerAlarm: return CGSize(width: n.width + Self.timerAlarmWing * 2, height: n.height)
         case .download: return CGSize(width: n.width + downloadWing * 2, height: n.height)
+        case .ablage: return CGSize(width: n.width + ablageWing * 2, height: n.height)
         case .termin: return CGSize(width: n.width + terminWing * 2, height: n.height)
         case .aiDemo: return CGSize(width: n.width + aiWing * 2 + 19, height: 73.5)
         // Gemessen: 278 × 73,5 pt
@@ -708,7 +722,7 @@ final class NotchModel: ObservableObject {
     }
 
     /// Was die geöffnete Notch zeigt. Beim Öffnen festgelegt: das, was gerade kompakt zu sehen war.
-    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, pomodoro, download, rest }
+    enum OpenSource: Hashable { case media, ai, plugin(String), kalender, timer, pomodoro, download, ablage, rest }
     /// Während auf dem Timer-Lineal gezogen wird: Notch nicht schließen, auch wenn der Zeiger sie verlässt
     var festhalten = false
     @Published private(set) var openSource = OpenSource.rest
@@ -732,7 +746,29 @@ final class NotchModel: ObservableObject {
         where !liste.contains(where: { $0.id == "plugin:" + k }) {
             s.append(.plugin(k))
         }
+        // Liegt etwas in der Ablage, ist sie nur einen Schritt entfernt (Richard 12.12.2026): direkt nach der Seite,
+        // mit der die Notch aufging, also einmal Tab oder einmal nach unten wischen
+        if Ablage.shared.anzahl > 0, s.count > 2, let i = s.firstIndex(of: .ablage) {
+            s.remove(at: i)
+            let anker = seitenAnker.flatMap { a in a == .ablage ? nil : s.firstIndex(of: a) } ?? 0
+            s.insert(.ablage, at: min(s.count, anker + 1))
+        }
         return s
+    }
+
+    /// Seite, mit der die Notch zuletzt aufging: Die Ablage steht direkt danach (siehe `seiten`)
+    private var seitenAnker: OpenSource?
+
+    /// Es wird etwas zur Notch gezogen: aufklappen und die Ablage zeigen
+    func ablageOeffnen() {
+        guard moeglich(.ablage), !gesperrt else { return }
+        let vorher = expanded ? seiten.firstIndex(of: aktuelleSeite) : nil
+        erzwungen = .ablage
+        if !expanded { setExpanded(true) }
+        guard wantsExpanded, openSource != .ablage else { return }
+        if let v = vorher, let n = seiten.firstIndex(of: .ablage) { seitenRichtung = n >= v ? 1 : -1 }
+        if vorher == nil { openSource = .ablage; seitenAnker = .ablage; return }
+        withAnimation(.spring(duration: 0.38, bounce: 0.12)) { openSource = .ablage }
     }
 
     /// Ist die Funktion eingeschaltet (eigene Einstellungsseite, Kalenderzugriff)?
@@ -743,6 +779,7 @@ final class NotchModel: ObservableObject {
         case .timer: Pref.bool(Pref.timerAn)
         case .pomodoro: Pref.bool(Pref.timerAn) && Pref.bool(Pref.pomodoroAn)
         case .download: Pref.bool(Pref.downloadsAn)
+        case .ablage: Pref.bool(Pref.ablageAn)
         case .ai, .plugin: true
         case .rest: false
         }
@@ -757,6 +794,7 @@ final class NotchModel: ObservableObject {
         case .timer: NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro == nil
         case .pomodoro: NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro != nil
         case .download: !DownloadWaechter.shared.eintraege.isEmpty
+        case .ablage: Ablage.shared.anzahl > 0 || Ablage.shared.ziehen || Ablage.shared.laufend != nil
         case .plugin(let id): PluginHost.shared.aktivitaeten[id]?.expanded != nil
         case .rest: false
         }
@@ -816,6 +854,7 @@ final class NotchModel: ObservableObject {
             let pomodoro = shown == .timer ? t.pomodoro != nil : t.letzterPomodoro != nil
             return pomodoro && moeglich(.pomodoro) ? .pomodoro : .timer
         case .download: return .download
+        case .ablage: return moeglich(.ablage) ? .ablage : .rest
         case .termin: return moeglich(.kalender) ? .kalender : .rest
         case .ai, .peek, .aiDemo: return agents.relevant.isEmpty ? .rest : .ai
         case .plugin, .pluginPeek:
@@ -835,6 +874,7 @@ final class NotchModel: ObservableObject {
         guard on != wantsExpanded, !on || (hasExpandedContent && !gesperrt) else { return }
         if on {
             openSource = sourceForOpening()
+            seitenAnker = openSource
         } else {
             // „Zuletzt benutzt“: was zuletzt offen war, steht beim nächsten Mal vorn
             if expanded, let id = Funktionen.id(aktuelleSeite) { Funktionen.benutzt(id) }

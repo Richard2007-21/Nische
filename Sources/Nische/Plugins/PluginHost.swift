@@ -53,10 +53,19 @@ final class PluginHost: ObservableObject {
 
     func setze(_ e: Eintrag, an: Bool) {
         // Rechte, Zustimmung und Programme: einmal fragen, gilt für genau diesen Code
-        // Die mitgelieferten Beispiele gehören zur App und brauchen keine Nachfrage.
-        if an, !e.eingebaut, !PluginRechte.fragen(e.manifest, e.ordner) { objectWillChange.send(); return }
+        // Die mitgelieferten Beispiele gehören zur App und brauchen keine Nachfrage, außer sie laden Programme
+        // aus dem Internet oder haben einen Hinweis zum Zustimmen (Downloader)
+        let fragen = !e.eingebaut || !e.manifest.tools.isEmpty || e.manifest.zustimmung != nil
+        if an, fragen, !PluginRechte.fragen(e.manifest, e.ordner) { objectWillChange.send(); return }
         UserDefaults.standard.set(an, forKey: Self.anSchluessel(e.id))
         if an { starte(e) } else { stoppe(e.id) }
+        // Erweiterung für die Ablage: eingeschaltet steht sie gleich unten in der Ablage, wenn dort Platz ist
+        if an, e.manifest.ablage != nil {
+            let a = Ablage.shared
+            if !a.aktionen.contains(where: { $0.art == .erweiterung && $0.pfad == e.id }), a.aktionen.count < AblageAktion.hoechstens {
+                a.setzeAktionen(a.aktionen + [AblageAktion(art: .erweiterung, pfad: e.id)])
+            }
+        }
         objectWillChange.send()
     }
 
@@ -225,6 +234,25 @@ final class PluginHost: ObservableObject {
         l.beiFehler = { [weak l] text in
             DispatchQueue.main.async { MainActor.assumeIsolated { gilt(l)?.merke(fehler: text, id) } }
         }
+        // Ablage: Fortschritt, fertige Dateien, Ende eines Auftrags
+        l.beiFortschritt = { anteil, text in
+            DispatchQueue.main.async { MainActor.assumeIsolated { Ablage.shared.fortschrittSetzen(id, anteil: anteil, text: text) } }
+        }
+        l.beiAblageDatei = { pfad in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                let u = URL(fileURLWithPath: (pfad as NSString).expandingTildeInPath)
+                guard pfad.hasPrefix("/") || pfad.hasPrefix("~"), FileManager.default.fileExists(atPath: u.path) else { return }
+                Ablage.shared.hinzufuegen([.datei(u)])
+            } }
+        }
+        l.beiAblegenFertig = { [weak l] fehler in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                Ablage.shared.fortschrittEnde(id)
+                guard let fehler, let host = gilt(l) else { return }
+                host.merke(fehler: fehler, id)
+                host.beiHinweis(e.manifest.symbol, String(fehler.prefix(80)))
+            } }
+        }
         laeufer[id] = l
         l.starten()
     }
@@ -243,6 +271,8 @@ final class PluginHost: ObservableObject {
 
     /// Nur für `--render`
     func fuerRender(_ id: String, _ a: PluginActivity?) { setze(id, a) }
+    /// Nur für `--render-ablage`: Plugin bekannt machen, ohne es zu starten
+    func fuerRender(eintrag: Eintrag) { plugins.append(eintrag) }
     func peekFuerRender(_ id: String, symbol: String, farbe: String, text: String) {
         zeigePeek(id, symbol: symbol, farbe: farbe, text: text, dauer: 30)
     }
@@ -268,6 +298,37 @@ final class PluginHost: ObservableObject {
         let w = DispatchWorkItem { [weak self] in self?.peek = nil }
         peekEnde = w
         DispatchQueue.main.asyncAfter(deadline: .now() + min(8, max(1.5, dauer)), execute: w)
+    }
+
+    /// Etwas wurde auf die Aktion eines Plugins in der Ablage gezogen (oder sie wurde angeklickt): an
+    /// `nische.onDrop` geben, was zu `match` passt
+    func ablegen(_ id: String, _ inhalt: [Abgelegt]) {
+        guard let e = plugins.first(where: { $0.id == id }), let m = e.manifest.ablage else { return }
+        let passend = inhalt.filter(m.passt)
+        guard !passend.isEmpty else {
+            NSSound.beep()
+            beiHinweis(e.manifest.symbol, L("%@: passt nicht", m.titel))
+            return
+        }
+        guard let l = laeufer[id] else {
+            beiHinweis(e.manifest.symbol, L("%@ ist aus oder startet noch", e.manifest.name))
+            return
+        }
+        let items = Self.skriptObjekte(passend)
+        Diagnose.notiz("ablage", "Erweiterung \(id): \(items.count) Objekte")
+        Ablage.shared.fortschrittBeginn(id)
+        l.ablegen(items)
+    }
+
+    /// Was `nische.onDrop` bekommt: `{type: "file", path, name, extension}`, `{type: "link", url, host}`, `{type: "text", text}`
+    nonisolated static func skriptObjekte(_ inhalt: [Abgelegt]) -> [[String: Any]] {
+        inhalt.map { a in
+            switch a {
+            case .datei(let u): return ["type": "file", "path": u.path, "name": u.lastPathComponent, "extension": u.pathExtension.lowercased()]
+            case .link(let u): return ["type": "link", "url": u.absoluteString, "host": u.host(percentEncoded: false) ?? ""]
+            case .text(let t): return ["type": "text", "text": String(t.prefix(100_000))]
+            }
+        }
     }
 
     /// Knopf in der geöffneten Ansicht
@@ -316,6 +377,10 @@ final class PluginLaeufer: @unchecked Sendable {
     /// `nische.setOptions(key, gruppe, liste)`: Einträge für eine Favoriten-Auswahl (als JSON)
     var beiOptionen: (@Sendable (String, String, Data) -> Void) = { _, _, _ in }
     var beiFehler: (@Sendable (String) -> Void) = { _ in }
+    /// Ablage: `nische.progress(anteil, text)` (Anteil nil = unbestimmt), `nische.shelf.add(pfad)`, Ende von `onDrop`
+    var beiFortschritt: (@Sendable (Double?, String) -> Void) = { _, _ in }
+    var beiAblageDatei: (@Sendable (String) -> Void) = { _ in }
+    var beiAblegenFertig: (@Sendable (String?) -> Void) = { _ in }
 
     private let einstellungen: [String: Any]
     var beiHinweis: (@Sendable (String) -> Void) = { _ in }
@@ -336,6 +401,17 @@ final class PluginLaeufer: @unchecked Sendable {
             self.timer.values.forEach { $0.cancel() }
             self.timer = [:]
             self.ctx = nil
+        }
+    }
+
+    /// Objekte aus der Ablage an `nische.onDrop` (über `nische.__drop`, das auf das Versprechen wartet)
+    func ablegen(_ items: [[String: Any]]) {
+        queue.async {
+            guard !self.beendet, let f = self.ctx?.objectForKeyedSubscript("nische")?.objectForKeyedSubscript("__drop"), !f.isUndefined else {
+                self.beiAblegenFertig(L("Plugin läuft nicht"))
+                return
+            }
+            f.call(withArguments: [items])
         }
     }
 
@@ -385,7 +461,16 @@ final class PluginLaeufer: @unchecked Sendable {
             if JSONSerialization.isValidJSONObject(s), let d = try? JSONSerialization.data(withJSONObject: s) { try? d.write(to: self.daten, options: .atomic) }
         }
         let http: @convention(block) (String, JSValue, JSValue) -> Void = { [weak self] adresse, opt, cb in self?.http(adresse, opt, cb) }
-        let run: @convention(block) (String, JSValue, JSValue, JSValue) -> Void = { [weak self] befehl, args, zeile, cb in self?.run(befehl, args, zeile, cb) }
+        let run: @convention(block) (String, JSValue, JSValue, Double, JSValue) -> Void = { [weak self] befehl, args, zeile, frist, cb in
+            self?.run(befehl, args, zeile, frist, cb)
+        }
+        let fortschritt: @convention(block) (Double, String) -> Void = { [weak self] anteil, text in
+            self?.beiFortschritt(anteil.isFinite && anteil >= 0 ? min(1, anteil) : nil, String(text.prefix(40)))
+        }
+        let ablageDazu: @convention(block) (String) -> Void = { [weak self] pfad in self?.beiAblageDatei(pfad) }
+        let ablegenFertig: @convention(block) (JSValue) -> Void = { [weak self] e in
+            self?.beiAblegenFertig(e.isNull || e.isUndefined ? nil : e.toString())
+        }
         let notify: @convention(block) (String) -> Void = { [weak self] s in self?.beiHinweis(String(s.prefix(80))) }
         let clip: @convention(block) (String) -> Void = { [weak self] s in
             guard self?.manifest.rechte.contains("clipboard") == true else { return }
@@ -401,6 +486,18 @@ final class PluginLaeufer: @unchecked Sendable {
         setze("notify", notify); setze("setClipboard", clip); setze("readFile", read); setze("setOptions", setOptions)
         c.setObject(http, forKeyedSubscript: "__http" as NSString)
         c.setObject(run, forKeyedSubscript: "__run" as NSString)
+        c.setObject(fortschritt, forKeyedSubscript: "__progress" as NSString)
+        c.setObject(ablageDazu, forKeyedSubscript: "__shelfAdd" as NSString)
+        c.setObject(ablegenFertig, forKeyedSubscript: "__dropDone" as NSString)
+        // Ordner für Ergebnisse: Downloads des Benutzers und ein eigener Ordner je Plugin
+        let fm = FileManager.default
+        let eigener = Ablage.ordner.appendingPathComponent(manifest.id)
+        try? fm.createDirectory(at: eigener, withIntermediateDirectories: true)
+        // `NISCHE_DOWNLOADS`: anderer Ordner (nur für `--ablage-test`, damit Tests nichts in Downloads ablegen)
+        n.setObject(ProcessInfo.processInfo.environment["NISCHE_DOWNLOADS"]
+                    ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory() + "/Downloads",
+                    forKeyedSubscript: "downloadsDir" as NSString)
+        n.setObject(eigener.path, forKeyedSubscript: "tempDir" as NSString)
         n.setObject(einstellungen, forKeyedSubscript: "settings" as NSString)
         n.setObject(Sprache.englisch ? "en" : "de", forKeyedSubscript: "language" as NSString)
         n.setObject(PluginManifest.appVersion, forKeyedSubscript: "appVersion" as NSString)
@@ -430,9 +527,20 @@ final class PluginLaeufer: @unchecked Sendable {
         };
         nische.run = function (befehl, argumente, options) {
             return new Promise(function (ok, fehler) {
-                __run(befehl, argumente || [], (options && options.onOutput) || null,
+                __run(befehl, argumente || [], (options && options.onOutput) || null, Number((options && options.timeout) || 0),
                       function (e, r) { if (e) { fehler(new Error(e)); } else { ok(r); } });
             });
+        };
+        // Ablage: Fortschritt der Aktion, fertige Datei in die Ablage legen, Aufträge an nische.onDrop
+        nische.progress = function (v, t) {
+            __progress(typeof v === "number" && isFinite(v) ? v : -1, t == null ? "" : String(t));
+        };
+        nische.shelf = { add: function (pfad) { __shelfAdd(String(pfad)); } };
+        nische.__drop = function (items) {
+            var f = nische.onDrop;
+            if (typeof f !== "function") { __dropDone("nische.onDrop fehlt"); return; }
+            Promise.resolve().then(function () { return f(items); })
+                .then(function () { __dropDone(null); }, function (e) { __dropDone(String((e && e.message) || e)); });
         };
         nische.sleep = function (ms) { return new Promise(function (ok) { setTimeout(ok, Math.max(0, ms || 0)); }); };
         var fetch = function (url, options) {
@@ -495,7 +603,9 @@ final class PluginLaeufer: @unchecked Sendable {
     }
 
     /// `befehl`: Kennung aus `tools`, absoluter Pfad oder ein Name aus den üblichen Ordnern. Keine Shell.
-    private func run(_ befehl: String, _ args: JSValue, _ zeile: JSValue, _ cb: JSValue) {
+    /// `frist`: höchstens so viele Sekunden (0 = 10 Minuten, höchstens 3 Stunden, z. B. für lange Downloads).
+    /// `onOutput` bekommt jede Zeile von stdout und stderr sofort, während das Programm läuft (für Fortschritt).
+    private func run(_ befehl: String, _ args: JSValue, _ zeile: JSValue, _ frist: Double, _ cb: JSValue) {
         guard manifest.rechte.contains("run") else { antworte(cb, L("Permission “run” is missing in manifest.json"), nil); return }
         let fm = FileManager.default
         let suchorte = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin", "/usr/local/bin"]
@@ -506,6 +616,7 @@ final class PluginLaeufer: @unchecked Sendable {
         guard let pfad, fm.isExecutableFile(atPath: pfad) else { antworte(cb, L("Programm „%@“ nicht gefunden", befehl), nil); return }
         let liste = (args.isArray ? args.toArray() : [])?.map { "\($0)" } ?? []
         let mitZeilen = !zeile.isUndefined && !zeile.isNull
+        let sekunden = frist.isFinite && frist > 0 ? min(frist, 3 * 3600) : 600
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
             let p = Process()
@@ -517,25 +628,65 @@ final class PluginLaeufer: @unchecked Sendable {
             p.standardInput = FileHandle.nullDevice
             let aus = Pipe(), fehler = Pipe()
             p.standardOutput = aus; p.standardError = fehler
-            do { try p.run() } catch { self.antworte(cb, error.localizedDescription, nil); return }
-            // Höchstens 10 Minuten
-            let ende = DispatchWorkItem { if p.isRunning { p.terminate() } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 600, execute: ende)
-            // Beide Ausgaben gleichzeitig lesen (sonst staut sich eine)
-            var a = Data(), f = Data()
+
+            // Gesammelte Ausgabe (höchstens 1 MB je Strom) und angefangene Zeilen; alles nur unter `sperre`
+            let sperre = NSLock()
+            var gesammelt = [Data(), Data()]
+            var rest = [Data(), Data()]
             let gruppe = DispatchGroup()
-            DispatchQueue.global().async(group: gruppe) { a = aus.fileHandleForReading.readDataToEndOfFile() }
-            DispatchQueue.global().async(group: gruppe) { f = fehler.fileHandleForReading.readDataToEndOfFile() }
-            gruppe.wait()
+            /// Fertige Zeilen (getrennt durch \n oder \r, so kommt auch ein Fortschrittsbalken an) an das Skript
+            func zeilen(_ teil: Data, _ k: Int, ende: Bool) {
+                sperre.lock()
+                if gesammelt[k].count < 1_000_000 { gesammelt[k].append(teil.prefix(1_000_000 - gesammelt[k].count)) }
+                guard mitZeilen else { sperre.unlock(); return }
+                rest[k].append(teil)
+                var fertig: [String] = []
+                while let i = rest[k].firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
+                    let z = rest[k][rest[k].startIndex..<i]
+                    if !z.isEmpty { fertig.append(String(decoding: z, as: UTF8.self)) }
+                    rest[k] = Data(rest[k][(i + 1)...])
+                }
+                if ende, !rest[k].isEmpty { fertig.append(String(decoding: rest[k], as: UTF8.self)); rest[k] = Data() }
+                // Ohne Zeilenende nicht endlos sammeln
+                if rest[k].count > 65_536 { fertig.append(String(decoding: rest[k], as: UTF8.self)); rest[k] = Data() }
+                sperre.unlock()
+                guard !fertig.isEmpty else { return }
+                self.queue.async {
+                    guard !self.beendet else { return }
+                    for z in fertig { zeile.call(withArguments: [z]) }
+                }
+            }
+            for (k, pipe) in [aus, fehler].enumerated() {
+                gruppe.enter()
+                pipe.fileHandleForReading.readabilityHandler = { h in
+                    let d = h.availableData
+                    if d.isEmpty {
+                        h.readabilityHandler = nil
+                        zeilen(Data(), k, ende: true)
+                        gruppe.leave()
+                    } else {
+                        zeilen(d, k, ende: false)
+                    }
+                }
+            }
+            do { try p.run() } catch {
+                aus.fileHandleForReading.readabilityHandler = nil
+                fehler.fileHandleForReading.readabilityHandler = nil
+                self.antworte(cb, error.localizedDescription, nil)
+                return
+            }
+            // Läuft es länger als erlaubt, wird es beendet
+            let ende = DispatchWorkItem { if p.isRunning { p.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + sekunden, execute: ende)
             p.waitUntilExit()
+            // Etwas Zeit für den Rest der Ausgabe (ein Kindprozess kann die Rohre noch offen halten)
+            _ = gruppe.wait(timeout: .now() + 5)
             ende.cancel()
-            let o = String(decoding: a.prefix(1_000_000), as: UTF8.self), e = String(decoding: f.prefix(1_000_000), as: UTF8.self)
+            sperre.lock()
+            let o = String(decoding: gesammelt[0], as: UTF8.self), e = String(decoding: gesammelt[1], as: UTF8.self)
+            sperre.unlock()
             self.queue.async {
                 guard !self.beendet else { return }
-                // onOutput: jede Zeile von stdout und stderr, bevor das Ergebnis kommt
-                if mitZeilen {
-                    for z in (o + "\n" + e).split(whereSeparator: { $0 == "\n" || $0 == "\r" }) { zeile.call(withArguments: [String(z)]) }
-                }
                 if !cb.isUndefined, !cb.isNull { cb.call(withArguments: [NSNull(), ["code": Int(p.terminationStatus), "stdout": o, "stderr": e]]) }
             }
         }
