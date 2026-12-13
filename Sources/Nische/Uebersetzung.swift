@@ -329,6 +329,7 @@ enum Uebersetzung {
         "Seiten wechseln": "Switch pages",
         "Senden an": "Send to",
         "Zeichen der KI": "AI icon",
+        "Farbe des Rahmens und der Hinweise, wenn du etwas in die Ablage ziehst, und der Auswahl.": "Color of the outline and hints when you drag something into the shelf, and of the selection.",
         "Bunt": "Colorful",
         "Zeichen der KI: Links steht das Zeichen der KI, mit der du sprichst, und alles leuchtet in ihrer Farbe (Claude orange). Bei T3 Code ist es die KI des offenen Chats. Bunt: Funkeln und Striche in bunten Farben.": "AI icon: the icon of the AI you're talking to appears on the left and everything glows in its color (Claude orange). With T3 Code it's the AI of the open chat. Colorful: sparkles and bars in rainbow colors.",
         "Server antwortet mit %@": "Server responded with %@",

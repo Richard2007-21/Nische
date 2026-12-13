@@ -141,6 +141,20 @@ final class Ablage: ObservableObject {
     @Published var ziehen = false {
         didSet { if !ziehen { ziehAnheften = nil; ziehGelesen = -1 } }
     }
+    /// Eben abgelegt, die Dateien werden noch gelesen: Die leere Fläche zeigt so lange keinen Hinweis (sonst blitzte
+    /// „Dateien hierher ziehen“ kurz auf, bevor das Abgelegte erschien)
+    @Published var ablegenLaeuft = false {
+        didSet {
+            guard ablegenLaeuft else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.ablegenLaeuft = false }
+        }
+    }
+    /// Ein Objekt wird gerade aus der Ablage herausgezogen: Es steht blass da, bis das Ziehen endet
+    @Published var rausGezogen: UUID?
+    /// Setzt der NotchController: beim Herausziehen die Notch unter das Zeigerbild legen (sonst liegt die Datei
+    /// unter der Notch, bis sie deren Rand verlässt) und am Ende wieder nach oben
+    var beiRausziehen: () -> Void = {}
+
     /// Wird genau ein Ordner oder eine App gezogen: so ließe er sich unten anheften
     @Published private(set) var ziehAnheften: AblageAktion?
     /// Stand der Zwischenablage fürs Ziehen, zu dem zuletzt gelesen wurde
@@ -187,6 +201,7 @@ final class Ablage: ObservableObject {
     var anzahl: Int { objekte.count }
 
     func hinzufuegen(_ neu: [Abgelegt]) {
+        defer { ablegenLaeuft = false }
         var urls: [URL] = []
         for a in neu {
             switch a {

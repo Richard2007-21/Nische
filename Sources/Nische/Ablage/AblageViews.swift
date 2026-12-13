@@ -3,8 +3,14 @@ import SwiftUI
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
-/// Blau der Ablage: wie AirDrop (Rahmen beim Darüberziehen, Auswahl)
-private let ablageBlau = Color(red: 0.04, green: 0.52, blue: 1)
+/// Farbe der Ablage (Rahmen beim Darüberziehen, Hinweise, Auswahl): Akzentfarbe des Systems oder Weiß
+/// (Einstellungen → Ablage → Darstellung, Richard 13.12.2026). Jede Ansicht, die sie nutzt, liest dafür
+/// `@AppStorage(Pref.ablageFarbe)`, damit sie beim Umstellen sofort neu zeichnet.
+private var ablageBlau: Color {
+    Pref.string(Pref.ablageFarbe) == "weiss" ? .white : Color(nsColor: .controlAccentColor)
+}
+/// Schrift und Zeichen auf einer Fläche in der Ablage-Farbe (auf Weiß schwarz)
+private var aufAblageFarbe: Color { Pref.string(Pref.ablageFarbe) == "weiss" ? .black : .white }
 
 /// Fläche der Objekte in Fensterkoordinaten (SwiftUI, oben links): Wischen zur Seite blättert dort durch die
 /// Objekte statt die Seite zu wechseln (NotchController)
@@ -34,6 +40,7 @@ struct AblageSeite: View {
     /// Nur für die Bildprüfung: feste Aktionen statt der eingestellten
     var aktionenFest: [AblageAktion]?
     @State private var ueberFlaeche = false
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
 
     var body: some View {
         let aktionen = aktionenFest ?? ablage.sichtbareAktionen
@@ -90,13 +97,16 @@ struct AblageSeite: View {
             let zieht = ablage.ziehen || ueberFlaeche
             form.fill(ueberFlaeche ? ablageBlau.opacity(0.2) : zieht ? ablageBlau.opacity(0.07)
                       : Color(white: ablage.objekte.isEmpty ? 0.035 : 0.06))
-            if ablage.objekte.isEmpty {
+            if ablage.objekte.isEmpty, ablage.ablegenLaeuft {
+                // Eben abgelegt, wird noch gelesen: ruhig leer, gleich erscheint das Objekt
+                Color.clear
+            } else if ablage.objekte.isEmpty {
                 form.strokeBorder(zieht ? ablageBlau.opacity(ueberFlaeche ? 1 : 0.7) : Color(white: 0.24),
                                   style: StrokeStyle(lineWidth: ueberFlaeche ? 2 : 1.4, dash: ueberFlaeche ? [] : [5, 4]))
                 HStack(spacing: 8) {
+                    // Ruhig, ohne Hüpfen (Richard 13.12.2026: „dieses Blinken ist unnötig“)
                     Image(systemName: "tray.and.arrow.down.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .symbolEffect(.bounce.down, options: .repeat(.periodic(delay: 0.4)), isActive: ablage.ziehen && !ueberFlaeche)
                     Text(ablage.ziehen ? L("Hier loslassen") : L("Dateien hierher ziehen"))
                         .font(.system(size: 12.5, weight: .semibold))
                 }
@@ -122,7 +132,7 @@ struct AblageSeite: View {
                 .onChange(of: g.frame(in: .global)) { _, r in AblageWisch.rahmen = r }
         })
         .onDisappear { AblageWisch.rahmen = nil }
-        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, annehmen: { _ in Ablage.shared.ziehPruefen(); return true }) { inhalt in
+        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, fertig: true, annehmen: { _ in Ablage.shared.ziehPruefen(); return true }) { inhalt in
             Ablage.shared.hinzufuegen(inhalt)
         })
         .scaleEffect(ueberFlaeche ? 1.02 : 1)
@@ -134,6 +144,7 @@ struct AblageSeite: View {
 /// Linkes Ohr: Ablage-Symbol im runden Knopf, daran die Anzahl als kleines Abzeichen
 private struct AblageZaehler: View {
     let anzahl: Int
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
 
     var body: some View {
         ZStack {
@@ -147,7 +158,7 @@ private struct AblageZaehler: View {
             if anzahl > 0 {
                 Text("\(anzahl)")
                     .font(.system(size: 9, weight: .bold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(aufAblageFarbe)
                     .padding(.horizontal, 3.5)
                     .frame(minWidth: 14, minHeight: 14)
                     .background(Capsule().fill(ablageBlau))
@@ -238,6 +249,8 @@ private struct ObjektKachel: View {
     let objekt: AblageObjekt
     let gewaehlt: Bool
     @State private var ueber = false
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
+    @ObservedObject private var ablage = Ablage.shared
 
     var body: some View {
         VStack(spacing: 4) {
@@ -251,7 +264,7 @@ private struct ObjektKachel: View {
                 }
             Text(objekt.name)
                 .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(gewaehlt ? Color.white : Color(white: 0.78))
+                .foregroundStyle(gewaehlt ? aufAblageFarbe : Color(white: 0.78))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.horizontal, 3)
@@ -276,13 +289,22 @@ private struct ObjektKachel: View {
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { ueber = h } }
         .gesture(TapGesture(count: 2).onEnded { oeffnen() }
             .exclusively(before: TapGesture().onEnded { Ablage.shared.auswaehlen(objekt.id) }))
-        .onDrag {
+        // Wird es gerade herausgezogen, steht es blass da
+        .opacity(ablage.rausGezogen == objekt.id ? 0.35 : 1)
+        .onDrag({
+            // Herausziehen: Die Notch kommt unter das Zeigerbild, damit man die Datei über ihr sieht
+            ueber = false
+            Ablage.shared.rausGezogen = objekt.id
+            Ablage.shared.beiRausziehen()
             if objekt.url.isFileURL, let p = NSItemProvider(contentsOf: objekt.url) {
                 p.suggestedName = objekt.url.lastPathComponent
                 return p
             }
             return NSItemProvider(object: objekt.url as NSURL)
-        }
+        }, preview: {
+            // Nur die Vorschau am Zeiger, ohne X, Hintergrund und Namen
+            ObjektBild(objekt: objekt, groesse: 44)
+        })
         .contextMenu {
             Button(L("Öffnen")) { oeffnen() }
             if objekt.url.isFileURL {
@@ -314,27 +336,40 @@ struct ObjektBild: View {
                     .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.15)], startPoint: .top, endPoint: .bottom))
                     .overlay(Image(systemName: "link").font(.system(size: groesse * 0.42, weight: .semibold)).foregroundStyle(Color(white: 0.85)))
                     .frame(width: groesse, height: groesse)
-            } else if let v = vorschau {
+            } else if let v = vorschau ?? Self.zwischenspeicher.object(forKey: schluessel) {
                 Image(nsImage: v)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: groesse, height: groesse)
-            } else {
+                    .transition(.opacity)
+            } else if keineVorschau {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: objekt.url.path))
                     .resizable()
                     .interpolation(.high)
                     .frame(width: groesse, height: groesse)
+                    .transition(.opacity)
+            } else {
+                // Solange die Vorschau lädt, nichts (vorher kurz das leere Dokument-Symbol, dann sprang das Bild hinein)
+                Color.clear.frame(width: groesse, height: groesse)
             }
         }
+        .animation(.easeOut(duration: 0.18), value: vorschau != nil || keineVorschau)
         .task(id: objekt.url) { await laden() }
     }
 
+    @State private var keineVorschau = false
+    /// Fertige Vorschauen je Datei und Größe: Kleine Anzeige, Seite und Ziehbild laden sie nicht jedes Mal neu
+    @MainActor private static let zwischenspeicher = NSCache<NSString, NSImage>()
+    private var schluessel: NSString { "\(objekt.url.path)|\(groesse)" as NSString }
+
     private func laden() async {
-        guard objekt.url.isFileURL, FileManager.default.fileExists(atPath: objekt.url.path) else { return }
+        if let v = Self.zwischenspeicher.object(forKey: schluessel) { vorschau = v; return }
+        guard objekt.url.isFileURL, FileManager.default.fileExists(atPath: objekt.url.path) else { keineVorschau = true; return }
         let skala = NSScreen.main?.backingScaleFactor ?? 2
         let anfrage = QLThumbnailGenerator.Request(fileAt: objekt.url, size: CGSize(width: groesse, height: groesse), scale: skala,
                                                    representationTypes: .thumbnail)
-        guard let t = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: anfrage) else { return }
+        guard let t = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: anfrage) else { keineVorschau = true; return }
+        Self.zwischenspeicher.setObject(t.nsImage, forKey: schluessel)
         vorschau = t.nsImage
     }
 }
@@ -345,6 +380,7 @@ private struct AktionKachel: View {
     let aktion: AblageAktion
     @ObservedObject private var ablage = Ablage.shared
     @AppStorage(Pref.ablageNamen) private var namen = "alle"
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
     @State private var ueber = false
     @State private var zeiger = false
     @State private var gedrueckt = false
@@ -375,7 +411,7 @@ private struct AktionKachel: View {
                             RoundedRectangle(cornerRadius: 9, style: .continuous).fill(ablageBlau.opacity(0.85))
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(aufAblageFarbe)
                         }
                         .frame(width: 36, height: 36)
                         .transition(.scale.combined(with: .opacity))
@@ -442,6 +478,7 @@ private struct AktionKachel: View {
 private struct AnheftenKachel: View {
     let aktion: AblageAktion
     @State private var ueber = false
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
 
     var body: some View {
         VStack(spacing: 3) {
@@ -476,6 +513,9 @@ private struct AnheftenKachel: View {
 struct AblageZiel: DropDelegate {
     @Binding var ueber: Bool
     var verschieben = false
+    /// Nach dem Ablegen sofort „nicht mehr ziehen“: Sonst sprang der Rahmen für 0,3 s auf gestrichelt zurück und
+    /// „Hier loslassen“ lag noch über dem eben Abgelegten (blinkte, Richard 13.12.2026)
+    var fertig = false
     let annehmen: (DropInfo) -> Bool
     let ablegen: ([Abgelegt]) -> Void
 
@@ -487,7 +527,12 @@ struct AblageZiel: DropDelegate {
         Haptics.tap()
     }
 
-    func dropExited(info: DropInfo) { ueber = false }
+    /// Etwas verzögert: Beim Loslassen meldet SwiftUI zuerst das Verlassen und dann das Ablegen. Sofort
+    /// zurückgesetzt, war der Rahmen für ein Bild gestrichelt, bevor er ausblendete (Blinken)
+    func dropExited(info: DropInfo) {
+        let ueber = $ueber
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { ueber.wrappedValue = false }
+    }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         guard annehmen(info) else { return DropProposal(operation: .forbidden) }
@@ -495,7 +540,10 @@ struct AblageZiel: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        ueber = false
+        if fertig {
+            Ablage.shared.ablegenLaeuft = true
+            withAnimation(.easeOut(duration: 0.2)) { ueber = false; Ablage.shared.ziehen = false }
+        } else { ueber = false }
         // Dateien zuerst als Datei: Mit allen Typen auf einmal liefert macOS bei einer Textdatei nur ihren Inhalt
         let dateien = info.itemProviders(for: [.fileURL])
         let p = dateien.isEmpty ? info.itemProviders(for: Ablage.typen) : dateien
@@ -517,6 +565,7 @@ struct AblageCompactView: View {
     @ObservedObject var plugins = PluginHost.shared
     let notch: CGSize
     let wing: CGFloat
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
 
     var body: some View {
         HStack(spacing: 0) {
@@ -537,7 +586,6 @@ struct AblageCompactView: View {
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(ablageBlau)
-                .symbolEffect(.bounce.down, options: .repeat(.periodic(delay: 0.5)))
         } else if let l = ablage.laufend {
             let e = plugins.plugins.first { $0.id == l.id }
             Image(systemName: e?.manifest.symbol ?? "puzzlepiece.extension.fill")
@@ -558,8 +606,7 @@ struct AblageCompactView: View {
         if ablage.ziehen, ablage.laufend == nil {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white, ablageBlau)
-                .symbolEffect(.pulse, options: .repeating)
+                .foregroundStyle(aufAblageFarbe, ablageBlau)
         } else if let l = ablage.laufend {
             DownloadRing(anteil: l.fortschritt.anteil ?? 0, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2)
                 .frame(width: 17, height: 17)

@@ -122,6 +122,7 @@ enum Pref {
     static let zwischenablageAnzeige = "zwischenablageAnzeige"
     /// Ablage: Namen unter den Aktionen ("alle", "ordner" = nur Ordner und Apps, "keine"); die Größe bleibt fest
     static let ablageNamen = "ablageNamen"
+    static let ablageFarbe = "ablageFarbe" // akzent, weiss: Rahmen, Hinweise und Auswahl in der Ablage
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -256,6 +257,7 @@ enum Pref {
             ablageDauerhaft: false,
             zwischenablageAnzeige: true,
             ablageNamen: "alle",
+            ablageFarbe: "akzent",
             enableVolume: true,
             enableBrightness: true,
             hudShowPercentage: false,

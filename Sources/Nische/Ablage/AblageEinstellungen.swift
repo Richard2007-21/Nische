@@ -7,6 +7,7 @@ struct AblagePane: View {
     @AppStorage(Pref.ablageHinweis) var hinweis = true
     @AppStorage(Pref.ablageDauerhaft) var dauerhaft = false
     @AppStorage(Pref.ablageNamen) var namen = "alle"
+    @AppStorage(Pref.ablageFarbe) var farbe = "akzent"
     @ObservedObject var ablage = Ablage.shared
     @ObservedObject var plugins = PluginHost.shared
 
@@ -32,6 +33,8 @@ struct AblagePane: View {
                 SettingsSection(L("Darstellung")) {
                     PickerRow(L("Namen anzeigen"), info: L("Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie bei angehefteten Ordnern und Apps."),
                               selection: $namen, options: [("alle", L("Alle")), ("ordner", L("Nur Ordner")), ("keine", L("Keine"))])
+                    PickerRow(L("Farbe"), info: L("Farbe des Rahmens und der Hinweise, wenn du etwas in die Ablage ziehst, und der Auswahl."),
+                              selection: $farbe, options: [("akzent", L("Akzentfarbe")), ("weiss", L("Weiß"))])
                 }
                 SettingsSection(L("Anzeige in der Notch")) {
                     ToggleRow(L("Nach dem Ablegen zeigen"), info: L("Kurz nach dem Ablegen erscheint klein in der Notch links eine Vorschau und rechts, wie viele Objekte in der Ablage liegen."), isOn: $hinweis)

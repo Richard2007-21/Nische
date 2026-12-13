@@ -134,6 +134,7 @@ final class NotchController {
         // Probelauf: Wischen auf dem Trackpad nachstellen („wisch:dx:dy“), ohne die Maus zu bewegen
         Probe.wischen = { [weak self] dx, dy in self?.probeWisch(dx: dx, dy: dy) }
         Probe.ziehEbene = { [weak self] an in self?.ziehEbene(an) }
+        Ablage.shared.beiRausziehen = { [weak self] in self?.rausziehen() }
         panel.contentView = hosting
         layout()
         panel.orderFrontRegardless()
@@ -454,6 +455,28 @@ final class NotchController {
         Diagnose.notiz("ablage", an ? "Ziehen: Notch unter dem Zeigerbild" : "Ziehen vorbei: Notch wieder ganz oben")
     }
 
+    /// Ein Objekt wird aus der Ablage herausgezogen (Richard 13.12.2026: „soll wirklich da rauskommen“): Die Notch
+    /// liegt dabei unter dem Zeigerbild, so sieht man die Datei schon über der Notch. Das Ziehen läuft in macOS,
+    /// ohne Mausereignisse an Nische; sein Ende zeigt die losgelassene Maustaste.
+    private var rausTakt: Timer?
+    private func rausziehen() {
+        ziehEbene(true)
+        rausTakt?.invalidate()
+        rausTakt = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+                t.invalidate()
+                self?.rausTakt = nil
+                // Kurz warten: macOS legt die Datei noch ab und blendet das Zeigerbild aus
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    guard let self else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { Ablage.shared.rausGezogen = nil }
+                    if !self.ziehtEtwas { self.ziehEbene(false) }
+                }
+            }
+        }
+    }
+
     /// Wird eine Datei, ein Link oder Text gezogen und kommt der Zeiger an die Notch, klappt sie auf und zeigt die
     /// Ablage (auch wenn sie gerade eine andere Seite zeigt). Der Fangbereich ist größer als die Notch selbst.
     private func ziehenPruefen() {
@@ -462,6 +485,8 @@ final class NotchController {
             return
         }
         if !ziehtEtwas {
+            // Was aus der eigenen Ablage herausgezogen wird, soll sie nicht als „Hier loslassen“ wieder anbieten
+            guard Ablage.shared.rausGezogen == nil else { return }
             let pb = NSPasteboard(name: .drag)
             guard pb.changeCount != ziehStand else { return }
             let typen = Set(pb.types ?? [])
