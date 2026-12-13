@@ -19,6 +19,13 @@ function zeige(prozent, top) {
         { label: "Prozessor", value: Math.round(prozent) + " %", bar: prozent / 100, color: f },
         { label: "Am meisten", value: top }
       ]
+    },
+    // Kleine Ansicht für die geteilte Seite (zwei Funktionen nebeneinander)
+    half: {
+      corner: { ring: prozent / 100, color: f },
+      title: Math.round(prozent) + " %",
+      subtitle: "Prozessor",
+      items: [{ label: "Am meisten", value: top }]
     }
   });
 }

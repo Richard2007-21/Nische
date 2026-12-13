@@ -338,7 +338,7 @@ struct PluginPane: View {
     }
 
     @ViewBuilder private var liste: some View {
-        SettingsSection(note: L("Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Plugins kommen als Datei mit der Endung .nische (Doppelklick oder „Importieren“). Wie man eins schreibt, steht in Plugins.md im Projekt."),
+        SettingsSection(note: L("Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Plugins kommen als Datei mit der Endung .nische (Doppelklick oder „Importieren“). Selbst bauen: unten die Anleitung für eine KI kopieren."),
                         trailing: {
             HStack(spacing: 6) {
                 Button(L("Importieren …")) { PluginImport.waehlen() }.buttonStyle(KlackButtonStyle())
@@ -356,6 +356,36 @@ struct PluginPane: View {
                 }
             }
         }
+        // Damit auch andere Plugins bauen können (Richard 13.12.2026): Anleitung und Referenz für eine KI
+        SettingsSection(L("Selbst bauen")) {
+            SettingsRow(L("Anleitung für eine KI"),
+                        subtitle: L("Kopiert eine Anleitung samt Referenz. In einen Chat mit einer KI einfügen und darunter beschreiben, was das Plugin tun soll.")) {
+                Button(kopiert ? L("Kopiert") : L("Kopieren")) {
+                    guard let t = PluginAnleitung.text() else { return }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(t, forType: .string)
+                    kopiert = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { kopiert = false }
+                }
+                .buttonStyle(KlackButtonStyle())
+                .disabled(PluginAnleitung.text() == nil)
+            }
+        }
+    }
+    @State private var kopiert = false
+}
+
+/// Anleitung für eine KI (Plugin-Prompt.md) mit der Referenz (Plugins.md) dahinter; build.sh legt beide in die App
+enum PluginAnleitung {
+    static func text() -> String? {
+        let b = Bundle.main
+        guard let p = b.url(forResource: "Plugin-Prompt", withExtension: "md", subdirectory: "Anleitung"),
+              let r = b.url(forResource: "Plugins", withExtension: "md", subdirectory: "Anleitung"),
+              let prompt = try? String(contentsOf: p, encoding: .utf8),
+              let referenz = try? String(contentsOf: r, encoding: .utf8) else { return nil }
+        // Der Kopf vor der ersten Linie erklärt nur dem Menschen, wie man die Anleitung benutzt
+        let ab = prompt.range(of: "\n---\n").map { String(prompt[$0.upperBound...]) } ?? prompt
+        return ab.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n" + referenz
     }
 }
 

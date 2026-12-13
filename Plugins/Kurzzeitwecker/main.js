@@ -1,5 +1,6 @@
 // Kurzzeitwecker: Beispiel für alle Bereiche eines Plugins.
-// Links ein Symbol, rechts die Restzeit, geöffnet ein Balken mit Knöpfen, am Ende eine Zeile unter der Notch.
+// Links ein Symbol, rechts die Restzeit, geöffnet ein Balken mit Knöpfen, die kleine Ansicht für die geteilte Seite,
+// am Ende eine Zeile unter der Notch.
 
 var FARBE = "#FF9F0A";
 var dauer = (parseInt(nische.settings.minuten, 10) || 25) * 60000;   // Millisekunden, aus den Einstellungen
@@ -28,6 +29,16 @@ function zeige() {
         laeuft ? { id: "pause", symbol: "pause.fill", title: "Pause" } : { id: "start", symbol: "play.fill", title: "Start" },
         { id: "zurueck", symbol: "arrow.counterclockwise", title: "Zurück" },
         { id: "mehr", symbol: "plus", title: "5 min" }
+      ]
+    },
+    // Kleine Ansicht, wenn sich der Wecker die offene Notch mit einer zweiten Funktion teilt
+    half: {
+      corner: { ring: 1 - uebrig / dauer, color: FARBE },
+      title: text(uebrig),
+      subtitle: laeuft ? "läuft" : (rest < dauer ? "angehalten" : "bereit"),
+      buttons: [
+        laeuft ? { id: "pause", symbol: "pause.fill", title: "Pause" } : { id: "start", symbol: "play.fill", title: "Start" },
+        { id: "zurueck", symbol: "arrow.counterclockwise", title: "Zurück" }
       ]
     }
   });

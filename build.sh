@@ -43,6 +43,9 @@ cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
 cp -R Resources/KI-Zeichen $APP/Contents/Resources/KI-Zeichen
 # Mitgelieferte Beispiel-Plugins (in den Einstellungen anfangs aus)
 cp -R Plugins $APP/Contents/Resources/Plugins
+# Anleitung für eine KI, Plugins zu bauen (Einstellungen → Plugins → „Anleitung für eine KI“)
+mkdir -p $APP/Contents/Resources/Anleitung
+cp Plugin-Prompt.md Plugins.md $APP/Contents/Resources/Anleitung/
 
 # Für „Über Nische“: aus welchem Commit gebaut („+“ = mit nicht committeten Änderungen) und woher.
 # Baut man aus einer Kopie ohne .git (z. B. Spiegel außerhalb von iCloud), NISCHE_QUELLE auf das Git-Projekt setzen,

@@ -177,17 +177,51 @@ struct PluginExpanded: Equatable {
     }
 }
 
+/// Kleine Ansicht für eine geteilte Seite der offenen Notch (zwei Funktionen nebeneinander, Richard 13.12.2026):
+/// oben in der äußeren Ecke ein Baustein groß, darunter Titel, Untertitel, höchstens zwei Zeilen und zwei runde Knöpfe
+struct PluginHalf: Equatable {
+    var corner: PluginElement?
+    var title: String
+    var subtitle: String?
+    var items: [PluginItem] = []
+    var buttons: [PluginButton] = []
+
+    init?(_ any: Any?, ordner: URL?, netz: Bool) {
+        guard let d = any as? [String: Any] else { return nil }
+        corner = PluginElement(d["corner"], ordner: ordner, netz: netz)
+        title = d["title"] as? String ?? ""
+        subtitle = d["subtitle"] as? String
+        items = ((d["items"] as? [Any]) ?? []).prefix(2).compactMap { roh in
+            if let s = roh as? String { return PluginItem(label: s) }
+            guard let i = roh as? [String: Any] else { return nil }
+            return PluginItem(label: i["label"] as? String ?? i["text"] as? String,
+                              value: i["value"] as? String ?? (i["value"] as? NSNumber)?.stringValue,
+                              bar: (i["bar"] as? NSNumber).map { min(1, max(0, $0.doubleValue)) },
+                              color: (i["color"] as? String).flatMap(Color.init(hex:)))
+        }
+        buttons = ((d["buttons"] as? [Any]) ?? []).prefix(2).compactMap { roh in
+            guard let b = roh as? [String: Any], let id = b["id"] as? String else { return nil }
+            return PluginButton(id: id, title: b["title"] as? String, symbol: b["symbol"] as? String,
+                                url: (b["url"] as? String).flatMap(URL.init(string:)))
+        }
+        if corner == nil, title.isEmpty, items.isEmpty { return nil }
+    }
+}
+
 /// Was ein Plugin gerade zeigt
 struct PluginActivity: Equatable {
     var leading: PluginElement?
     var trailing: PluginElement?
     var expanded: PluginExpanded?
+    /// Kleine Ansicht für die geteilte Seite; fehlt sie, baut Nische eine aus `expanded`
+    var half: PluginHalf?
 
     init?(_ any: Any?, ordner: URL?, netz: Bool = false) {
         guard let d = any as? [String: Any] else { return nil }
         leading = PluginElement(d["leading"], ordner: ordner, netz: netz)
         trailing = PluginElement(d["trailing"], ordner: ordner, netz: netz)
         expanded = PluginExpanded(d["expanded"], ordner: ordner, netz: netz)
+        half = PluginHalf(d["half"], ordner: ordner, netz: netz)
         if leading == nil, trailing == nil, expanded == nil { return nil }
     }
 }

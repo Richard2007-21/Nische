@@ -3,7 +3,8 @@ import SwiftUI
 // Zwei Funktionen auf einer Seite (Richard 13.12.2026, nach einem Bild vom Vorbild: Musik links, Kalender rechts):
 // Laufen zwei Funktionen gleichzeitig, teilen sie sich die offene Notch, jede in einer reduzierten Ansicht. Oben in
 // der äußeren Ecke neben der Kamera steht das Wichtigste groß (Cover, Datum, Ring, Zeichen der KI), darunter Text und
-// höchstens eine Reihe Knöpfe. Ein Klick auf eine Hälfte zeigt die Funktion groß (NotchModel.zeigeVoll).
+// höchstens eine Reihe Knöpfe. Ein Klick auf eine Hälfte geht zur großen Seite der Funktion (NotchModel.zeigeVoll);
+// Wischen und Tab erreichen die großen Seiten ebenso. Geteilt wird nur, solange beide laufen (NotchModel.paar).
 // Die Ablage braucht die ganze Breite und teilt sich nie eine Seite.
 
 /// Linke oder rechte Hälfte: bestimmt, auf welcher Seite die äußere Ecke liegt
@@ -77,7 +78,7 @@ struct HalbeSeite: View {
         case .ai: HalbKI(agents: model.agents, haelfte: haelfte, ecke: ecke)
         case .download: HalbDownload(haelfte: haelfte, ecke: ecke)
         case .plugin(let id): HalbPlugin(plugin: id, haelfte: haelfte, ecke: ecke)
-        case .ablage, .rest: Color.clear
+        case .ablage, .rest, .paar: Color.clear
         }
     }
 }
@@ -294,7 +295,9 @@ private struct HalbPlugin: View {
 
     var body: some View {
         let a = host.aktivitaeten[plugin]
-        if let sb = a?.expanded?.scoreboard {
+        if let h = a?.half {
+            eigene(h)
+        } else if let sb = a?.expanded?.scoreboard {
             spielstand(sb)
         } else if let e = a?.expanded {
             VStack(alignment: haelfte.aussen, spacing: 0) {
@@ -325,6 +328,85 @@ private struct HalbPlugin: View {
                 Spacer(minLength: 4)
                 if let t = a?.trailing { PluginElementView(element: t) }
             }
+        }
+    }
+
+    /// Vom Plugin selbst beschrieben (`half`): Baustein in der Ecke, Titel, Zeilen, runde Knöpfe
+    private func eigene(_ h: PluginHalf) -> some View {
+        VStack(alignment: haelfte.aussen, spacing: 0) {
+            if let c = h.corner {
+                eckBaustein(c)
+                    .frame(width: ecke, height: ecke, alignment: haelfte == .links ? .leading : .trailing)
+            }
+            VStack(alignment: haelfte.aussen, spacing: 0) {
+                if !h.title.isEmpty {
+                    Text(h.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                }
+                if let u = h.subtitle, !u.isEmpty {
+                    Text(u).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.secondary).lineLimit(1)
+                }
+                ForEach(Array(h.items.enumerated()), id: \.offset) { _, i in
+                    VStack(spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text(i.label ?? "").foregroundStyle(Palette.secondary)
+                            Spacer(minLength: 2)
+                            if let w = i.value { Text(w).foregroundStyle(i.color ?? .white) }
+                        }
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .lineLimit(1)
+                        if let b = i.bar {
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color(white: 0.147))
+                                    Capsule().fill(i.color ?? .white).frame(width: g.size.width * b)
+                                }
+                            }
+                            .frame(height: 3)
+                        }
+                    }
+                    .padding(.top, 3)
+                }
+            }
+            .padding(.top, h.corner == nil ? 0 : 8)
+            Spacer(minLength: 0)
+            if !h.buttons.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(h.buttons) { b in
+                        Button { PluginHost.shared.knopf(plugin, b); Haptics.tap() } label: {
+                            Image(systemName: b.symbol ?? "circle")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(Color(white: 0.17)))
+                        }
+                        .buttonStyle(.plain)
+                        .help(b.title ?? "")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Der Baustein in der Ecke, groß: Symbol, Bild, Ring oder Text
+    @ViewBuilder private func eckBaustein(_ e: PluginElement) -> some View {
+        switch e {
+        case .symbol(let s, let f):
+            Image(systemName: s).font(.system(size: ecke * 0.55, weight: .semibold)).foregroundStyle(f ?? .white)
+        case .image(let u):
+            PluginBild(url: u, groesse: ecke * 0.85, ecke: 8)
+        case .ring(let v, let f):
+            ZStack {
+                Circle().stroke((f ?? .white).opacity(0.25), lineWidth: 3.2)
+                Circle().trim(from: 0, to: v).stroke(f ?? .white, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .padding(1.6)
+            .frame(width: ecke * 0.8, height: ecke * 0.8)
+        case .text(let t, let f), .bigText(let t, let f):
+            Text(t).font(.system(size: 28, weight: .semibold).monospacedDigit()).foregroundStyle(f ?? .white)
+                .lineLimit(1).minimumScaleFactor(0.5)
+        default:
+            PluginElementView(element: e).scaleEffect(1.6, anchor: haelfte == .links ? .leading : .trailing)
         }
     }
 

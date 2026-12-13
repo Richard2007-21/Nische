@@ -14,6 +14,7 @@
 | `trailing` | rechts neben der Kamera | ein Baustein |
 | Zeile darunter (`nische.peek`) | unter der Notch, für ein paar Sekunden | Symbol und Text, wie beim Titelwechsel der Musik |
 | `expanded` | geöffnete Notch (Zeiger darauf oder Klick) | Kopf, bis zu 3 Zeilen, bis zu 4 Knöpfe |
+| `half` | geöffnete Notch, wenn sich das Plugin die Seite mit einer zweiten Funktion teilt | Baustein groß in der Ecke, Titel, bis zu 2 Zeilen, bis zu 2 runde Knöpfe. **Pflicht**, sobald es `expanded` gibt (6.3) |
 
 Die Flügel werden so breit, wie der breitere Baustein braucht (höchstens 110 pt je Seite).
 
@@ -60,6 +61,7 @@ Unbekannte Schlüssel werden ignoriert.
 | `consent` | Text (3.2) | nein | Hinweis, dem man einmal zustimmt, bevor das Plugin eingeschaltet wird. |
 | `actionTitle` | Text (3.2) | nein | Name der Aktion unten in der Ablage. Macht das Plugin zur Erweiterung der Ablage (Abschnitt 11). |
 | `match` | Objekt | nein | Was die Aktion annimmt (Abschnitt 11). Fehlt es, nimmt sie Dateien und Links. |
+| `automatic` | Objekt | nein | Links dieser Hosts bearbeitet die Erweiterung sofort beim Ablegen in die Ablage (Abschnitt 11). |
 
 Andere Felder (etwa `triggers`) gibt es nicht: Ein Plugin läuft dauernd, solange es eingeschaltet ist. Stehen sie im Manifest, werden sie ignoriert.
 
@@ -194,7 +196,25 @@ expanded: {
 
 Geöffnet wird die Ansicht des Plugins, wenn seine Anzeige gerade in der Notch steht (oder sonst nichts zu zeigen ist).
 
-### 6.3 Reihenfolge
+### 6.3 Kleine Ansicht `half` (Pflicht mit `expanded`)
+
+Laufen zwei Funktionen gleichzeitig (etwa Musik und ein Plugin), zeigt die offene Notch beide nebeneinander: jede bekommt eine Hälfte, etwa 172 × 175 pt, getrennt durch einen Strich. Oben in der äußeren Ecke, neben der Kamera, steht ein Baustein groß (etwa 52 × 52 pt); darunter Text und unten höchstens zwei runde Knöpfe. Ein Klick auf die Hälfte zeigt die große Ansicht `expanded`. Die Hälfte kann links oder rechts stehen; Nische spiegelt die Ausrichtung selbst.
+
+```js
+half: {
+  corner: { ring: 0.4, color: "#FF9F0A" },        // ein Baustein aus 6.1: ring, symbol, image, text (groß), countdown …
+  title: "12:30",                                  // kurz, eine Zeile
+  subtitle: "läuft",                               // freiwillig, grau
+  items: [{ label: "Runde", value: "3 / 4", bar: 0.75, color: "#FF9F0A" }],   // höchstens 2 Zeilen
+  buttons: [{ id: "pause", symbol: "pause.fill", title: "Pause" }]            // höchstens 2, nur Symbol (title wird Hilfetext)
+}
+```
+
+* Jedes Plugin, das `expanded` zeigt, muss auch `half` liefern. `werkzeug/plugin_pruefen.py` lehnt es sonst ab. Fehlt `half` trotzdem (ältere Plugins), baut Nische eine einfache Hälfte aus `expanded`: beim Spielstand Wappen, Zahlen und Minute, sonst Symbol, Titel und die ersten zwei Zeilen.
+* Knöpfe rufen wie in `expanded` `nische.onButton(id)` bzw. öffnen `url`.
+* Weniger ist mehr: Die Hälfte zeigt nur, was man auf einen Blick braucht. Alles Weitere gehört in `expanded`.
+
+### 6.4 Reihenfolge
 
 Hud, Mitteilungen und Diktat gehen vor. Danach kommen Musik, KI-Status und dann Plugins; mehrere Plugins: das zuletzt gestartete zuerst. Mit „Vor Musik und KI-Status zeigen“ (Einstellungen → Plugins) rückt ein Plugin nach vorn. Die Zeile darunter (`nische.peek`) erscheint immer sofort.
 
@@ -234,7 +254,7 @@ Aufrufe mit `await` liefern ein Versprechen.
 
 ## 8. Prüfen vor dem Weitergeben
 
-`python3 werkzeug/plugin_pruefen.py MeinPlugin/` wendet dieselben Regeln an wie Nische beim Laden und nennt jeden Fehler. Mit `--pack` entsteht die `.nische`-Datei. Danach die Datei einmal per Doppelklick installieren und einschalten.
+`python3 werkzeug/plugin_pruefen.py MeinPlugin/` wendet dieselben Regeln an wie Nische beim Laden und nennt jeden Fehler (dazu: `half` fehlt, obwohl es `expanded` gibt). Mit `--pack` entsteht die `.nische`-Datei. Danach die Datei einmal per Doppelklick installieren und einschalten.
 
 ## 9. Beispiel: Uhr
 
@@ -254,7 +274,8 @@ function zeige() {
   nische.show({
     leading: { symbol: "clock.fill", color: "#AF52DE" },
     trailing: zeit,
-    expanded: { symbol: "clock.fill", title: "Uhr", subtitle: jetzt.toDateString() }
+    expanded: { symbol: "clock.fill", title: "Uhr", subtitle: jetzt.toDateString() },
+    half: { corner: { symbol: "clock.fill", color: "#AF52DE" }, title: zeit, subtitle: jetzt.toDateString() }
   });
 }
 zeige();
@@ -292,6 +313,14 @@ In die Notch lassen sich Dateien, Links und Texte ziehen (Einstellungen → Abla
 | `text` | `true`: auch reiner Text. Text geht außerdem an jede Erweiterung, die Links annimmt (darin können Links stehen). |
 
 Fehlt `match`, nimmt die Aktion Dateien und Links. Was nicht passt, bekommt das Skript nicht; passt gar nichts, piept es.
+
+**Sofort beim Ablegen** (wie beim Downloader): Mit `automatic` bearbeitet die Erweiterung Links dieser Hosts schon, wenn man sie irgendwo in die Ablage zieht, nicht erst auf der Aktion. Bis das Skript eine Datei mit `nische.shelf.add` liefert, steht an ihrer Stelle eine Kachel mit Ring und dem Text aus `nische.progress`; die Datei nimmt dann diesen Platz ein.
+
+```json
+"automatic": { "links": { "hosts": ["youtube.com", "youtu.be", "tiktok.com"] } }
+```
+
+`"links": true` nähme alle Links. Gibt es eine Einstellung mit `key` `start`, schaltet deren Wert `"aktion"` das sofortige Bearbeiten ab (dann wieder nur über die Aktion).
 
 ```js
 nische.onDrop = async function (items) {

@@ -38,6 +38,11 @@ def pruefen(ordner):
             fehler.append(f"Skript {skript} fehlt")
         elif os.path.getsize(sp) > 1_048_576:
             fehler.append("Skript ist größer als 1 MB")
+        else:
+            code = open(sp, encoding="utf-8", errors="replace").read()
+            # Wer die Notch füllt (nische.show mit expanded), muss auch die kleine Ansicht für die geteilte Seite liefern
+            if "nische.show" in code and "expanded" in code and not re.search(r"\bhalf\s*:", code):
+                fehler.append("half fehlt: nische.show braucht neben expanded auch die kleine Ansicht half (Plugins.md 6.3)")
     rechte = m.get("permissions", [])
     for r in rechte:
         if r not in RECHTE:

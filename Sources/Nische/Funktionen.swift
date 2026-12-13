@@ -151,7 +151,7 @@ enum Funktionen {
         case .download: "download"
         case .ablage: "ablage"
         case .plugin(let p): "plugin:" + p
-        case .rest: nil
+        case .rest, .paar: nil
         }
     }
 

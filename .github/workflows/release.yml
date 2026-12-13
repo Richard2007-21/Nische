@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     # Reine Texte und Bilder ändern die App nicht
-    paths-ignore: ['README.md', 'docs/**', 'Inventar.md', 'Plugins.md']
+    paths-ignore: ['README.md', 'docs/**', 'Inventar.md']
   workflow_dispatch:
 
 permissions:

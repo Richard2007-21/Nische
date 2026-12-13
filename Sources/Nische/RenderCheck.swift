@@ -322,6 +322,13 @@ enum RenderCheck {
                                         "away": ["image": logo(124), "name": "Bayern", "score": "1"],
                                         "center": ["image": liga, "text": "HZ", "dot": "#FFD60A"]]],
         ], ordner: nil, netz: true))
+        PluginHost.shared.fuerRender("render.last", PluginActivity([
+            "trailing": ["text": "37 %"],
+            "expanded": ["title": "Systemlast"],
+            "half": ["corner": ["ring": 0.37, "color": "#30D158"], "title": "37 %", "subtitle": "Prozessor",
+                     "items": [["label": "Am meisten", "value": "Safari"]],
+                     "buttons": [["id": "a", "symbol": "arrow.clockwise"]]],
+        ], ordner: nil, netz: false))
         for u in [logo(132), logo(124), liga] { _ = PluginBilder.shared.bild(URL(string: u)!) }
         let d = UserDefaults.standard
         let alt = d.object(forKey: Pref.timerLetzteDauer)
@@ -344,8 +351,10 @@ enum RenderCheck {
         shot("g3-plugin-musik", .plugin("render.fussball"), .media)
         shot("g4-kalender-ki", .kalender, .ai)
         shot("g5-timer-plugin", .timer, .plugin("render.fussball"))
+        shot("g6-plugin-half-musik", .plugin("render.last"), .media)
         NischeTimer.shared.abbrechen()
         if let alt { d.set(alt, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         PluginHost.shared.fuerRender("render.fussball", nil)
+        PluginHost.shared.fuerRender("render.last", nil)
     }
 }

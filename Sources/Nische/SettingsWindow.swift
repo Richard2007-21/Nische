@@ -660,7 +660,7 @@ private struct GeneralPane: View {
                           options: [("auto", L("Automatisch")), ("off", L("Aus")), ("on", L("Immer an"))], menu: true)
                 ToggleRow(L("Haptik"), isOn: $haptics)
                 ToggleRow(L("Zwei Funktionen nebeneinander"),
-                          info: L("Laufen zwei Funktionen gleichzeitig (etwa Musik und Kalender), zeigt die offene Notch beide nebeneinander in einer kleinen Ansicht. Ein Klick auf eine Hälfte zeigt sie groß."),
+                          info: L("Laufen zwei Funktionen gerade (etwa Musik spielt und eine KI arbeitet), zeigt die offene Notch zuerst beide nebeneinander in einer kleinen Ansicht. Mit Wischen, Tab oder einem Klick auf eine Hälfte kommt jede groß."),
                           isOn: $zweiNebeneinander)
                 ToggleRow(L("Beim Darüberfahren öffnen"), isOn: $expandOnHover)
                 if expandOnHover {
