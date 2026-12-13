@@ -751,7 +751,56 @@ final class NotchModel: ObservableObject {
 
     /// Alle Funktionen, zwischen denen man in der geöffneten Notch wechseln kann (Wischen mit zwei Fingern, Tab).
     /// Reihenfolge und „Immer / Wenn aktiv / Aus“ stellt man unter Einstellungen → Funktionen ein.
-    var seiten: [OpenSource] {
+    var seiten: [OpenSource] { seitenUndPartner().seiten }
+
+    /// Teilt sich diese Seite mit einer zweiten Funktion: die rechte Hälfte
+    func partner(_ q: OpenSource) -> OpenSource? { seitenUndPartner().partner[q] }
+
+    /// Mit einem Klick auf eine Hälfte groß gezeigt, bis geblättert wird oder die Notch zugeht
+    @Published var vollansicht: OpenSource?
+
+    /// Kann diese Funktion eine Hälfte einer geteilten Seite sein? Die Ablage braucht die ganze Breite.
+    private func teilbar(_ q: OpenSource) -> Bool {
+        switch q {
+        case .ablage, .rest: false
+        default: funktionAktiv(q)
+        }
+    }
+
+    private func seitenUndPartner() -> (seiten: [OpenSource], partner: [OpenSource: OpenSource]) {
+        var s = einzelSeiten()
+        var partner: [OpenSource: OpenSource] = [:]
+        // Je zwei aktive Funktionen (in der eingestellten Reihenfolge) teilen sich eine Seite; die zweite steht rechts
+        if Pref.bool(Pref.zweiNebeneinander) {
+            var offen: OpenSource?
+            var i = 0
+            while i < s.count {
+                let q = s[i]
+                guard teilbar(q) else { i += 1; continue }
+                if let erste = offen {
+                    partner[erste] = q
+                    s.remove(at: i)
+                    offen = nil
+                } else {
+                    offen = q
+                    i += 1
+                }
+            }
+        }
+        // Liegt etwas in der Ablage, ist sie nur einen Schritt entfernt (Richard 12.12.2026): direkt nach der Seite,
+        // mit der die Notch aufging, also einmal Tab oder einmal nach unten wischen
+        if Ablage.shared.anzahl > 0, s.count > 2, let i = s.firstIndex(of: .ablage) {
+            s.remove(at: i)
+            let anker = seitenAnker.flatMap { a -> Int? in
+                guard a != .ablage else { return nil }
+                return s.firstIndex(of: a) ?? partner.first(where: { $0.value == a }).flatMap { s.firstIndex(of: $0.key) }
+            } ?? 0
+            s.insert(.ablage, at: min(s.count, anker + 1))
+        }
+        return (s, partner)
+    }
+
+    private func einzelSeiten() -> [OpenSource] {
         var s: [OpenSource] = []
         let liste = Funktionen.geordnet()
         for e in liste where e.modus != .aus {
@@ -762,13 +811,6 @@ final class NotchModel: ObservableObject {
         for k in PluginHost.shared.aktivitaeten.filter({ $0.value.expanded != nil }).keys.sorted()
         where !liste.contains(where: { $0.id == "plugin:" + k }) {
             s.append(.plugin(k))
-        }
-        // Liegt etwas in der Ablage, ist sie nur einen Schritt entfernt (Richard 12.12.2026): direkt nach der Seite,
-        // mit der die Notch aufging, also einmal Tab oder einmal nach unten wischen
-        if Ablage.shared.anzahl > 0, s.count > 2, let i = s.firstIndex(of: .ablage) {
-            s.remove(at: i)
-            let anker = seitenAnker.flatMap { a in a == .ablage ? nil : s.firstIndex(of: a) } ?? 0
-            s.insert(.ablage, at: min(s.count, anker + 1))
         }
         return s
     }
@@ -781,6 +823,7 @@ final class NotchModel: ObservableObject {
         guard moeglich(.ablage), !gesperrt else { return }
         let vorher = expanded ? seiten.firstIndex(of: aktuelleSeite) : nil
         erzwungen = .ablage
+        vollansicht = nil
         if !expanded { setExpanded(true) }
         guard wantsExpanded, openSource != .ablage else { return }
         if let v = vorher, let n = seiten.firstIndex(of: .ablage) { seitenRichtung = n >= v ? 1 : -1 }
@@ -819,8 +862,10 @@ final class NotchModel: ObservableObject {
 
     /// Was die geöffnete Notch gerade zeigt. Fällt das Gewählte weg (Chats erledigt, Musik beendet), kommt das Nächste.
     var aktuelleSeite: OpenSource {
-        let da = seiten
+        let (da, partner) = seitenUndPartner()
         if da.contains(openSource) { return openSource }
+        // Geöffnet mit einer Funktion, die rechts auf einer geteilten Seite steht: diese Seite
+        if let links = partner.first(where: { $0.value == openSource })?.key { return links }
         // Läuft Musik, kommt Musik – unabhängig von der eigenen Reihenfolge (Richard 09.12.2026)
         if mediaLive, da.contains(.media) { return .media }
         if let a = da.first(where: funktionAktiv) { return a }
@@ -837,8 +882,19 @@ final class NotchModel: ObservableObject {
         guard expanded else { return }
         if let v = vorher, let n = seiten.firstIndex(of: q) { seitenRichtung = n >= v ? 1 : -1 }
         DispatchQueue.main.async { [weak self] in
-            withAnimation(.spring(duration: 0.38, bounce: 0.12)) { self?.openSource = q }
+            withAnimation(.spring(duration: 0.38, bounce: 0.12)) {
+                self?.openSource = q
+                // Per Taste gewählt: diese Funktion groß, auch wenn sie sich sonst eine Seite teilt
+                self?.vollansicht = self?.partner(q) != nil || self?.seiten.contains(q) == false ? q : nil
+            }
         }
+        Haptics.tap()
+    }
+
+    /// Klick auf eine Hälfte einer geteilten Seite: diese Funktion groß zeigen
+    func zeigeVoll(_ q: OpenSource) {
+        guard expanded else { return }
+        withAnimation(.spring(duration: 0.38, bounce: 0.12)) { vollansicht = q }
         Haptics.tap()
     }
 
@@ -856,7 +912,10 @@ final class NotchModel: ObservableObject {
         // Vertikal: kurzes Überblenden mit Unschärfe (gemessen gut 0,2 s)
         let vertikal = Pref.string(Pref.seitenWechsel) != "horizontal"
         DispatchQueue.main.async { [weak self] in
-            withAnimation(vertikal ? .easeOut(duration: 0.24) : .spring(duration: 0.38, bounce: 0.12)) { self?.openSource = ziel }
+            withAnimation(vertikal ? .easeOut(duration: 0.24) : .spring(duration: 0.38, bounce: 0.12)) {
+                self?.openSource = ziel
+                self?.vollansicht = nil
+            }
         }
         Haptics.tap()
         return true
@@ -896,6 +955,7 @@ final class NotchModel: ObservableObject {
             // „Zuletzt benutzt“: was zuletzt offen war, steht beim nächsten Mal vorn
             if expanded, let id = Funktionen.id(aktuelleSeite) { Funktionen.benutzt(id) }
             erzwungen = nil
+            vollansicht = nil
         }
         if !on, wantsExpanded { zugeklapptUm = Date() }
         wantsExpanded = on

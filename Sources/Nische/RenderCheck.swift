@@ -289,4 +289,63 @@ enum RenderCheck {
         if let a = alt.0 { d.set(a, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         if let a = alt.1 { d.set(a, forKey: Pref.pomodoroAn) } else { d.removeObject(forKey: Pref.pomodoroAn) }
     }
+
+    /// Geteilte Seiten als PNG (Nische --render-geteilt <Ordner>): je zwei Funktionen nebeneinander
+    static func geteilt(outDir: String) {
+        Pref.registerDefaults()
+        NotchRootView.offline = true
+        let media = NowPlayingService()
+        let agents = AgentMonitor()
+        let model = NotchModel(media: media, agents: agents)
+        model.notchSize = CGSize(width: 185, height: 32)
+        let art = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { r in
+            NSGradient(colors: [.systemPink, .systemOrange, .systemPurple])!.draw(in: r, angle: 45)
+            return true
+        }
+        let png = art.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }!
+        media.apply([
+            "title": "Barry Bonds (feat. Lil Wayne)", "artist": "Kanye West", "album": "Graduation",
+            "bundleIdentifier": "com.apple.Music", "duration": 204.0, "elapsedTime": 26.0,
+            "timestamp": ISO8601DateFormatter().string(from: Date()), "playbackRate": 1.0, "playing": true,
+            "artworkData": png.base64EncodedString(),
+        ])
+        agents.fuerRender([
+            Chat(id: "a", titel: "Nische Notch-App", anbieter: .claude, zustand: .arbeitet, seit: Date().addingTimeInterval(-90)),
+            Chat(id: "b", titel: "Abi-Coach Mathe", anbieter: .codex, zustand: .fertig, seit: Date().addingTimeInterval(-30)),
+        ])
+        let logo = { (id: Int) in "https://a.espncdn.com/i/teamlogos/soccer/500/\(id).png" }
+        let liga = "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png"
+        PluginHost.shared.fuerRender("render.fussball", PluginActivity([
+            "leading": [["image": logo(132)], ["text": "1", "size": "large"]],
+            "trailing": [["text": "1", "size": "large"], ["image": logo(124)]],
+            "expanded": ["scoreboard": ["home": ["image": logo(132), "name": "Hoffenheim", "score": "1"],
+                                        "away": ["image": logo(124), "name": "Bayern", "score": "1"],
+                                        "center": ["image": liga, "text": "HZ", "dot": "#FFD60A"]]],
+        ], ordner: nil, netz: true))
+        for u in [logo(132), logo(124), liga] { _ = PluginBilder.shared.bild(URL(string: u)!) }
+        let d = UserDefaults.standard
+        let alt = d.object(forKey: Pref.timerLetzteDauer)
+        NischeTimer.shared.starten(12 * 60 + 34)
+        RunLoop.main.run(until: Date().addingTimeInterval(4))
+        func shot(_ name: String, _ l: NotchModel.OpenSource, _ r: NotchModel.OpenSource) {
+            let v = GeteilteSeite(model: model, links: l, rechts: r)
+                .frame(width: 345, height: model.notchSize.height + 143)
+                .background(Color.black)
+                .environment(\.colorScheme, .dark)
+            let rr = ImageRenderer(content: v)
+            rr.scale = 2
+            if let img = rr.nsImage, let tiff = img.tiffRepresentation,
+               let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+            }
+        }
+        shot("g1-musik-kalender", .media, .kalender)
+        shot("g2-ki-timer", .ai, .timer)
+        shot("g3-plugin-musik", .plugin("render.fussball"), .media)
+        shot("g4-kalender-ki", .kalender, .ai)
+        shot("g5-timer-plugin", .timer, .plugin("render.fussball"))
+        NischeTimer.shared.abbrechen()
+        if let alt { d.set(alt, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
+        PluginHost.shared.fuerRender("render.fussball", nil)
+    }
 }

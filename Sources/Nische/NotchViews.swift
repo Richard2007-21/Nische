@@ -642,12 +642,21 @@ struct ExpandedView: View {
         // Geöffnet wird, was kompakt zu sehen war (KI-Anzeige → Chats mit Limits, Musik → Player). Mit zwei Fingern
         // zur Seite wischen oder Tab wechselt zur nächsten Funktion (Richard 07.12.2026).
         let seite = model.aktuelleSeite
+        // Zwei aktive Funktionen teilen sich die Seite, außer eine wurde per Klick groß gewählt
+        let partner = model.vollansicht == nil ? model.partner(seite) : nil
+        let gezeigt = model.vollansicht ?? seite
         let von: Edge = model.seitenRichtung > 0 ? .trailing : .leading
         let vertikal = Pref.string(Pref.seitenWechsel) != "horizontal"
         ZStack(alignment: .top) {
-            inhalt(seite)
+            Group {
+                if let partner {
+                    GeteilteSeite(model: model, links: seite, rechts: partner)
+                } else {
+                    inhalt(gezeigt)
+                }
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .id(seite)
+                .id("\(gezeigt)|\(partner.map { "\($0)" } ?? "")")
                 .transition(vertikal ? Self.unschaerfe(model.seitenRichtung) : .push(from: von))
         }
         .scaleEffect(x: 1, y: model.seitenFaktor, anchor: .top)

@@ -406,7 +406,7 @@ struct CalendarIdleView: View {
 }
 
 /// Ein Termin in der großen Ansicht: Strich und Schrift in seiner Farbe. Ein Klick öffnet ihn in der Kalender-App.
-private struct TerminKachel: View {
+struct TerminKachel: View {
     let termin: CalendarService.Item
     @State private var zeigerDarauf = false
     private static let time: DateFormatter = {

@@ -606,6 +606,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.animationTempo) var tempo = "fast"
     @AppStorage(Pref.outlineMode) var outline = "auto"
     @AppStorage(Pref.seitenWechsel) var seitenWechsel = "vertikal"
+    @AppStorage(Pref.zweiNebeneinander) var zweiNebeneinander = true
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.swipeToDismiss) var swipeDismiss = true
@@ -658,6 +659,9 @@ private struct GeneralPane: View {
                 PickerRow(L("Heller Rand"), selection: $outline,
                           options: [("auto", L("Automatisch")), ("off", L("Aus")), ("on", L("Immer an"))], menu: true)
                 ToggleRow(L("Haptik"), isOn: $haptics)
+                ToggleRow(L("Zwei Funktionen nebeneinander"),
+                          info: L("Laufen zwei Funktionen gleichzeitig (etwa Musik und Kalender), zeigt die offene Notch beide nebeneinander in einer kleinen Ansicht. Ein Klick auf eine Hälfte zeigt sie groß."),
+                          isOn: $zweiNebeneinander)
                 ToggleRow(L("Beim Darüberfahren öffnen"), isOn: $expandOnHover)
                 if expandOnHover {
                     SliderRow(L("Verzögerung"), value: $hoverDuration, range: 0...1, step: 0.1, format: seconds)

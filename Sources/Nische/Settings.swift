@@ -72,6 +72,8 @@ enum Pref {
     /// Seiten der offenen Notch wechseln (Richard 09.12.2026): „vertikal“ (nach unten = nächste,
     /// nach oben = vorige, Notch dehnt sich mit, Wechsel beim Loslassen), „horizontal“ (zur Seite) oder „aus“
     static let seitenWechsel = "seitenWechsel"
+    /// Zwei aktive Funktionen teilen sich eine Seite der offenen Notch, jede in einer kleinen Ansicht (Richard 13.12.2026)
+    static let zweiNebeneinander = "zweiNebeneinander"
     /// Bei vertikalem Seitenwechsel: zur Seite wischen wechselt den Song
     static let swipeToSkip = "swipeToSkip"
     /// Eigener Timer in der Notch (Seite zum Stellen, Live-Aktivität beim Laufen)
@@ -235,6 +237,7 @@ enum Pref {
             calendarRechts: "rest",
             enableNowPlaying: true,
             seitenWechsel: "vertikal",
+            zweiNebeneinander: true,
             swipeToSkip: true,
             timerAn: true,
             downloadsAn: true,
