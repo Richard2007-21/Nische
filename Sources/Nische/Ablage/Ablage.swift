@@ -171,6 +171,16 @@ final class Ablage: ObservableObject {
     }
     @Published private(set) var fortschritt: [String: Fortschritt] = [:]
 
+    /// Ein Link, den eine Erweiterung gerade lädt: steht als Kachel mit Ring in der Ablage, bis die Datei da ist
+    struct Platzhalter: Identifiable, Equatable {
+        let id = UUID()
+        let plugin: String
+        let url: URL
+    }
+    @Published private(set) var platzhalter: [Platzhalter] = []
+    /// Aufträge je Erweiterung in der Reihenfolge ihres Starts, je Auftrag seine Platzhalter
+    private var auftraege: [String: [[UUID]]] = [:]
+
     /// Für Teilen: Ansicht und Stelle in Bildschirmkoordinaten, an der die Auswahl der Dienste erscheint
     var anker: (() -> (NSView, NSRect)?)?
 
@@ -200,7 +210,7 @@ final class Ablage: ObservableObject {
 
     var anzahl: Int { objekte.count }
 
-    func hinzufuegen(_ neu: [Abgelegt]) {
+    func hinzufuegen(_ neu: [Abgelegt], statt platz: UUID? = nil) {
         defer { ablegenLaeuft = false }
         var urls: [URL] = []
         for a in neu {
@@ -213,8 +223,14 @@ final class Ablage: ObservableObject {
         }
         let vorhanden = Set(objekte.map(\.url))
         let dazu = urls.filter { !vorhanden.contains($0) }.map { AblageObjekt(url: $0) }
-        guard !dazu.isEmpty else { return }
-        withAnimation(.spring(duration: 0.35, bounce: 0.15)) { objekte.append(contentsOf: dazu) }
+        guard !dazu.isEmpty else {
+            if let platz { withAnimation(.easeOut(duration: 0.25)) { platzhalter.removeAll { $0.id == platz } } }
+            return
+        }
+        withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
+            objekte.append(contentsOf: dazu)
+            if let platz { platzhalter.removeAll { $0.id == platz } }
+        }
         sichern()
         Diagnose.notiz("ablage", "\(dazu.count) abgelegt, jetzt \(objekte.count)")
         zeigeHinweis()
@@ -499,6 +515,36 @@ final class Ablage: ObservableObject {
 
     // MARK: Erweiterungen
 
+    /// Ein Auftrag an eine Erweiterung beginnt; abgelegte Links stehen als Platzhalter in der Ablage
+    func auftragBeginn(_ plugin: String, links: [URL]) {
+        let neu = links.map { Platzhalter(plugin: plugin, url: $0) }
+        auftraege[plugin, default: []].append(neu.map(\.id))
+        guard !neu.isEmpty else { return }
+        withAnimation(.spring(duration: 0.35, bounce: 0.15)) { platzhalter.append(contentsOf: neu) }
+        zeigeHinweis()
+    }
+
+    /// Fertige Datei einer Erweiterung: nimmt den Platz des ältesten wartenden Platzhalters ein (in einem Zug, damit
+    /// nichts springt)
+    func ergebnis(_ plugin: String, _ u: URL) {
+        if var l = auftraege[plugin], let i = l.firstIndex(where: { !$0.isEmpty }) {
+            let weg = l[i].removeFirst()
+            auftraege[plugin] = l
+            hinzufuegen([.datei(u)], statt: weg)
+        } else {
+            hinzufuegen([.datei(u)])
+        }
+    }
+
+    /// Ein Auftrag ist zu Ende (fertig oder Fehler): seine übrigen Platzhalter verschwinden
+    func auftragEnde(_ plugin: String) {
+        guard var l = auftraege[plugin], !l.isEmpty else { return }
+        let weg = Set(l.removeFirst())
+        auftraege[plugin] = l.isEmpty ? nil : l
+        guard !weg.isEmpty else { return }
+        withAnimation(.easeOut(duration: 0.25)) { platzhalter.removeAll { weg.contains($0.id) } }
+    }
+
     func fortschrittBeginn(_ plugin: String) {
         var f = fortschritt[plugin] ?? Fortschritt(anteil: nil, text: "", auftraege: 0)
         f.auftraege += 1
@@ -534,10 +580,17 @@ struct PluginAblage: Equatable {
     var dateien: [String]?
     /// Reiner Text
     var text: Bool
+    /// Manifest `automatic: {links: {hosts: […]}}`: Links dieser Hosts bearbeitet die Erweiterung sofort, wenn sie in
+    /// die Ablage gelegt werden (Downloader: Link hineinziehen, er lädt gleich). Leer = alle Links, nil = nie.
+    var automatisch: [String]?
 
     init?(_ d: [String: Any], name: String) {
         guard d["actionTitle"] != nil || d["match"] != nil else { return nil }
         titel = PluginManifest.text(d["actionTitle"]) ?? name
+        if let a = d["automatic"] as? [String: Any], let l = a["links"] {
+            if let b = l as? Bool { automatisch = b ? [] : nil }
+            else if let o = l as? [String: Any] { automatisch = ((o["hosts"] as? [String]) ?? []).map { $0.lowercased() } }
+        }
         guard let m = d["match"] as? [String: Any] else {
             links = []; dateien = []; text = false
             return
@@ -550,6 +603,24 @@ struct PluginAblage: Equatable {
         links = liste(m["links"], "hosts")
         dateien = liste(m["files"], "extensions")
         text = (m["text"] as? Bool) == true
+    }
+
+    /// Link, den die Erweiterung beim Ablegen sofort bearbeitet (auch als Text, wenn er nur aus dem Link besteht)
+    func automatischerLink(_ a: Abgelegt) -> URL? {
+        guard let hosts = automatisch else { return nil }
+        let u: URL
+        switch a {
+        case .link(let l): u = l
+        case .text(let t):
+            let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !s.contains(where: \.isWhitespace), let l = URL(string: s) else { return nil }
+            u = l
+        case .datei: return nil
+        }
+        guard ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return nil }
+        guard !hosts.isEmpty else { return u }
+        let h = (u.host(percentEncoded: false) ?? "").lowercased()
+        return hosts.contains { h == $0 || h.hasSuffix("." + $0) } ? u : nil
     }
 
     /// Passt dieser Inhalt? Links nach Host (auch Unterdomains), Dateien nach Endung

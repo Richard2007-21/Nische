@@ -6,11 +6,18 @@
     "de": "Link in die Ablage ziehen: lädt Videos, Musik und Dateien von YouTube, Instagram, TikTok, Vimeo, X und über tausend weiteren Seiten.",
     "en": "Drop a link on it: downloads videos, music and files from YouTube, Instagram, TikTok, Vimeo, X and over a thousand other sites."
   },
-  "version": "1.0",
+  "version": "1.1",
   "author": "Nische",
   "icon": { "symbol": "arrow.down.circle.fill", "color": "#0A84FF" },
   "actionTitle": { "de": "Download", "en": "Download" },
   "match": { "links": true, "text": true },
+  "automatic": {
+    "links": {
+      "hosts": ["youtube.com", "youtu.be", "youtube-nocookie.com", "instagram.com", "instagr.am", "tiktok.com",
+                "open.spotify.com", "play.spotify.com", "spotify.link", "spoti.fi",
+                "music.apple.com", "itunes.apple.com", "vimeo.com"]
+    }
+  },
   "script": "main.js",
   "permissions": ["run", "network"],
   "minAppVersion": "0.1",
@@ -48,6 +55,15 @@
     "en": "Only download videos, music and files you made yourself or may use. Many sites (YouTube, Instagram, TikTok) don't allow downloading other people's content, and it may infringe copyright. For Spotify and Apple Music nothing is loaded from there: the downloader reads title and artist and looks for the same song on YouTube Music. yt-dlp and Deno are loaded from GitHub when you turn it on, FFmpeg from ffmpeg.martin-riedl.de; they are not part of Nische."
   },
   "settings": [
+    {
+      "key": "start", "type": "choice", "default": "automatisch",
+      "title": { "de": "Links in der Ablage", "en": "Links in the shelf" },
+      "info": { "de": "Sofort laden: Ein Link von YouTube, Instagram, TikTok, Vimeo, Spotify oder Apple Music, den du in die Ablage ziehst, wird gleich geladen; bis die Datei da ist, steht dort ein Ring. Nur über die Aktion: Links bleiben Links, geladen wird erst, wenn du sie auf „Download“ ziehst.", "en": "Download right away: a YouTube, Instagram, TikTok, Vimeo, Spotify or Apple Music link you drop into the shelf is downloaded at once; a ring shows until the file is there. Only via the action: links stay links until you drop them on “Download”." },
+      "options": [
+        { "value": "automatisch", "title": { "de": "Sofort laden", "en": "Download right away" } },
+        { "value": "aktion", "title": { "de": "Nur über die Aktion", "en": "Only via the action" } }
+      ]
+    },
     {
       "key": "ziel", "type": "choice", "default": "downloads",
       "title": { "de": "Speichern in", "en": "Save to" },

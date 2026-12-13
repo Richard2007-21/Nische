@@ -44,7 +44,7 @@ async function laden(url, vor) {
   var host = (url.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || "";
   host = host.toLowerCase().replace(/^www\./, "");
 
-  if (s.musik !== false && /(^|\.)(open\.spotify\.com|spotify\.link|music\.apple\.com)$/.test(host)) {
+  if (s.musik !== false && /(^|\.)(open\.spotify\.com|play\.spotify\.com|spotify\.link|spoti\.fi|music\.apple\.com|itunes\.apple\.com)$/.test(host)) {
     nische.progress(-1, vor + t("Sucht Song …", "Finding song …"));
     var song = await songSuchen(url);
     if (!song) throw new Error(t("Song nicht erkannt", "Song not recognized"));
@@ -158,8 +158,8 @@ async function dateiLaden(url, ziel, vor) {
 /// Vorschau-Angaben der Seite (die gibt es nur ohne Browser-Kennung)
 async function songSuchen(url) {
   var id = (/[?&]i=(\d+)/.exec(url) || /\/song\/[^\/]+\/(\d+)/.exec(url) || [])[1];
-  if (/music\.apple\.com/.test(url) && id) {
-    var land = (/music\.apple\.com\/([a-z]{2})\//.exec(url) || [])[1] || "us";
+  if (/(music|itunes)\.apple\.com/.test(url) && id) {
+    var land = (/(?:music|itunes)\.apple\.com\/([a-z]{2})\//.exec(url) || [])[1] || "us";
     var l = await nische.fetch("https://itunes.apple.com/lookup?id=" + id + "&country=" + land);
     try {
       var r0 = JSON.parse(l.text).results[0];

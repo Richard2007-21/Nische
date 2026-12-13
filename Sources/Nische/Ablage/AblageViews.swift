@@ -92,15 +92,16 @@ struct AblageSeite: View {
     /// Fläche für die Objekte: leer ein gestrichelter Rahmen mit Hinweis, sonst die Objekte nebeneinander
     private var flaeche: some View {
         let form = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        let leer = ablage.objekte.isEmpty && ablage.platzhalter.isEmpty
         return ZStack {
             // Beim Ziehen ist die Fläche immer blau umrandet, damit klar ist, wo es hineingeht; darüber kräftiger
             let zieht = ablage.ziehen || ueberFlaeche
             form.fill(ueberFlaeche ? ablageBlau.opacity(0.2) : zieht ? ablageBlau.opacity(0.07)
-                      : Color(white: ablage.objekte.isEmpty ? 0.035 : 0.06))
-            if ablage.objekte.isEmpty, ablage.ablegenLaeuft {
+                      : Color(white: leer ? 0.035 : 0.06))
+            if leer, ablage.ablegenLaeuft {
                 // Eben abgelegt, wird noch gelesen: ruhig leer, gleich erscheint das Objekt
                 Color.clear
-            } else if ablage.objekte.isEmpty {
+            } else if leer {
                 form.strokeBorder(zieht ? ablageBlau.opacity(ueberFlaeche ? 1 : 0.7) : Color(white: 0.24),
                                   style: StrokeStyle(lineWidth: ueberFlaeche ? 2 : 1.4, dash: ueberFlaeche ? [] : [5, 4]))
                 HStack(spacing: 8) {
@@ -112,7 +113,7 @@ struct AblageSeite: View {
                 }
                 .foregroundStyle(zieht ? ablageBlau : Palette.secondary)
             } else {
-                ObjektReihe(objekte: ablage.objekte, auswahl: ablage.auswahl)
+                ObjektReihe(objekte: ablage.objekte, platzhalter: ablage.platzhalter, auswahl: ablage.auswahl)
                     .opacity(zieht ? 0.45 : 1)
                 if zieht {
                     form.strokeBorder(ablageBlau.opacity(ueberFlaeche ? 1 : 0.7),
@@ -137,7 +138,8 @@ struct AblageSeite: View {
             guard Ablage.shared.rausGezogen == nil else { return false }
             Ablage.shared.ziehPruefen(); return true
         }) { inhalt in
-            Ablage.shared.hinzufuegen(inhalt)
+            // Links für den Downloader lädt er gleich (wie beim Vorbild), der Rest kommt wie immer in die Ablage
+            Ablage.shared.hinzufuegen(PluginHost.shared.automatisch(inhalt))
         })
         .scaleEffect(ueberFlaeche ? 1.02 : 1)
         .animation(.easeOut(duration: 0.15), value: ueberFlaeche)
@@ -207,12 +209,14 @@ private struct LeerenKnopf: View {
 /// Objekte nebeneinander; passen nicht alle, lässt sich mit zwei Fingern zur Seite blättern
 private struct ObjektReihe: View {
     let objekte: [AblageObjekt]
+    var platzhalter: [Ablage.Platzhalter] = []
     let auswahl: Set<UUID>
 
     var body: some View {
         GeometryReader { g in
             let breite: CGFloat = 56, abstand: CGFloat = 4
             let passen = Int((g.size.width - 12 + abstand) / (breite + abstand))
+            let anzahl = objekte.count + platzhalter.count
             if AblageWisch.render {
                 HStack(spacing: abstand) {
                     ForEach(objekte.prefix(passen)) { o in ObjektKachel(objekt: o, gewaehlt: auswahl.contains(o.id)).frame(width: breite) }
@@ -229,17 +233,24 @@ private struct ObjektReihe: View {
                                 .id(o.id)
                                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                         }
+                        ForEach(platzhalter) { p in
+                            PlatzhalterKachel(platz: p)
+                                .frame(width: breite)
+                                .id(p.id)
+                                .transition(.opacity)
+                        }
                     }
                     .padding(.horizontal, 6)
-                    .frame(minWidth: g.size.width, alignment: objekte.count <= passen ? .center : .leading)
+                    .frame(minWidth: g.size.width, alignment: anzahl <= passen ? .center : .leading)
                     .frame(height: g.size.height)
                 }
-                .scrollDisabled(objekte.count <= passen)
-                .onAppear { AblageWisch.blaetterbar = objekte.count > passen }
-                .onChange(of: objekte.count) { _, n in
+                .scrollDisabled(anzahl <= passen)
+                .onAppear { AblageWisch.blaetterbar = anzahl > passen }
+                .onChange(of: anzahl) { _, n in
                     AblageWisch.blaetterbar = n > passen
                     // Neu Abgelegtes ist zu sehen
-                    if let letztes = objekte.last { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(letztes.id, anchor: .trailing) } }
+                    let letztes = platzhalter.last?.id ?? objekte.last?.id
+                    if let letztes { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(letztes, anchor: .trailing) } }
                 }
             }
             }
@@ -249,6 +260,35 @@ private struct ObjektReihe: View {
 
 /// Ein Objekt: Vorschau und Name. Klick wählt aus (für die Aktionen), Doppelklick öffnet, Herausziehen legt es
 /// woanders ab. Unter dem Zeiger erscheint oben rechts ein X zum Entfernen.
+/// Ein Link, den der Downloader gerade lädt: Ring mit dem Fortschritt, darunter der Stand („42 %“) oder die Seite.
+/// Ist die Datei da, nimmt sie diesen Platz ein.
+private struct PlatzhalterKachel: View {
+    let platz: Ablage.Platzhalter
+    @ObservedObject private var ablage = Ablage.shared
+
+    var body: some View {
+        let lauf = ablage.fortschritt[platz.plugin]
+        let host = (platz.url.host(percentEncoded: false) ?? platz.url.absoluteString).replacingOccurrences(of: "www.", with: "")
+        VStack(spacing: 4) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
+                DownloadRing(anteil: lauf?.anteil ?? 0, unbestimmt: lauf?.anteil == nil, strich: 2.2)
+                    .frame(width: 22, height: 22)
+            }
+            .frame(width: 36, height: 36)
+            Text(lauf.map { $0.text.isEmpty ? host : $0.text } ?? host)
+                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(Color(white: 0.6))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 3)
+                .contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .help(platz.url.absoluteString)
+    }
+}
+
 private struct ObjektKachel: View {
     let objekt: AblageObjekt
     let gewaehlt: Bool
@@ -549,7 +589,9 @@ struct AblageZiel: DropDelegate {
             withAnimation(.easeOut(duration: 0.2)) { ueber = false; Ablage.shared.ziehen = false }
         } else { ueber = false }
         // Dateien zuerst als Datei: Mit allen Typen auf einmal liefert macOS bei einer Textdatei nur ihren Inhalt
-        let dateien = info.itemProviders(for: [.fileURL])
+        // Nur Einträge, die wirklich Dateien sind: Bei einem Link liefert macOS hier einen leeren Eintrag, dann
+        // landete gar nichts in der Ablage (Fehler bis 13.12.2026)
+        let dateien = info.itemProviders(for: [.fileURL]).filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         let p = dateien.isEmpty ? info.itemProviders(for: Ablage.typen) : dateien
         guard !p.isEmpty else { return false }
         Task { @MainActor in

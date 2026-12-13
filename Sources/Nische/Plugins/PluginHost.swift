@@ -242,11 +242,12 @@ final class PluginHost: ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 let u = URL(fileURLWithPath: (pfad as NSString).expandingTildeInPath)
                 guard pfad.hasPrefix("/") || pfad.hasPrefix("~"), FileManager.default.fileExists(atPath: u.path) else { return }
-                Ablage.shared.hinzufuegen([.datei(u)])
+                Ablage.shared.ergebnis(id, u)
             } }
         }
         l.beiAblegenFertig = { [weak l] fehler in
             DispatchQueue.main.async { MainActor.assumeIsolated {
+                Ablage.shared.auftragEnde(id)
                 Ablage.shared.fortschrittEnde(id)
                 guard let fehler, let host = gilt(l) else { return }
                 host.merke(fehler: fehler, id)
@@ -302,7 +303,7 @@ final class PluginHost: ObservableObject {
 
     /// Etwas wurde auf die Aktion eines Plugins in der Ablage gezogen (oder sie wurde angeklickt): an
     /// `nische.onDrop` geben, was zu `match` passt
-    func ablegen(_ id: String, _ inhalt: [Abgelegt]) {
+    func ablegen(_ id: String, _ inhalt: [Abgelegt], platzhalter: Bool = false) {
         guard let e = plugins.first(where: { $0.id == id }), let m = e.manifest.ablage else { return }
         let passend = inhalt.filter(m.passt)
         guard !passend.isEmpty else {
@@ -317,7 +318,29 @@ final class PluginHost: ObservableObject {
         let items = Self.skriptObjekte(passend)
         Diagnose.notiz("ablage", "Erweiterung \(id): \(items.count) Objekte")
         Ablage.shared.fortschrittBeginn(id)
+        Ablage.shared.auftragBeginn(id, links: platzhalter ? passend.compactMap { if case .link(let u) = $0 { u } else { nil } } : [])
         l.ablegen(items)
+    }
+
+    /// In die Ablage gelegt: Links, die eine Erweiterung sofort bearbeitet (Downloader, Manifest `automatic`), gehen
+    /// gleich an sie und stehen bis zum Ergebnis als Platzhalter da. Zurück kommt, was normal in die Ablage soll.
+    /// Abschaltbar über die Einstellung `start` des Plugins („aktion“ = nur über die Aktion).
+    func automatisch(_ inhalt: [Abgelegt]) -> [Abgelegt] {
+        var rest = inhalt
+        for e in plugins where istAn(e) && laeufer[e.id] != nil {
+            guard let m = e.manifest.ablage, m.automatisch != nil else { continue }
+            if let s = e.manifest.einstellungen.first(where: { $0.key == "start" }), wert(e, s) == "aktion" { continue }
+            var links: [URL] = []
+            rest = rest.filter { a in
+                guard let u = m.automatischerLink(a) else { return true }
+                if !links.contains(u) { links.append(u) }
+                return false
+            }
+            guard !links.isEmpty else { continue }
+            Diagnose.notiz("ablage", "automatisch an \(e.id): \(links.count) Links")
+            ablegen(e.id, links.map { .link($0) }, platzhalter: true)
+        }
+        return rest
     }
 
     /// Was `nische.onDrop` bekommt: `{type: "file", path, name, extension}`, `{type: "link", url, host}`, `{type: "text", text}`
