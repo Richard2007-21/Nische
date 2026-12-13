@@ -132,7 +132,11 @@ struct AblageSeite: View {
                 .onChange(of: g.frame(in: .global)) { _, r in AblageWisch.rahmen = r }
         })
         .onDisappear { AblageWisch.rahmen = nil }
-        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, fertig: true, annehmen: { _ in Ablage.shared.ziehPruefen(); return true }) { inhalt in
+        .ablageZiel(AblageZiel(ueber: $ueberFlaeche, fertig: true, annehmen: { _ in
+            // Die eigene Datei zurück auf die Ablage: kein „Hier loslassen“, sie gleitet einfach an ihren Platz zurück
+            guard Ablage.shared.rausGezogen == nil else { return false }
+            Ablage.shared.ziehPruefen(); return true
+        }) { inhalt in
             Ablage.shared.hinzufuegen(inhalt)
         })
         .scaleEffect(ueberFlaeche ? 1.02 : 1)

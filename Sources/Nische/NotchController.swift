@@ -458,13 +458,18 @@ final class NotchController {
     /// Ein Objekt wird aus der Ablage herausgezogen (Richard 13.12.2026: „soll wirklich da rauskommen“): Die Notch
     /// liegt dabei unter dem Zeigerbild, so sieht man die Datei schon über der Notch. Das Ziehen läuft in macOS,
     /// ohne Mausereignisse an Nische; sein Ende zeigt die losgelassene Maustaste.
+    /// Verlässt der Zeiger dabei die Ablage, klappt die Notch zu, damit man auf alles darunter ablegen kann; zurück
+    /// an der Notch geht die Ablage wieder auf (Richard 13.12.2026: blieb offen, verdeckte den Schreibtisch und
+    /// zeigte beim Zurückziehen die falsche Seite).
     private var rausTakt: Timer?
+    private var rausDraussen = 0
     private func rausziehen() {
         ziehEbene(true)
+        rausDraussen = 0
         rausTakt?.invalidate()
-        rausTakt = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] t in
+        rausTakt = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
             MainActor.assumeIsolated {
-                guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+                guard NSEvent.pressedMouseButtons & 1 == 0 else { self?.rausFolgen(); return }
                 t.invalidate()
                 self?.rausTakt = nil
                 // Kurz warten: macOS legt die Datei noch ab und blendet das Zeigerbild aus
@@ -475,6 +480,31 @@ final class NotchController {
                 }
             }
         }
+    }
+
+    private func rausFolgen() {
+        let p = NSEvent.mouseLocation
+        if model.expanded, model.aktuelleSeite == .ablage {
+            // Kurz draußen (0,15 s), damit es am Rand nicht flackert
+            rausDraussen = activeRect.insetBy(dx: -10, dy: -10).contains(p) ? 0 : rausDraussen + 1
+            if rausDraussen >= 3 {
+                rausDraussen = 0
+                collapseTimer?.cancel(); collapseTimer = nil
+                model.setExpanded(false)
+            }
+        } else if let fang = ziehFang(), fang.contains(p), !model.hidden, !model.gesperrt {
+            rausDraussen = 0
+            collapseTimer?.cancel(); collapseTimer = nil
+            model.ablageOeffnen()
+        }
+    }
+
+    /// Bereich an der Notch, in dem gezogene Dateien die Ablage öffnen (größer als die Notch selbst)
+    private func ziehFang() -> NSRect? {
+        guard let s = screen else { return nil }
+        let breite = max(model.shapeSize.width, model.notchSize.width + 160)
+        let hoehe = max(model.shapeSize.height, model.notchSize.height) + 46
+        return NSRect(x: s.frame.midX - breite / 2, y: s.frame.maxY - hoehe, width: breite, height: hoehe)
     }
 
     /// Wird eine Datei, ein Link oder Text gezogen und kommt der Zeiger an die Notch, klappt sie auf und zeigt die
@@ -497,11 +527,8 @@ final class NotchController {
             Ablage.shared.ziehPruefen()
             if Pref.bool(Pref.ablageAn) { ziehEbene(true) }
         }
-        guard Pref.bool(Pref.ablageAn), !model.hidden, !model.gesperrt, !model.inMissionControl, let s = screen else { return }
+        guard Pref.bool(Pref.ablageAn), !model.hidden, !model.gesperrt, !model.inMissionControl, let fang = ziehFang() else { return }
         let p = NSEvent.mouseLocation
-        let breite = max(model.shapeSize.width, model.notchSize.width + 160)
-        let hoehe = max(model.shapeSize.height, model.notchSize.height) + 46
-        let fang = NSRect(x: s.frame.midX - breite / 2, y: s.frame.maxY - hoehe, width: breite, height: hoehe)
         guard fang.contains(p) else { return }
         // Die Notch muss das Ziehen annehmen können
         if panel.ignoresMouseEvents, activeRect.insetBy(dx: -2, dy: -2).contains(p) { panel.ignoresMouseEvents = false }
