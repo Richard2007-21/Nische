@@ -341,7 +341,7 @@ final class NotchController {
         model.setHovering(inside && !model.expanded && model.shown != .peek && !alarm, stays: !hoverArmed)
 
         if model.expanded {
-            let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p)
+            let keep = activeRect.insetBy(dx: -12, dy: -12).contains(p) || unterDerNotch(p)
             if keep { collapseTimer?.cancel(); collapseTimer = nil }
             else if collapseTimer == nil {
                 let w = DispatchWorkItem { [weak self] in
@@ -369,6 +369,15 @@ final class NotchController {
         } else if !inside {
             hoverTimer?.cancel(); hoverTimer = nil
         }
+    }
+
+    /// Offen: Der Bereich direkt unter der Notch zählt noch dazu (Richard 13.12.2026: fährt man in die geöffnete
+    /// Notch und etwas zu weit nach unten, klappte sie schon 12 pt unter dem Rand zu). So breit wie die Notch, bis
+    /// 70 pt unter ihren Rand; zur Seite und weiter unten schließt sie wie bisher.
+    private func unterDerNotch(_ p: NSPoint) -> Bool {
+        let r = activeRect
+        guard r.width > 0 else { return false }
+        return p.x >= r.minX - 12 && p.x <= r.maxX + 12 && p.y < r.minY && p.y >= r.minY - 70
     }
 
     /// Kante an der Notch (Richard 10.12.2026: „schnell rein funktioniert nicht immer“). Liegt ein Bildschirm über
