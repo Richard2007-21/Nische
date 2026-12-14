@@ -366,7 +366,7 @@ struct SettingsRoot: View {
     }
 
     private func row(_ item: SettingsPane) -> some View {
-        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, selected: navigation.markiert == item) {
+        SidebarRow(symbol: item.symbol, tint: item.tint, title: item.title, beta: item == .ablage, selected: navigation.markiert == item) {
             navigation.plugin = nil
             navigation.pane = item
         }
@@ -428,6 +428,8 @@ private struct SidebarRow: View {
     let symbol: String
     let tint: Color
     let title: String
+    /// Noch in Arbeit: kleines „Beta“-Zeichen am Namen (Ablage, Richard 14.12.2026)
+    var beta = false
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -437,6 +439,7 @@ private struct SidebarRow: View {
             HStack(spacing: 10) {
                 SymbolTile(symbol: symbol, tint: tint, size: 22)
                 Text(title).font(.system(size: 14)).foregroundStyle(.primary).lineLimit(1)
+                if beta { BetaZeichen() }
                 Spacer(minLength: 0)
             }
             .padding(.leading, 8)
@@ -455,6 +458,18 @@ private struct SidebarRow: View {
 }
 
 // MARK: Bausteine
+
+/// Kleines Zeichen „Beta“ in der Akzentfarbe
+struct BetaZeichen: View {
+    var body: some View {
+        Text(L("Beta"))
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(Color(nsColor: .controlAccentColor))
+            .padding(.horizontal, 5).padding(.vertical, 1.5)
+            .background(Capsule().fill(Color(nsColor: .controlAccentColor).opacity(0.18)))
+            .fixedSize()
+    }
+}
 
 /// Hauptschalter einer Seite: kleines blaues Zeichen, Name, Schalter.
 struct MasterToggle: View {

@@ -507,6 +507,7 @@ enum Uebersetzung {
         "Teilen": "Share",
         "Öffnen": "Open",
         "Zwischenablage": "Clipboard",
+        "Beta": "Beta",
         "Kopieren in der Notch anzeigen": "Show copying in the notch",
         "Kopierst du etwas (⌘C oder Kopieren im Menü), zeigt die Notch kurz links die Zwischenablage und rechts einen kleinen Haken. Passwörter aus Passwortmanagern zeigt sie nicht an.": "When you copy something (⌘C or Copy in a menu), the notch briefly shows the clipboard on the left and a small checkmark on the right. Passwords from password managers aren't shown.",
         "Darstellung": "Appearance",
