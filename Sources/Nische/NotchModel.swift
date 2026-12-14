@@ -395,6 +395,11 @@ final class NotchModel: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.05, execute: w)
             }
         }
+        let partner: TimerPartner = timerMitKI ? .ki : timerMitMusik ? .musik : .keiner
+        if partner != timerPartner {
+            // Steht die Timer-Anzeige, wächst oder schrumpft sie weich und der Inhalt blendet über
+            if shown == .timer { withAnimation(Motion.growMedia) { timerPartner = partner } } else { timerPartner = partner }
+        }
         let target = desired
         // Das Diktat wartet nicht, bis sich die Notch für etwas anderes zusammengezogen hat
         if target == .dictation, shown != .dictation, let p = pending {
@@ -551,7 +556,12 @@ final class NotchModel: ObservableObject {
         return max(mediaWing, min(110, max(a?.leading?.breite ?? 0, a?.trailing?.breite ?? 0) + 13))
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
-    var timerWing: CGFloat { timerMitKI || timerMitMusik ? mediaWing : NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    var timerWing: CGFloat { timerPartner != .keiner ? mediaWing : NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    enum TimerPartner { case keiner, ki, musik }
+    /// Was klein rechts neben der Timer-Uhr steht. Gespeichert statt jedes Mal neu berechnet: So ändert es sich nur in
+    /// `update()` und dort mit Bewegung. Vorher sprang die Notch in einem Bild von „nur Timer“ auf „Timer und Musik“
+    /// (Richard 14.12.2026, Video in `Desktop/Ki/Nische-Animation/video1234`).
+    @Published private(set) var timerPartner: TimerPartner = .keiner
     /// Timer und Musik zugleich (ohne arbeitende KI): klein links die Uhr, rechts das Cover (Richard 14.12.2026)
     var timerMitMusik: Bool { !timerMitKI && showsCompactMedia && !aus("media") }
     /// Timer und KI zugleich: klein links die Uhr des Timers, rechts die Punkte der KI (wie Musik und KI)

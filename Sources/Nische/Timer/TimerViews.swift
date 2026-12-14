@@ -426,8 +426,10 @@ struct TimerCompactView: View {
             Group {
                 if let punkte {
                     PunkteView(lauf: punkte, hoehe: 13)
+                        .transition(.unscharfBlenden)
                 } else if let media {
                     CoverKlein(media: media)
+                        .transition(.unscharfBlenden)
                 } else {
                     Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
                         Text(NischeTimer.text(timer.rest(ctx.date)))
@@ -436,6 +438,7 @@ struct TimerCompactView: View {
                             .lineLimit(1)
                             .fixedSize()
                     }
+                    .transition(.unscharfBlenden)
                 }
             }
             .padding(.trailing, 9.3)
@@ -443,6 +446,17 @@ struct TimerCompactView: View {
         }
         .frame(height: notch.height)
     }
+}
+
+/// Wechsel rechts neben der Timer-Uhr (Restzeit, Cover, KI-Punkte): unscharf aus- und einblenden, kleiner werdend
+private struct Unscharf: ViewModifier {
+    let an: Bool
+    func body(content: Content) -> some View {
+        content.blur(radius: an ? 5 : 0).opacity(an ? 0 : 1).scaleEffect(an ? 0.7 : 1)
+    }
+}
+extension AnyTransition {
+    static var unscharfBlenden: AnyTransition { .modifier(active: Unscharf(an: true), identity: Unscharf(an: false)) }
 }
 
 /// Cover der laufenden Musik, so groß wie in der kleinen Musik-Anzeige
