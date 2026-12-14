@@ -551,7 +551,9 @@ final class NotchModel: ObservableObject {
         return max(mediaWing, min(110, max(a?.leading?.breite ?? 0, a?.trailing?.breite ?? 0) + 13))
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
-    var timerWing: CGFloat { timerMitKI ? mediaWing : NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    var timerWing: CGFloat { timerMitKI || timerMitMusik ? mediaWing : NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    /// Timer und Musik zugleich (ohne arbeitende KI): klein links die Uhr, rechts das Cover (Richard 14.12.2026)
+    var timerMitMusik: Bool { !timerMitKI && showsCompactMedia && !aus("media") }
     /// Timer und KI zugleich: klein links die Uhr des Timers, rechts die Punkte der KI (wie Musik und KI)
     var timerMitKI: Bool {
         guard let ai = agentIndicator, ai != .done else { return false }
@@ -812,6 +814,11 @@ final class NotchModel: ObservableObject {
         var l = einzelSeiten().filter(laeuftGerade)
         if let z = geoeffnetMit, let i = l.firstIndex(of: z), i > 0 { l.insert(l.remove(at: i), at: 0) }
         guard l.count >= 2 else { return nil }
+        // Der Timer zeigt klein rechts die KI-Punkte oder das Cover: genau diese Funktion ist sein Partner
+        if [.timer, .pomodoro].contains(l[0]) {
+            let partner: OpenSource? = timerMitKI ? .ai : timerMitMusik ? .media : nil
+            if let partner, let i = l.firstIndex(of: partner), i > 1 { l.insert(l.remove(at: i), at: 1) }
+        }
         if l[1] == .media, l[0] == .ai { return (.media, .ai) }
         return (l[0], l[1])
     }

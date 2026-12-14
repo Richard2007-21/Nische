@@ -408,6 +408,8 @@ struct TimerCompactView: View {
     let wing: CGFloat
     /// KI-Punkte rechts statt der Restzeit (nil = nur der Timer)
     var punkte: PunkteLauf?
+    /// Läuft Musik: rechts ihr Cover statt der Restzeit (Richard 14.12.2026)
+    var media: NowPlayingService?
     @Environment(\.notchActive) private var aktiv
 
     var body: some View {
@@ -424,6 +426,8 @@ struct TimerCompactView: View {
             Group {
                 if let punkte {
                     PunkteView(lauf: punkte, hoehe: 13)
+                } else if let media {
+                    CoverKlein(media: media)
                 } else {
                     Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
                         Text(NischeTimer.text(timer.rest(ctx.date)))
@@ -439,6 +443,12 @@ struct TimerCompactView: View {
         }
         .frame(height: notch.height)
     }
+}
+
+/// Cover der laufenden Musik, so groß wie in der kleinen Musik-Anzeige
+private struct CoverKlein: View {
+    @ObservedObject var media: NowPlayingService
+    var body: some View { Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 3) }
 }
 
 /// Kleiner Timer-Ring: dunkle Spur, darauf der Rest in Orange ab 12 Uhr im Uhrzeigersinn,

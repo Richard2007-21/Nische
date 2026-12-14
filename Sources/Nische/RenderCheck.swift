@@ -363,6 +363,16 @@ enum RenderCheck {
            let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("k1-timer-ki.png"))
         }
+        let klein2 = TimerCompactView(notch: model.notchSize, wing: model.mediaWing, media: media)
+            .frame(width: model.notchSize.width + model.mediaWing * 2, height: model.notchSize.height)
+            .background(Color.black)
+            .environment(\.colorScheme, .dark)
+        let kr2 = ImageRenderer(content: klein2)
+        kr2.scale = 2
+        if let img = kr2.nsImage, let tiff = img.tiffRepresentation,
+           let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("k2-timer-musik.png"))
+        }
         NischeTimer.shared.abbrechen()
         if let alt { d.set(alt, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         PluginHost.shared.fuerRender("render.fussball", nil)
