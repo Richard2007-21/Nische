@@ -213,13 +213,42 @@ final class NotchController {
     /// unter dem Zeiger auf und blieb halb unscharf liegen, bis die Prüfung sie bemerkte. Jetzt verschwindet sie
     /// sofort ganz (eine offene klappt zu) und kommt erst nach Mission Control weich wieder.
     private var mcPruefung = false
+    /// Mission Control ist offen (unabhängig davon, ob die Notch dort ausgeblendet wird)
+    private var mcOffen = false
+    /// Takt, solange Mission Control offen ist und die Notch sichtbar bleibt (Richard 14.12.2026, Video in
+    /// `Desktop/Ki/Nische-Animation/video1835`): Dort kamen keine Mausbewegungen an (der Zeiger lag 9 s auf der
+    /// Notch, ohne dass sie reagierte), und das Öffnen sprang in einem Bild auf, weil macOS das Fenster nicht
+    /// Bild für Bild neu zeichnete. Der Takt fragt den Zeiger selbst ab und stößt das Zeichnen jedes Bild an.
+    private var mcTakt: Timer?
+
+    private func mcOffenSetzen(_ offen: Bool) {
+        guard offen != mcOffen else { return }
+        mcOffen = offen
+        Diagnose.notiz("ablauf", "mission control \(offen ? "offen" : "zu") ausblenden=\(Pref.bool(Pref.missionControlAusblenden))")
+        mcTakt?.invalidate(); mcTakt = nil
+        guard offen, !Pref.bool(Pref.missionControlAusblenden) else { return }
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let p = NSEvent.mouseLocation
+                if p != self.letzterZeiger { self.mouseMoved() }
+                if self.model.shown != .closed || self.model.hovering {
+                    self.panel.contentView?.needsDisplay = true
+                    self.panel.displayIfNeeded()
+                }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        mcTakt = t
+    }
 
     private func watchMissionControl() {
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.mcPruefung else { return }
-                let check = Pref.bool(Pref.missionControlAusblenden) && !self.model.hidden && !self.model.gesperrt
+                let check = !self.model.hidden && !self.model.gesperrt
                 guard check, let s = self.screen else {
+                    self.mcOffenSetzen(false)
                     if self.model.inMissionControl { withAnimation(.easeOut(duration: 0.2)) { self.model.inMissionControl = false } }
                     return
                 }
@@ -232,8 +261,11 @@ final class NotchController {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             self.mcPruefung = false
-                            guard self.model.inMissionControl != active else { return }
-                            if active {
+                            self.mcOffenSetzen(active)
+                            // Sichtbar lassen (Allgemein): nur merken, nicht ausblenden
+                            let ausblenden = active && Pref.bool(Pref.missionControlAusblenden)
+                            guard self.model.inMissionControl != ausblenden else { return }
+                            if ausblenden {
                                 // Sofort weg, ohne Nachlauf: offene Notch zu, Inhalt ohne Animation ausblenden
                                 var t = Transaction(); t.disablesAnimations = true
                                 withTransaction(t) { self.model.inMissionControl = true }
@@ -376,6 +408,7 @@ final class NotchController {
                     guard let self else { return }
                     self.hoverTimer = nil
                     if self.activeRect.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
+                        if self.mcOffen { Diagnose.notiz("ablauf", "öffnen in mission control (zeiger)") }
                         self.model.setExpanded(true)
                     }
                 }
