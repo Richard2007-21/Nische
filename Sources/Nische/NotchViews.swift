@@ -104,11 +104,12 @@ struct NotchRootView: View {
                 DiktatCompactView(notch: notch, wing: model.mediaWing)
             }
             layer(.plugin) {
-                PluginCompactView(notch: notch, wing: model.pluginWing)
+                PluginCompactView(notch: notch, wing: model.pluginWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                                  media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.timer) {
-                TimerCompactView(notch: notch, wing: model.timerWing, punkte: model.timerPartner == .ki ? model.agents.punkte : nil,
-                                 media: model.timerPartner == .musik ? model.media : nil)
+                TimerCompactView(notch: notch, wing: model.timerWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                                 media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.timerAlarm) {
                 TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing)

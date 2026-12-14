@@ -43,6 +43,9 @@ final class PluginHost: ObservableObject {
 
     static func anSchluessel(_ id: String) -> String { "plugin.an.\(id)" }
     static func vorrangSchluessel(_ id: String) -> String { "plugin.vorrang.\(id)" }
+    /// Countdowns und Stoppuhren dieses Plugins nur in Minuten (Richard 14.12.2026, z. B. Abi Coach, Fußball)
+    static func nurMinutenSchluessel(_ id: String) -> String { "plugin.nurMinuten.\(id)" }
+    static func nurMinuten(_ id: String?) -> Bool { id.map { UserDefaults.standard.bool(forKey: nurMinutenSchluessel($0)) } ?? false }
 
     func istAn(_ e: Eintrag) -> Bool {
         UserDefaults.standard.object(forKey: Self.anSchluessel(e.id)) != nil

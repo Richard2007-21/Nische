@@ -72,7 +72,8 @@ indirect enum PluginElement: Equatable {
     }
 
     /// Breite des Bausteins: daraus ergibt sich die Breite der Flügel
-    var breite: CGFloat {
+    var breite: CGFloat { breite() }
+    func breite(nurMinuten: Bool = false) -> CGFloat {
         func text(_ s: String, _ f: NSFont = Self.schrift) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: f]).width) }
         switch self {
         case .symbol: return 16
@@ -80,10 +81,11 @@ indirect enum PluginElement: Equatable {
         case .bigText(let s, _): return min(96, text(s, Self.grosseSchrift))
         case .image: return 18
         case .ring: return 14
-        case .countdown(let d, _): return text(abs(d.timeIntervalSinceNow) >= 3600 ? "0:00:00" : "00:00")
-        case .stopwatch(let d, _): return text(abs(d.timeIntervalSinceNow) >= 3600 ? "0:00:00" : "00:00")
+        case .countdown(let d, _), .stopwatch(let d, _):
+            let lang = abs(d.timeIntervalSinceNow) >= 3600
+            return text(nurMinuten ? (lang ? "0h 00m" : "00m") : lang ? "0:00:00" : "00:00")
         case .dots: return ceil(Morph.breite * 15 / Morph.hoehe)
-        case .row(let e): return e.map(\.breite).reduce(0, +) + CGFloat(max(0, e.count - 1)) * 4
+        case .row(let e): return e.map { $0.breite(nurMinuten: nurMinuten) }.reduce(0, +) + CGFloat(max(0, e.count - 1)) * 4
         }
     }
 }

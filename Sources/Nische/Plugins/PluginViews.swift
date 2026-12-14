@@ -63,7 +63,21 @@ struct PluginBild: View {
 
 // MARK: - Bausteine in den Flügeln
 
+/// Countdowns dieses Plugins nur in Minuten? Setzen die Ansichten, die wissen, welches Plugin sie zeigen.
+private struct PluginNurMinutenKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var pluginNurMinuten: Bool {
+        get { self[PluginNurMinutenKey.self] }
+        set { self[PluginNurMinutenKey.self] = newValue }
+    }
+}
+
 struct PluginElementView: View {
+    @Environment(\.pluginNurMinuten) private var nurMinuten
+    /// Restzeit eines Countdowns: mit Sekunden oder (Einstellung je Plugin) nur Minuten
+    static func rest(_ s: TimeInterval, _ nurMinuten: Bool) -> String {
+        nurMinuten ? NischeTimer.minutenText(max(0, s)) : Arbeitszeit.text(max(0, s + 0.5))
+    }
     let element: PluginElement
 
     private static let schrift = Font.system(size: 10.5, weight: .semibold).monospacedDigit()
@@ -88,12 +102,13 @@ struct PluginElementView: View {
             .frame(width: 13, height: 13)
         case .countdown(let bis, let farbe):
             TimelineView(.periodic(from: bis, by: 1)) { ctx in
-                Text(Arbeitszeit.text(max(0, bis.timeIntervalSince(ctx.date) + 0.5))).font(Self.schrift).foregroundStyle(farbe ?? .white)
+                Text(Self.rest(bis.timeIntervalSince(ctx.date), nurMinuten)).font(Self.schrift).foregroundStyle(farbe ?? .white)
                     .lineLimit(1).fixedSize()
             }
         case .stopwatch(let seit, let farbe):
             TimelineView(.periodic(from: seit, by: 1)) { ctx in
-                Text(Arbeitszeit.text(ctx.date.timeIntervalSince(seit))).font(Self.schrift).foregroundStyle(farbe ?? .white)
+                Text(nurMinuten ? NischeTimer.minutenText(ctx.date.timeIntervalSince(seit), aufrunden: false)
+                                : Arbeitszeit.text(ctx.date.timeIntervalSince(seit))).font(Self.schrift).foregroundStyle(farbe ?? .white)
                     .lineLimit(1).fixedSize()
             }
         case .dots(let stand, let farbe):
@@ -111,19 +126,35 @@ struct PluginCompactView: View {
     @ObservedObject var host = PluginHost.shared
     let notch: CGSize
     let wing: CGFloat
+    /// Arbeitet zugleich eine KI: rechts ihre Punkte statt des rechten Bausteins (Richard 14.12.2026, wie Timer und KI)
+    var punkte: PunkteLauf?
+    /// Läuft zugleich Musik: rechts ihr Cover
+    var media: NowPlayingService?
+    /// Nur für die Bildprüfung: dieses Plugin statt des gezeigten
+    var plugin: String?
 
     var body: some View {
-        let a = host.gezeigt?.aktivitaet
+        let id = plugin ?? host.gezeigt?.id
+        let a = plugin.flatMap { host.aktivitaeten[$0] } ?? host.gezeigt?.aktivitaet
         HStack(spacing: 0) {
             Group { if let e = a?.leading { PluginElementView(element: e) } }
                 .padding(.leading, 8)
                 .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
-            Group { if let e = a?.trailing { PluginElementView(element: e) } }
+            Group {
+                if let punkte {
+                    PunkteView(lauf: punkte, hoehe: 13).transition(.unscharfBlenden)
+                } else if let media {
+                    CoverKlein(media: media).transition(.unscharfBlenden)
+                } else if let e = a?.trailing {
+                    PluginElementView(element: e).transition(.unscharfBlenden)
+                }
+            }
                 .padding(.trailing, 9.3)
                 .frame(width: wing, alignment: .trailing)
         }
         .frame(height: notch.height)
+        .environment(\.pluginNurMinuten, PluginHost.nurMinuten(id))
     }
 }
 
@@ -154,6 +185,10 @@ struct PluginExpandedView: View {
     let notch: CGSize
 
     var body: some View {
+        koerper.environment(\.pluginNurMinuten, PluginHost.nurMinuten(plugin))
+    }
+
+    @ViewBuilder private var koerper: some View {
         if let sb = inhalt.scoreboard {
             VStack(spacing: 0) {
                 PluginScoreboardView(sb: sb)
@@ -234,6 +269,7 @@ struct PluginExpandedView: View {
 /// darunter Punkt und Minute
 private struct PluginScoreboardView: View {
     let sb: PluginScoreboard
+    @Environment(\.pluginNurMinuten) private var nurMinuten
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -252,7 +288,7 @@ private struct PluginScoreboardView: View {
                 .frame(height: 46)
                 if let bis = sb.mitteCountdown {
                     TimelineView(.periodic(from: bis, by: 1)) { ctx in
-                        Text(Arbeitszeit.text(max(0, bis.timeIntervalSince(ctx.date) + 0.5)))
+                        Text(PluginElementView.rest(bis.timeIntervalSince(ctx.date), nurMinuten))
                             .font(.system(size: 13, weight: .medium).monospacedDigit()).foregroundStyle(.white).lineLimit(1)
                     }
                     .frame(height: 22)
@@ -488,6 +524,10 @@ struct PluginSeite: View {
             ToggleRow(L("Vor Musik und KI-Status zeigen"),
                       info: L("Läuft gleichzeitig Musik oder arbeitet eine KI, steht dieses Plugin trotzdem in der Notch."),
                       isOn: vorrang)
+            ToggleRow(L("Countdowns nur in Minuten"),
+                      info: L("Countdowns und Stoppuhren dieses Plugins zeigen keine Sekunden: 15m statt 14:59, ab einer Stunde 1h 12m."),
+                      isOn: Binding(get: { PluginHost.nurMinuten(m.id) },
+                                    set: { UserDefaults.standard.set($0, forKey: PluginHost.nurMinutenSchluessel(m.id)); host.objectWillChange.send() }))
         }
 
         ForEach(favoriten) { s in PluginFavoriten(eintrag: e, einstellung: s, host: host) }

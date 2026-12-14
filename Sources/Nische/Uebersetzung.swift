@@ -520,5 +520,13 @@ enum Uebersetzung {
         "Ersetzen": "Replace",
         "Ordner unten anheften": "Pin folder at the bottom",
         "Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt. Einen Ordner oder eine App heftest du auch an, indem du sie auf „Anheften“ in der Ablage ziehst; sind alle fünf Plätze belegt, halte sie kurz über einen angehefteten Ordner, dann ersetzt sie ihn.": "Up to five actions sit at the bottom of the shelf. Drag something onto one to run it, or click it to apply it to the selected items. Folders take in files (hold Option to copy); their contents aren't shown. You can also pin a folder or app by dragging it onto “Pin” in the shelf; if all five slots are taken, hold it over a pinned folder for a moment to replace it.",
+        "Nur Minuten": "Minutes only",
+        "Die Restzeit steht ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m.": "The remaining time is shown without seconds: 15m instead of 14:59, from one hour on 1h 12m.",
+        "Pomodoro nur in Minuten": "Pomodoro in minutes only",
+        "Die Restzeit von Sitzung und Pause steht ohne Sekunden da: 25m statt 24:59.": "The remaining time of sessions and breaks is shown without seconds: 25m instead of 24:59.",
+        "Restzeit nur in Minuten": "Remaining time in minutes only",
+        "Die Restzeit bis zum Beginn oder Ende steht ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m.": "The time until the start or end is shown without seconds: 15m instead of 14:59, from one hour on 1h 12m.",
+        "Countdowns nur in Minuten": "Countdowns in minutes only",
+        "Countdowns und Stoppuhren dieses Plugins zeigen keine Sekunden: 15m statt 14:59, ab einer Stunde 1h 12m.": "This plugin's countdowns and stopwatches show no seconds: 15m instead of 14:59, from one hour on 1h 12m.",
     ]
 }

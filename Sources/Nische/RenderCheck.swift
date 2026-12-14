@@ -373,6 +373,20 @@ enum RenderCheck {
            let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("k2-timer-musik.png"))
         }
+        // Klein: Plugin und KI zugleich (links der Baustein des Plugins, rechts die Punkte)
+        let pw = max(model.mediaWing, min(110, (PluginHost.shared.aktivitaeten["render.fussball"]?.leading?.breite ?? 0) + 13))
+        let klein3 = PluginCompactView(notch: model.notchSize, wing: pw, punkte: agents.punkte, plugin: "render.fussball")
+            .frame(width: model.notchSize.width + pw * 2, height: model.notchSize.height)
+            .background(Color.black)
+            .environment(\.colorScheme, .dark)
+        let kr3 = ImageRenderer(content: klein3)
+        kr3.scale = 2
+        if let img = kr3.nsImage, let tiff = img.tiffRepresentation,
+           let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("k3-plugin-ki.png"))
+        }
+        let proben: [TimeInterval] = [0, 30, 59, 60, 61, 899.5, 3599, 3600, 4300]
+        print("minuten:", proben.map { NischeTimer.minutenText($0) }, "vorwaerts:", NischeTimer.minutenText(4300, aufrunden: false))
         NischeTimer.shared.abbrechen()
         if let alt { d.set(alt, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         PluginHost.shared.fuerRender("render.fussball", nil)

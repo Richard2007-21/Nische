@@ -395,10 +395,10 @@ final class NotchModel: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.05, execute: w)
             }
         }
-        let partner: TimerPartner = timerMitKI ? .ki : timerMitMusik ? .musik : .keiner
-        if partner != timerPartner {
-            // Steht die Timer-Anzeige, wächst oder schrumpft sie weich und der Inhalt blendet über
-            if shown == .timer { withAnimation(Motion.growMedia) { timerPartner = partner } } else { timerPartner = partner }
+        let partner: KleinPartner = timerMitKI ? .ki : timerMitMusik ? .musik : .keiner
+        if partner != kleinPartner {
+            // Steht Timer oder Plugin, wächst oder schrumpft die Anzeige weich und der Inhalt blendet über
+            if shown == .timer || shown == .plugin { withAnimation(Motion.growMedia) { kleinPartner = partner } } else { kleinPartner = partner }
         }
         let target = desired
         // Das Diktat wartet nicht, bis sich die Notch für etwas anderes zusammengezogen hat
@@ -552,16 +552,25 @@ final class NotchModel: ObservableObject {
     var mediaWing: CGFloat { 37 }
     /// Plugin-Anzeige: so breit, wie der breitere Baustein braucht, zwischen der Musik-Anzeige und 110 pt
     var pluginWing: CGFloat {
-        let a = PluginHost.shared.gezeigt?.aktivitaet
-        return max(mediaWing, min(110, max(a?.leading?.breite ?? 0, a?.trailing?.breite ?? 0) + 13))
+        let g = PluginHost.shared.gezeigt, nm = PluginHost.nurMinuten(g?.id)
+        let links = g?.aktivitaet.leading?.breite(nurMinuten: nm) ?? 0
+        // Steht rechts KI oder Musik, zählt nur der linke Baustein
+        let rechts = kleinPartner == .keiner ? g?.aktivitaet.trailing?.breite(nurMinuten: nm) ?? 0 : 0
+        return max(mediaWing, min(110, max(links, rechts) + 13))
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
-    var timerWing: CGFloat { timerPartner != .keiner ? mediaWing : NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
-    enum TimerPartner { case keiner, ki, musik }
-    /// Was klein rechts neben der Timer-Uhr steht. Gespeichert statt jedes Mal neu berechnet: So ändert es sich nur in
-    /// `update()` und dort mit Bewegung. Vorher sprang die Notch in einem Bild von „nur Timer“ auf „Timer und Musik“
-    /// (Richard 14.12.2026, Video in `Desktop/Ki/Nische-Animation/video1234`).
-    @Published private(set) var timerPartner: TimerPartner = .keiner
+    var timerWing: CGFloat {
+        if kleinPartner != .keiner { return mediaWing }
+        let t = NischeTimer.shared, lang = t.rest() >= 3600
+        // Nur Minuten: „59m“ bzw. „1h 12m“ brauchen weniger Platz als „59:59“ bzw. „1:12:30“
+        if t.nurMinuten { return lang ? 60 : 44 }
+        return lang ? 66 : 52
+    }
+    enum KleinPartner { case keiner, ki, musik }
+    /// Was klein rechts neben Timer-Uhr oder Plugin steht (KI-Punkte, Cover oder nichts). Gespeichert statt jedes
+    /// Mal neu berechnet: So ändert es sich nur in `update()` und dort mit Bewegung. Vorher sprang die Notch in einem
+    /// Bild von „nur Timer“ auf „Timer und Musik“ (Richard 14.12.2026, Video in `Desktop/Ki/Nische-Animation/video1234`).
+    @Published private(set) var kleinPartner: KleinPartner = .keiner
     /// Timer und Musik zugleich (ohne arbeitende KI): klein links die Uhr, rechts das Cover (Richard 14.12.2026)
     var timerMitMusik: Bool { !timerMitKI && showsCompactMedia && !aus("media") }
     /// Timer und KI zugleich: klein links die Uhr des Timers, rechts die Punkte der KI (wie Musik und KI)
@@ -824,8 +833,8 @@ final class NotchModel: ObservableObject {
         var l = einzelSeiten().filter(laeuftGerade)
         if let z = geoeffnetMit, let i = l.firstIndex(of: z), i > 0 { l.insert(l.remove(at: i), at: 0) }
         guard l.count >= 2 else { return nil }
-        // Der Timer zeigt klein rechts die KI-Punkte oder das Cover: genau diese Funktion ist sein Partner
-        if [.timer, .pomodoro].contains(l[0]) {
+        // Timer und Plugins zeigen klein links sich, rechts KI oder Musik: Die geteilte Seite steht genauso
+        if [.timer, .pomodoro].contains(l[0]) || { if case .plugin = l[0] { return true }; return false }() {
             let partner: OpenSource? = timerMitKI ? .ai : timerMitMusik ? .media : nil
             if let partner, let i = l.firstIndex(of: partner), i > 1 { l.insert(l.remove(at: i), at: 1) }
         }

@@ -100,6 +100,10 @@ enum Pref {
     /// Pomodoro (Richard 11.12.2026): Unter dem Lineal stehen dann Pause und Sitzungen. Das Lineal stellt die
     /// Arbeitszeit, danach folgt die Pause (Sekunden), so viele Runden wie Sitzungen.
     static let pomodoroAn = "pomodoroAn"
+    /// Restzeit nur in Minuten (15m, 1h 12m) statt mit Sekunden (Richard 14.12.2026); je Plugin: `PluginHost.nurMinutenSchluessel`
+    static let timerNurMinuten = "timerNurMinuten"
+    static let pomodoroNurMinuten = "pomodoroNurMinuten"
+    static let kalenderNurMinuten = "kalenderNurMinuten"
     static let pomodoroPause = "pomodoroPause"
     static let pomodoroSitzungen = "pomodoroSitzungen"
     /// Zuletzt gestartete Arbeitszeit des Pomodoro (Sekunden), so steht sein Lineal beim nächsten Mal

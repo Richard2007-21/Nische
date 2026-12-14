@@ -1185,6 +1185,8 @@ private struct TimerPane: View {
     @AppStorage(Pref.timerWiederholen) var wiederholen = true
     @AppStorage(Pref.timerKlingelDauer) var klingelDauer = 30.0
     @AppStorage(Pref.pomodoroAn) var pomodoro = false
+    @AppStorage(Pref.timerNurMinuten) var timerMinuten = false
+    @AppStorage(Pref.pomodoroNurMinuten) var pomodoroMinuten = false
 
     /// „Stumm“, „Wiedergabe stoppen“ (wie beim iPhone), die Töne des Systems und, falls gewählt, der eigene Ton
     private var toene: [(String, String)] {
@@ -1216,8 +1218,14 @@ private struct TimerPane: View {
                 MasterToggle(pane: .timer, isOn: $enabled)
             }
             if enabled {
+                SettingsSection(L("Anzeige")) {
+                    ToggleRow(L("Nur Minuten"), info: L("Die Restzeit steht ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m."), isOn: $timerMinuten)
+                }
                 SettingsSection(L("Pomodoro")) {
                     ToggleRow(L("Pomodoro-Timer"), info: L("Eine eigene Seite „Pomodoro“ in der geöffneten Notch, zusätzlich zum Timer. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
+                    if pomodoro {
+                        ToggleRow(L("Pomodoro nur in Minuten"), info: L("Die Restzeit von Sitzung und Pause steht ohne Sekunden da: 25m statt 24:59."), isOn: $pomodoroMinuten)
+                    }
                 }
                 SettingsSection(L("Klingeln")) {
                     PickerRow(L("Ton"),
@@ -1320,6 +1328,7 @@ private struct CalendarPane: View {
     @AppStorage(Pref.leaveTransport) var verkehr = "drive"
     @AppStorage(Pref.calendarLinks) var links = "name"
     @AppStorage(Pref.calendarRechts) var rechts = "rest"
+    @AppStorage(Pref.kalenderNurMinuten) var nurMinuten = false
 
     private static let slots: [(String, String)] = KalenderSlot.allCases.map { ($0.rawValue, $0.titel) }
     /// Was die andere Seite schon zeigt, ist hier grau. „Uhrzeit und Restzeit“ enthält beide, darum sperrt es
@@ -1374,6 +1383,7 @@ private struct CalendarPane: View {
                                 info: L("Vor und während eines Termins zeigt die Notch links und rechts, was du hier wählst. „Uhrzeit“ ist vor dem Termin der Beginn, danach das Ende. „Restzeit“ läuft rückwärts: erst bis zum Beginn, dann bis zum Ende.")) {
                     PickerRow(L("Linke Seite"), selection: $links, options: Self.slots, menu: true, gesperrt: Self.belegt(rechts))
                     PickerRow(L("Rechte Seite"), selection: $rechts, options: Self.slots, menu: true, gesperrt: Self.belegt(links))
+                    ToggleRow(L("Restzeit nur in Minuten"), info: L("Die Restzeit bis zum Beginn oder Ende steht ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m."), isOn: $nurMinuten)
                 }
                 KalenderListe()
             }

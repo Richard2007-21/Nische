@@ -623,7 +623,8 @@ struct TerminSlot: View {
 
     /// 09:41, 1:12:30 – bis zum Beginn, läuft der Termin schon, bis zum Ende
     static func restText(_ e: CalendarService.Item, _ jetzt: Date) -> String {
-        NischeTimer.text(max(0, (e.start > jetzt ? e.start : e.end).timeIntervalSince(jetzt)))
+        let s = max(0, (e.start > jetzt ? e.start : e.end).timeIntervalSince(jetzt))
+        return Pref.bool(Pref.kalenderNurMinuten) ? NischeTimer.minutenText(s) : NischeTimer.text(s)
     }
 
     /// Breite des Inhalts: daraus ergibt sich, wie breit die Flügel sein müssen

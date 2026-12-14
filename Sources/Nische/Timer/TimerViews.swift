@@ -332,7 +332,7 @@ struct TimerLaufView: View {
                     .foregroundStyle(timer.farbe)
                     .contentTransition(.opacity)
                 Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
-                    Text(NischeTimer.text(timer.rest(ctx.date)))
+                    Text(timer.restText(ctx.date))
                         .font(.system(size: 40, weight: .light).monospacedDigit())
                         .foregroundStyle(timer.farbe.opacity(timer.pausiert ? 0.6 : 1))
                 }
@@ -432,7 +432,7 @@ struct TimerCompactView: View {
                         .transition(.unscharfBlenden)
                 } else {
                     Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
-                        Text(NischeTimer.text(timer.rest(ctx.date)))
+                        Text(timer.restText(ctx.date))
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(timer.farbe)
                             .lineLimit(1)
@@ -460,7 +460,7 @@ extension AnyTransition {
 }
 
 /// Cover der laufenden Musik, so groß wie in der kleinen Musik-Anzeige
-private struct CoverKlein: View {
+struct CoverKlein: View {
     @ObservedObject var media: NowPlayingService
     var body: some View { Artwork(image: media.artwork, width: 20, maxHeight: 20, radius: 3) }
 }

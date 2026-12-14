@@ -281,6 +281,20 @@ final class NischeTimer: ObservableObject {
         }
     }
 
+    /// Nur Minuten (Richard 14.12.2026, einstellbar für Timer, Pomodoro, Kalender und je Plugin): 15m, ab einer
+    /// Stunde 1h 05m. Rückwärts aufgerundet (14:59 → 15m, die letzte Minute steht als 1m), vorwärts abgerundet.
+    static func minutenText(_ s: TimeInterval, aufrunden: Bool = true) -> String {
+        guard s.isFinite, s < 1e9 else { return "–" }
+        let m = max(0, Int((s / 60).rounded(aufrunden ? .up : .down)))
+        return m >= 60 ? "\(m / 60)h " + String(format: "%02dm", m % 60) : "\(m)m"
+    }
+
+    /// Restzeit, wie sie der Timer zeigt: je nach Einstellung von Timer bzw. Pomodoro mit oder ohne Sekunden
+    var nurMinuten: Bool { Pref.bool(pomodoro != nil ? Pref.pomodoroNurMinuten : Pref.timerNurMinuten) }
+    func restText(_ jetzt: Date = Date()) -> String {
+        nurMinuten ? Self.minutenText(rest(jetzt)) : Self.text(rest(jetzt))
+    }
+
     /// 15:00, 1:12:30
     static func text(_ s: TimeInterval) -> String {
         let t = Int(s.rounded(.up))

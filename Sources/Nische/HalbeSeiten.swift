@@ -83,7 +83,7 @@ struct HalbeSeite: View {
         case .pomodoro: HalbTimer(haelfte: haelfte, ecke: ecke, pomodoro: true)
         case .ai: HalbKI(agents: model.agents, haelfte: haelfte, ecke: ecke)
         case .download: HalbDownload(haelfte: haelfte, ecke: ecke)
-        case .plugin(let id): HalbPlugin(plugin: id, haelfte: haelfte, ecke: ecke)
+        case .plugin(let id): HalbPlugin(plugin: id, haelfte: haelfte, ecke: ecke).environment(\.pluginNurMinuten, PluginHost.nurMinuten(id))
         case .ablage, .rest, .paar: Color.clear
         }
     }
@@ -193,7 +193,7 @@ private struct HalbTimer: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Palette.secondary)
             Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
-                Text(NischeTimer.text(timer.rest(ctx.date)))
+                Text(timer.restText(ctx.date))
                     .font(.system(size: 26, weight: .semibold).monospacedDigit())
                     .foregroundStyle(timer.farbe)
                     .lineLimit(1)
