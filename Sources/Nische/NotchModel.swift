@@ -457,16 +457,30 @@ final class NotchModel: ObservableObject {
 
     /// Einstellungen → KI-Status geht auf oder zu: die KI-Anzeige als Vorschau zeigen. Beim Einschalten steht
     /// so lange wie beim Titelwechsel „Demo“ darunter, danach bleibt nur die Anzeige.
+    ///
+    /// Nie direkt im Seitenwechsel der Einstellungen umschalten (Richard 14.12.2026, Video in
+    /// `Desktop/Ki/Nische-Animation/video0320`): Dort ruft SwiftUI `onDisappear` mitten im Aufbau des Fensters, und
+    /// die Notch sprang ohne Bewegung von „Demo“ zurück. Darum erst danach. Eingeschaltet wird mit kurzer
+    /// Verzögerung: Wer mit den Pfeiltasten nur über KI-Status hinweggeht, sieht kein kurzes Aufpoppen.
     func kiVorschau(_ an: Bool) {
+        vorschauWechsel?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.vorschauSetzen(an) }
+        vorschauWechsel = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + (an ? 0.25 : 0), execute: w)
+    }
+    private var vorschauWechsel: DispatchWorkItem?
+
+    private func vorschauSetzen(_ an: Bool) {
         let war = agents.vorschau
+        guard an != war else { return }
         agents.vorschau = an
         demoWeg?.cancel()
-        if an, !war {
+        if an {
             demoZeile = true
             let w = DispatchWorkItem { [weak self] in self?.demoZeile = false; self?.update() }
             demoWeg = w
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: w)
-        } else if !an {
+        } else {
             demoZeile = false
         }
         update()
