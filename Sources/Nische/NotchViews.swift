@@ -651,8 +651,7 @@ struct ExpandedView: View {
                 .transition(vertikal ? Self.unschaerfe(model.seitenRichtung) : .push(from: von))
         }
         .scaleEffect(x: 1, y: model.seitenFaktor, anchor: .top)
-        // Nach oben wischen: gemessen am Vorbild etwa 15 % kleiner (zur Oberkante hin), unscharf und blass
-        .scaleEffect(1 - 0.15 * model.schliessZug, anchor: .top)
+        // Nach oben wischen: flacher wird er über `seitenFaktor` mit der Form, dazu unscharf und blass wie beim Vorbild
         .blur(radius: 6 * model.schliessZug)
         .opacity(1 - 0.6 * Double(model.schliessZug))
         .clipped()

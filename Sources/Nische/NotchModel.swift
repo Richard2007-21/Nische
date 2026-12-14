@@ -166,13 +166,19 @@ final class NotchModel: ObservableObject {
     /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1): Die Notch dehnt sich
     /// etwas mit (nach unten länger, nach oben kürzer); gewechselt wird erst beim Loslassen.
     @Published var seitenZug: CGFloat = 0
-    /// Offen nach oben wischen (0…1): Der Inhalt wird mit dem Finger unscharf, blasser und kleiner (nach oben hin);
+    /// Offen nach oben wischen (0…1): Form und Inhalt werden mit dem Finger flacher (nur in der Höhe), der Inhalt
+    /// unscharf und blasser;
     /// an der Schwelle schließt die Notch beim Loslassen, sonst federt er zurück (Richard 14.12.2026, nach dem
     /// Vorbild-Video `Desktop/Ki/Nische-Animation/video0312`)
     @Published var schliessZug: CGFloat = 0
     /// Erst gemessen (3,5 pt länger, 6,5 pt kürzer); Richard wollte es weiter dehnbar (09.12.2026):
     /// ganz gezogen bis 12 pt länger, nach oben bis 9 pt kürzer, Breite bleibt
-    var seitenDelta: CGFloat { seitenZug == 0 || shown != .expanded ? 0 : seitenZug * (seitenZug > 0 ? 12 : 9) }
+    /// Nach oben wischen (`schliessZug`) drückt die Form dazu bis 22 pt flacher, Breite bleibt (gemessen am
+    /// Vorbild: 344 → 300 px, also knapp 13 % der Höhe; Richard 14.12.2026)
+    var seitenDelta: CGFloat {
+        guard shown == .expanded else { return 0 }
+        return (seitenZug == 0 ? 0 : seitenZug * (seitenZug > 0 ? 12 : 9)) - schliessZug * 22
+    }
     /// Der Inhalt zieht sich mit (von oben aus gestreckt, gemessen am Video vom 09.12.2026)
     var seitenFaktor: CGFloat {
         let h = bodySize.height
