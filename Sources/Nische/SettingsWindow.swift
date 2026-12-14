@@ -1274,11 +1274,7 @@ private struct DownloadsPane: View {
                     SettingsRow(L("Ordner hinzufügen")) {
                         Button(L("Auswählen …")) { waehlen() }
                     }
-                }
-            }
-            if enabled {
-                // Symbol und Ring in der Notch (Richard 14.12.2026)
-                SettingsSection {
+                    // Symbol und Ring in der Notch, in derselben Karte (Richard 14.12.2026)
                     PickerRow(L("Farbe"), selection: $farbe, options: [("weiss", L("Weiß")), ("akzent", L("Akzentfarbe"))])
                 }
             }
