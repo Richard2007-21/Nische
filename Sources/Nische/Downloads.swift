@@ -3,8 +3,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 import QuickLookThumbnailing
 
-/// Blau wie AirDrop und die Fortschrittsringe auf dem iPhone
-let downloadBlau = Color(red: 0.04, green: 0.52, blue: 1)
+/// Farbe von Symbol und Ring: weiß (Vorgabe) oder die Akzentfarbe des Systems (Richard 14.12.2026,
+/// Einstellungen → Downloads → Farbe; vorher fest Blau wie AirDrop)
+func downloadFarbe(_ wahl: String) -> Color { wahl == "akzent" ? Color(nsColor: .controlAccentColor) : .white }
 
 // MARK: - Wächter
 
@@ -298,6 +299,7 @@ struct DownloadRing: View {
     var strich: CGFloat = 2.4
     /// Stopp-Quadrat in der Mitte (große Ansicht, abbrechbar)
     var stopp = false
+    @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
 
     @State private var drehung = 0.0
 
@@ -306,12 +308,13 @@ struct DownloadRing: View {
             let d = min(g.size.width, g.size.height)
             // Am Foto gemessen: Der weiße Ring ist gut 9 % des Durchmessers dick, der Haken genauso
             let duenn = max(1.3, strich * 0.74)
+            let farbe = downloadFarbe(farbwahl)
             ZStack {
-                Circle().stroke(downloadBlau.opacity(fertig ? 0 : 0.28), lineWidth: strich)
+                Circle().stroke(farbe.opacity(fertig ? 0 : 0.28), lineWidth: strich)
                 if unbestimmt && !fertig {
                     Circle()
                         .trim(from: 0, to: 0.28)
-                        .stroke(downloadBlau, style: StrokeStyle(lineWidth: strich, lineCap: .round))
+                        .stroke(farbe, style: StrokeStyle(lineWidth: strich, lineCap: .round))
                         .rotationEffect(.degrees(drehung))
                         .onAppear {
                             withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { drehung = 360 }
@@ -319,7 +322,7 @@ struct DownloadRing: View {
                 } else {
                     Circle()
                         .trim(from: 0, to: fertig ? 1 : max(0.02, anteil))
-                        .stroke(fertig ? Color.white : downloadBlau,
+                        .stroke(fertig ? Color.white : farbe,
                                 style: StrokeStyle(lineWidth: fertig ? duenn : strich, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 0.12), value: anteil)
@@ -332,7 +335,7 @@ struct DownloadRing: View {
                     .animation(fertig ? .easeOut(duration: 0.32).delay(0.12) : nil, value: fertig)
                 if !fertig, stopp {
                     RoundedRectangle(cornerRadius: d * 0.07, style: .continuous)
-                        .fill(downloadBlau)
+                        .fill(farbe)
                         .frame(width: d * 0.32, height: d * 0.32)
                         .transition(.opacity)
                 }
@@ -362,14 +365,16 @@ struct DownloadHaken: Shape {
 /// Klein in der Notch: links das Download-Symbol, rechts der Ring
 struct DownloadCompactView: View {
     @ObservedObject var dl = DownloadWaechter.shared
+    @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
     let notch: CGSize
     let wing: CGFloat
 
     var body: some View {
+        let farbe = downloadFarbe(farbwahl)
         HStack(spacing: 0) {
             Image(systemName: "arrow.down.circle.fill")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(downloadBlau)
+                .foregroundStyle(farbe)
                 .symbolEffect(.bounce, value: dl.allesFertig)
                 .padding(.leading, 9)
                 .frame(width: wing, alignment: .leading)
@@ -433,6 +438,7 @@ private struct DownloadZeile: View {
     let e: DownloadWaechter.Eintrag
     let gross: Bool
     @State private var ueber = false
+    @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
 
     var body: some View {
         let bild: CGFloat = gross ? 46 : 32
@@ -443,7 +449,7 @@ private struct DownloadZeile: View {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: gross ? 15 : 11, weight: .semibold))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, downloadBlau)
+                        .foregroundStyle(farbwahl == "akzent" ? Color.white : .black, downloadFarbe(farbwahl))
                         .background(Circle().fill(.black).padding(-1.5))
                         .offset(x: 3, y: 3)
                 }

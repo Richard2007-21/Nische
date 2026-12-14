@@ -1254,6 +1254,7 @@ private struct TimerPane: View {
 
 private struct DownloadsPane: View {
     @AppStorage(Pref.downloadsAn) var enabled = true
+    @AppStorage(Pref.downloadFarbe) var farbe = "weiss"
     @State private var ordner = DownloadWaechter.gewaehlteOrdner
 
     var body: some View {
@@ -1273,6 +1274,12 @@ private struct DownloadsPane: View {
                     SettingsRow(L("Ordner hinzufügen")) {
                         Button(L("Auswählen …")) { waehlen() }
                     }
+                }
+            }
+            if enabled {
+                // Symbol und Ring in der Notch (Richard 14.12.2026)
+                SettingsSection {
+                    PickerRow(L("Farbe"), selection: $farbe, options: [("weiss", L("Weiß")), ("akzent", L("Akzentfarbe"))])
                 }
             }
         }

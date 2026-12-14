@@ -84,6 +84,8 @@ enum Pref {
     static let timerAn = "timerAn"
     /// Downloads aus dem Browser in der Notch (wie AirDrop beim iPhone, Downloads.swift)
     static let downloadsAn = "downloadsAn"
+    /// Farbe von Download-Symbol und Ring: weiss (Vorgabe) oder akzent (Richard 14.12.2026)
+    static let downloadFarbe = "downloadFarbe"
     /// Ordner, deren Downloads die Notch zeigt (Liste von Pfaden); leer: der Ordner Downloads
     static let downloadOrdner = "downloadOrdner"
     /// Diagnoseprotokoll (Über Nische), standardmäßig aus
@@ -302,6 +304,7 @@ enum Pref {
             diktatVerlaufTaste: "k:9:786432",   // ⌃⌥V
             diktatStumm: true,
             diktatFarbe: "weiss",
+            downloadFarbe: "weiss",
             diktatAlleModelle: false,
             diktatVerlaufGrenze: 50.0,
             kiSprechenAn: true,
