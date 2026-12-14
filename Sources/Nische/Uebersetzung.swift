@@ -536,5 +536,7 @@ enum Uebersetzung {
         "3D-Modell": "3D model",
         "Termin": "Event",
         "Datei": "File",
+        "In Mission Control ausblenden": "Hide in Mission Control",
+        "An: Öffnest du Mission Control, verschwindet die Notch sofort und geht dort auch nicht auf. Aus: Sie bleibt in Mission Control sichtbar und lässt sich öffnen.": "On: When you open Mission Control, the notch disappears right away and doesn't open there. Off: It stays visible in Mission Control and can be opened.",
     ]
 }

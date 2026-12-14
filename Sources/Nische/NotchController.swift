@@ -206,18 +206,21 @@ final class NotchController {
     // MARK: Mission Control
 
     /// macOS meldet Mission Control nicht. Erkennbar ist es an der Leiste mit den Schreibtischen, die der
-    /// WindowManager dann oben über die ganze Breite legt. Geprüft wird nur, solange die Notch etwas zeigt:
-    /// Geschlossen deckt sie sich mit der Kamera-Aussparung, da gibt es nichts auszublenden.
+    /// WindowManager dann oben über die ganze Breite legt.
+    ///
+    /// Einstellbar (Richard 14.12.2026, Video in `Desktop/Ki/Nische-Animation/video1740`): ausblenden oder sichtbar
+    /// lassen. Beim Ausblenden wird auch im geschlossenen Zustand geprüft: Vorher ging die Notch in Mission Control
+    /// unter dem Zeiger auf und blieb halb unscharf liegen, bis die Prüfung sie bemerkte. Jetzt verschwindet sie
+    /// sofort ganz (eine offene klappt zu) und kommt erst nach Mission Control weich wieder.
     private var mcPruefung = false
 
     private func watchMissionControl() {
-        let t = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
+        let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.mcPruefung else { return }
-                // Schalter entfernt (09.12.2026): immer ausblenden, alte gespeicherte Werte zählen nicht
-                let check = self.model.shown != .closed && !self.model.hidden && !self.model.gesperrt
+                let check = Pref.bool(Pref.missionControlAusblenden) && !self.model.hidden && !self.model.gesperrt
                 guard check, let s = self.screen else {
-                    if self.model.inMissionControl { withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = false } }
+                    if self.model.inMissionControl { withAnimation(.easeOut(duration: 0.2)) { self.model.inMissionControl = false } }
                     return
                 }
                 // Die Fensterliste abzufragen dauert einige Millisekunden. Auf dem Hauptfaden kostete das
@@ -229,8 +232,14 @@ final class NotchController {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             self.mcPruefung = false
-                            if self.model.inMissionControl != active {
-                                withAnimation(.easeOut(duration: 0.15)) { self.model.inMissionControl = active }
+                            guard self.model.inMissionControl != active else { return }
+                            if active {
+                                // Sofort weg, ohne Nachlauf: offene Notch zu, Inhalt ohne Animation ausblenden
+                                var t = Transaction(); t.disablesAnimations = true
+                                withTransaction(t) { self.model.inMissionControl = true }
+                                if self.model.expanded { self.model.setExpanded(false) }
+                            } else {
+                                withAnimation(.easeOut(duration: 0.2)) { self.model.inMissionControl = false }
                             }
                         }
                     }

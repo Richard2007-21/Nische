@@ -7,6 +7,9 @@ enum Pref {
     static let hoverDuration = "hoverDuration"
     static let haptics = "haptics"
     static let hideInFullscreen = "hideInFullscreen"
+    /// In Mission Control ausblenden (an, Vorgabe) oder sichtbar lassen (Richard 14.12.2026). Neuer Schlüssel:
+    /// Ein früherer Schalter wurde am 09.12.2026 entfernt, seine gespeicherten Werte sollen nicht mehr gelten.
+    static let missionControlAusblenden = "missionControlAusblenden"
     /// Heller Rand um die Form: auto (nur vor dunklem Hintergrund), off, on
     static let outlineMode = "outlineMode"
     static let hideFromCapture = "hideFromCapture"
@@ -194,6 +197,7 @@ enum Pref {
             hoverDuration: 0.1,
             haptics: true,
             hideInFullscreen: true,
+            missionControlAusblenden: true,
             outlineMode: "auto",
             hideFromCapture: false,
             displayChoice: "builtin",

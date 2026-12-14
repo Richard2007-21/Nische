@@ -609,6 +609,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.zweiNebeneinander) var zweiNebeneinander = true
     @AppStorage(Pref.oeffnenDritteln) var oeffnenDritteln = "beides"
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
+    @AppStorage(Pref.missionControlAusblenden) var missionControl = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.swipeToDismiss) var swipeDismiss = true
     @AppStorage(Pref.displayChoice) var display = "builtin"
@@ -621,6 +622,9 @@ private struct GeneralPane: View {
             SettingsSection(note: loginError, noteColor: .red) {
                 ToggleRow(L("Beim Anmelden öffnen"), isOn: $launchAtLogin)
                 ToggleRow(L("Im Vollbild ausblenden"), isOn: $hideInFullscreen)
+                ToggleRow(L("In Mission Control ausblenden"),
+                          info: L("An: Öffnest du Mission Control, verschwindet die Notch sofort und geht dort auch nicht auf. Aus: Sie bleibt in Mission Control sichtbar und lässt sich öffnen."),
+                          isOn: $missionControl)
                 ToggleRow(L("In Aufnahmen ausblenden"), isOn: $hideFromCapture)
                 PickerRow(L("Anzeigen auf"), selection: $display,
                           options: [("builtin", L("Integriertes Display")), ("main", L("Hauptbildschirm"))], menu: true)
