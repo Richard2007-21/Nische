@@ -426,6 +426,9 @@ enum PluginAnleitung {
 }
 
 /// Eine Zeile der Liste: Symbol, Name, Kurzbeschreibung, Schalter. Klick öffnet die Seite des Plugins.
+/// Meldung „Lädt …“ (grau) statt eines Fehlers (rot), in beiden Sprachen
+func pluginLaedtNoch(_ f: String) -> Bool { f.hasPrefix("Lädt") || f.hasPrefix(L("Lädt %@ …", "").components(separatedBy: " ").first ?? "Lädt") }
+
 private struct PluginZeile: View {
     let eintrag: PluginHost.Eintrag
     @ObservedObject var host: PluginHost
@@ -443,7 +446,7 @@ private struct PluginZeile: View {
                     if m.ablage != nil { PluginMarke(text: L("Ablage")) }
                 }
                 if let f = eintrag.fehler {
-                    Text(f).font(.system(size: 11)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red).lineLimit(2)
+                    Text(f).font(.system(size: 11)).foregroundStyle(pluginLaedtNoch(f) ? Color.secondary : .red).lineLimit(2)
                 } else {
                     Text(m.beschreibung.isEmpty ? "Version \(m.version)" : m.beschreibung)
                         .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -513,7 +516,7 @@ struct PluginSeite: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let f = e.fehler {
-                Text(f).font(.system(size: 12)).foregroundStyle(f.hasPrefix("Lädt") ? Color.secondary : .red)
+                Text(f).font(.system(size: 12)).foregroundStyle(pluginLaedtNoch(f) ? Color.secondary : .red)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

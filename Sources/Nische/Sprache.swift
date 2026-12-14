@@ -36,6 +36,13 @@ enum Sprache {
 /// `%1$@`, `%2$@` … für einen bestimmten (falls das Englische die Reihenfolge ändert).
 func L(_ deutsch: String) -> String { Sprache.text(deutsch) }
 
+/// Derselbe deutsche Text mit anderer Bedeutung: Das Englische steht unter einem eigenen Schlüssel, z. B. „Laden“
+/// als Akku („Charging“) und als Knopf für ein Sprachmodell („Download“), „Verlauf“ als Farbverlauf und als Liste.
+func L(_ deutsch: String, schluessel: String) -> String {
+    guard Sprache.englisch else { return deutsch }
+    return Uebersetzung.englisch[schluessel] ?? Uebersetzung.englisch[deutsch] ?? deutsch
+}
+
 func L(_ deutsch: String, _ werte: Any...) -> String {
     let muster = Sprache.text(deutsch)
     var aus = ""

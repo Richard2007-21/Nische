@@ -169,7 +169,7 @@ final class DiktatAufnahme: @unchecked Sendable {
         }
         if let ausnahme {
             Probe.logAnywhere("diktat mikrofon ausnahme \(ausnahme.name.rawValue): \(ausnahme.reason ?? "")")
-            throw NSError(domain: "Nische.Diktat", code: 2, userInfo: [NSLocalizedDescriptionKey: "Mikrofon nicht bereit, bitte gleich noch einmal"])
+            throw NSError(domain: "Nische.Diktat", code: 2, userInfo: [NSLocalizedDescriptionKey: L("Mikrofon nicht bereit, bitte gleich noch einmal")])
         }
         if let fehler { throw fehler }
         self.engine = engine

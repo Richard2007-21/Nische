@@ -213,7 +213,7 @@ final class CalendarService: ObservableObject {
             let k = Self.notchFarbe(e.calendar.cgColor)
             let geo = e.structuredLocation?.geoLocation
             return Item(id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)",
-                        title: e.title ?? "Termin", start: e.startDate, end: e.endDate,
+                        title: e.title ?? L("Termin"), start: e.startDate, end: e.endDate,
                         allDay: e.isAllDay, color: farbe ? k : .accentColor,
                         kalender: e.calendar.calendarIdentifier, ort: e.location,
                         lat: geo?.coordinate.latitude, lon: geo?.coordinate.longitude,

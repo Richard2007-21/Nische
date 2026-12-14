@@ -302,7 +302,7 @@ final class Ablage: ObservableObject {
     static func dateiname(_ s: String) -> String {
         let verboten = CharacterSet(charactersIn: "/:\\\0").union(.newlines).union(.controlCharacters)
         let r = s.components(separatedBy: verboten).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        return r.isEmpty ? "Datei" : String(r.prefix(120))
+        return r.isEmpty ? L("Datei") : String(r.prefix(120))
     }
 
     /// „Name.txt“, sonst „Name 2.txt“, „Name 3.txt“ …

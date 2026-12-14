@@ -185,7 +185,7 @@ struct DiktatPane: View {
                     ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
                 }
 
-                SettingsSection(L("Verlauf"), trailing: {
+                SettingsSection(L("Verlauf", schluessel: "Verlauf (Liste)"), trailing: {
                     if !verlauf.eintraege.isEmpty {
                         Button(L("Leeren")) { verlauf.leeren() }.buttonStyle(KlackButtonStyle())
                     }
@@ -261,7 +261,7 @@ private struct DiktatModellZeile: View {
                         .help(L("Modell von diesem Mac löschen"))
                 }
             } else {
-                Button(L("Laden")) { modelle.laden(modell) }.buttonStyle(KlackButtonStyle())
+                Button(L("Laden", schluessel: "Laden (Modell)")) { modelle.laden(modell) }.buttonStyle(KlackButtonStyle())
                 // Eigenes Modell, das nicht geladen ist (z. B. nach einem Fehler): wieder aus der Liste nehmen
                 if modell.eigen {
                     Button { modelle.loeschen(modell) } label: { Image(systemName: "trash") }

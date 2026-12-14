@@ -114,7 +114,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .display: L("Display")
         case .sound: L("Ton")
         case .nowPlaying: L("Jetzt läuft")
-        case .ai: "KI-Status"
+        case .ai: L("KI-Status")
         case .lockScreen: L("Sperrbildschirm")
         case .dictation: L("Diktat")
         case .ablage: L("Ablage")
@@ -664,7 +664,7 @@ private struct GeneralPane: View {
                           info: L("Laufen zwei Funktionen gerade (etwa Musik spielt und eine KI arbeitet), zeigt die offene Notch zuerst beide nebeneinander in einer kleinen Ansicht. Mit Wischen, Tab oder einem Klick auf eine Hälfte kommt jede groß."),
                           isOn: $zweiNebeneinander)
                 if zweiNebeneinander {
-                    PickerRow(L("Beim Öffnen"),
+                    PickerRow(L("Bei zwei Funktionen zugleich"),
                               info: L("Laufen zwei Funktionen, entscheidet die Stelle, an der du die Notch öffnest: links die linke Funktion groß, rechts die rechte groß, in der Mitte beide nebeneinander. „Links und rechts“ teilt nur in zwei Hälften, „Geteilt“ zeigt immer beide."),
                               selection: $oeffnenDritteln,
                               options: [("beides", L("Beides")), ("seiten", L("Links und rechts")), ("geteilt", L("Geteilt"))])
@@ -1097,7 +1097,7 @@ private struct ConnectivityPane: View {
                         SliderRow(L("Schwelle"), value: $threshold, range: 5...50, step: 5) { "\(Int($0)) %" }
                         ToggleRow(L("Ton bei schwachem Akku"), abspielen: { NSSound(named: "Funk")?.play() }, isOn: $sound)
                     }
-                    TilePicker(selection: $style, options: [("3d", "3D-Modell"), ("symbol", L("Symbol"))]) { v, _ in
+                    TilePicker(selection: $style, options: [("3d", L("3D-Modell")), ("symbol", L("Symbol"))]) { v, _ in
                         if v == "3d", let u = AirPodsVideo.url(produkt: "0x2027", art: .pro) {
                             SchleifenVideo(url: u).frame(width: 34, height: 34)
                         } else if v == "3d" {

@@ -6,8 +6,8 @@ enum KISlotArt: String, CaseIterable {
     var titel: String {
         switch self {
         case .symbol: L("App-Symbol")
-        case .anbieter: "KI-Symbol"
-        case .modell: "KI-Modell"
+        case .anbieter: L("KI-Symbol")
+        case .modell: L("KI-Modell")
         case .punkte: L("Ladeanimation")
         case .sitzung: L("Sitzungslimit")
         case .woche: L("Wochenlimit")

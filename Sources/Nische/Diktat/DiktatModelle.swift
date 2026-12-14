@@ -27,7 +27,7 @@ struct DiktatModell: Identifiable, Codable, Equatable {
     var adresse: URL { url.flatMap { URL(string: $0) } ?? URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)/\(datei)")! }
     /// Zeile unter dem Namen
     var zeile: String {
-        if eigen { return groesse > 0 ? "Eigenes Modell · \(groesseText)" : L("Eigenes Modell") }
+        if eigen { return groesse > 0 ? L("Eigenes Modell") + " · \(groesseText)" : L("Eigenes Modell") }
         return "\(groesseText) · \(sprachenText)"
     }
     var groesseText: String {
@@ -36,7 +36,7 @@ struct DiktatModell: Identifiable, Codable, Equatable {
     }
     var sprachenText: String {
         if sprachen.count == 1 { return sprachen[0] == "en" ? L("nur Englisch") : L("nur %@", sprachen[0].uppercased()) }
-        return "\(sprachen.count) Sprachen" + (kannDeutsch ? ", auch Deutsch" : L(", kein Deutsch"))
+        return L("%@ Sprachen", sprachen.count) + (kannDeutsch ? L(", auch Deutsch") : L(", kein Deutsch"))
     }
 }
 
