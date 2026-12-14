@@ -787,6 +787,9 @@ final class NotchModel: ObservableObject {
     var seiten: [OpenSource] {
         var s = einzelSeiten()
         if let p = paar, let i = [p.links, p.rechts].compactMap({ s.firstIndex(of: $0) }).min() { s.insert(.paar, at: i) }
+        // Zuerst die Funktion, mit der die Notch aufging (was klein zu sehen war), danach die eigene Reihenfolge
+        // (Richard 14.12.2026). Vorher stand sie an ihrem Platz in der Liste, und nach unten ging es von dort weiter.
+        if let a = seitenAnker, let i = s.firstIndex(of: a), i > 0 { s.insert(s.remove(at: i), at: 0) }
         // Liegt etwas in der Ablage, ist sie nur einen Schritt entfernt (Richard 12.12.2026): direkt nach der Seite,
         // mit der die Notch aufging, also einmal Tab oder einmal nach unten wischen
         if Ablage.shared.anzahl > 0, s.count > 2, let i = s.firstIndex(of: .ablage) {
@@ -844,7 +847,7 @@ final class NotchModel: ObservableObject {
         return s
     }
 
-    /// Seite, mit der die Notch zuletzt aufging: Die Ablage steht direkt danach (siehe `seiten`)
+    /// Seite, mit der die Notch zuletzt aufging: steht vorn, die Ablage direkt danach (siehe `seiten`)
     private var seitenAnker: OpenSource?
 
     /// Es wird etwas zur Notch gezogen: aufklappen und die Ablage zeigen
@@ -906,9 +909,13 @@ final class NotchModel: ObservableObject {
     /// Taste über der Notch (Einstellungen → Funktionen): Notch öffnen und genau diese Funktion zeigen
     func zeigeFunktion(_ id: String) {
         guard let q = Funktionen.quelle(id), moeglich(q) else { return }
-        let vorher = seiten.firstIndex(of: aktuelleSeite)
+        let vorher = expanded ? seiten.firstIndex(of: aktuelleSeite) : nil
         erzwungen = q
-        if !expanded { setExpanded(true) }
+        if !expanded {
+            setExpanded(true)
+            // Per Taste geöffnet: diese Funktion steht vorn, danach die eigene Reihenfolge
+            if expanded { seitenAnker = q }
+        }
         guard expanded else { return }
         if let v = vorher, let n = seiten.firstIndex(of: q) { seitenRichtung = n >= v ? 1 : -1 }
         DispatchQueue.main.async { [weak self] in
