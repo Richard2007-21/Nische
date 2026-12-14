@@ -172,9 +172,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     /// Seiten in der Seitenleiste, von oben nach unten. Fokus, Downloads und Sperrbildschirm stehen nicht
     /// einzeln darin: Sie liegen zusammen auf der Seite „Erweitert“ (Richard 11.12.2026).
+    /// Plugins ganz unten, nur „Über Nische“ steht noch darunter (Richard 14.12.2026)
     static let seitenleiste: [SettingsPane] = [
         .general, .funktionen, .battery, .connectivity, .display, .sound,
-        .nowPlaying, .calendar, .timer, .ai, .dictation, .ablage, .plugins, .erweitert,
+        .nowPlaying, .calendar, .timer, .ai, .dictation, .ablage, .erweitert, .plugins,
     ]
     /// Was auf der Seite „Erweitert“ liegt
     static let erweiterteSeiten: [SettingsPane] = [.focus, .downloads, .lockScreen]
@@ -460,19 +461,22 @@ struct MasterToggle: View {
     let pane: SettingsPane
     @Binding var isOn: Bool
     var info: String?
+    /// Für Schalter ohne eigene Seite (Zwischenablage): eigener Titel und eigenes Symbol
+    var titel: String? = nil
+    var symbol: String? = nil
 
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
-                if pane.symbol == JetztLaeuftIcon.name {
+                if symbol == nil, pane.symbol == JetztLaeuftIcon.name {
                     JetztLaeuftBalken().fill(pane.glyphTint).frame(width: 22, height: 22).frame(width: 16, height: 16)
                 } else {
-                    Image(systemName: pane.glyph)
+                    Image(systemName: symbol ?? pane.glyph)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(pane.glyphTint)
                         .frame(width: 16)
                 }
-                Text(pane.title).font(.system(size: 13.5))
+                Text(titel ?? pane.title).font(.system(size: 13.5))
                 if let info { InfoButton(info) }
             }
             Spacer(minLength: 8)
@@ -1136,8 +1140,11 @@ private struct ZwischenablagePane: View {
     @AppStorage(Pref.zwischenablageAnzeige) var an = true
 
     var body: some View {
-        SettingsSection(L("Zwischenablage")) {
-            ToggleRow(L("Kopieren in der Notch anzeigen"), info: L("Kopierst du etwas (⌘C oder Kopieren im Menü), zeigt die Notch kurz links die Zwischenablage und rechts einen kleinen Haken. Passwörter aus Passwortmanagern zeigt sie nicht an."), isOn: $an)
+        // Wie Downloads und die anderen: blaues Symbol, Name, Schalter (Richard 14.12.2026)
+        SettingsSection {
+            MasterToggle(pane: .erweitert, isOn: $an,
+                         info: L("Kopierst du etwas (⌘C oder Kopieren im Menü), zeigt die Notch kurz links die Zwischenablage und rechts einen kleinen Haken. Passwörter aus Passwortmanagern zeigt sie nicht an."),
+                         titel: L("Zwischenablage"), symbol: "doc.on.clipboard")
         }
     }
 }

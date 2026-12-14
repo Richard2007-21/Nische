@@ -110,9 +110,11 @@ private struct HalbMusik: View {
                     Marquee(text: t.artist.isEmpty ? t.album : t.artist, font: .system(size: 13), color: Color(white: 0.505))
                 }
                 HStack(spacing: 4) {
-                    ControlButton(symbol: t.hasTrackSkip ? "backward.fill" : "gobackward.15", size: 15) { media.previous() }
+                    ControlButton(symbol: t.hasTrackSkip ? "backward.fill" : "gobackward.15", size: 15,
+                                  sprung: t.hasTrackSkip ? -1 : nil, zug: media.zurueckZug) { media.previous() }
                     ControlButton(symbol: t.playing ? "pause.fill" : "play.fill", size: 22) { media.togglePlayPause() }
-                    ControlButton(symbol: t.hasTrackSkip ? "forward.fill" : "goforward.15", size: 15) { media.next() }
+                    ControlButton(symbol: t.hasTrackSkip ? "forward.fill" : "goforward.15", size: 15,
+                                  sprung: t.hasTrackSkip ? 1 : nil, zug: media.vorZug) { media.next() }
                 }
                 .frame(height: 36)
                 .frame(maxWidth: .infinity)

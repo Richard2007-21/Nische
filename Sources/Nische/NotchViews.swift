@@ -104,23 +104,23 @@ struct NotchRootView: View {
                 DiktatCompactView(notch: notch, wing: model.mediaWing)
             }
             layer(.plugin) {
-                PluginCompactView(notch: notch, wing: model.pluginWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                PluginCompactView(notch: notch, wing: model.pluginWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil, agents: model.agents,
                                   media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.timer) {
-                TimerCompactView(notch: notch, wing: model.timerWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                TimerCompactView(notch: notch, wing: model.timerWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil, agents: model.agents,
                                  media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.timerAlarm) {
                 TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing)
             }
             layer(.download) {
-                DownloadCompactView(notch: notch, wing: model.downloadWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                DownloadCompactView(notch: notch, wing: model.downloadWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil, agents: model.agents,
                                     media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.termin) {
                 TerminCompactView(calendar: model.calendar, notch: notch, wing: model.terminWing,
-                                  punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                                  punkte: model.kleinPartner == .ki ? model.agents.punkte : nil, agents: model.agents,
                                   media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.ablage) {
@@ -280,7 +280,7 @@ struct CompactView: View {
         let ai = model.agentIndicator
         let kind = model.compactKind
         // Jede Seite bleibt in ihrem sichtbaren Flügel, nichts rutscht unter die Kamera-Aussparung
-        let wing = kind == .ai ? model.aiWing : model.mediaWing
+        let wing = kind == .ai ? model.aiWing : model.musikWing
         // Titelwechsel: Die Zeile wächst mit der Form (× 1,07); das Cover wird dabei 28 pt groß und rückt
         // tiefer, die Wellenform etwas größer. Die Werte unten gleichen das auf seine Maße aus.
         let peek = model.shown == .track
@@ -303,8 +303,8 @@ struct CompactView: View {
                 if kind == .ai {
                     KISlot(art: .rechts, farbe: .rechts, agents: model.agents)
                 } else if let ai, ai != .done {
-                    // Musik und KI zugleich: rechts die KI-Punkte statt der Wellenform
-                    PunkteView(lauf: model.agents.punkte, hoehe: 13)
+                    // Musik und KI zugleich: rechts die eingestellte KI-Anzeige statt der Wellenform
+                    KIPartner(lauf: model.agents.punkte, agents: model.agents)
                 } else {
                     Waveform(playing: media.track?.playing ?? false, color: waveColor, height: 10, bar: 1.67, gap: 1.1, verlauf: waveVerlauf(media, art: wellenFarbe))
                         .scaleEffect(peek ? 1.11 : 1, anchor: .trailing)
@@ -1045,7 +1045,8 @@ struct ControlButton: View {
     var body: some View {
         Group {
             if let text { Text(text).monospacedDigit() }
-            else if let sprung { SprungPfeile(zug: rollen).scaleEffect(x: sprung < 0 ? -1 : 1) }
+            // Die Pfeile sind für 18 pt gezeichnet; kleinere Knöpfe (geteilte Seite) maßstäblich verkleinert
+            else if let sprung { SprungPfeile(zug: rollen).scaleEffect(x: (sprung < 0 ? -1 : 1) * size / 18, y: size / 18) }
             else { Image(systemName: symbol) }
         }
         .onChange(of: zug) { _, _ in withAnimation(.linear(duration: 0.34)) { rollen = rollen.rounded(.down) + 1 } }

@@ -18,6 +18,32 @@ enum KISlotArt: String, CaseIterable {
     }
     static var links: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiLinks)) ?? .symbol }
     static var rechts: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiRechts)) ?? .punkte }
+    /// Steht die KI nur auf einer Seite neben Timer, Musik, Plugin, Termin oder Download, zeigt sie, was
+    /// eingestellt ist (erst die rechte Seite, dann die linke), nur keine Prozente. Die kommen bloß, wenn auf
+    /// beiden Seiten Prozente (oder sonst nichts) eingestellt sind (Richard 14.12.2026).
+    static var partner: KISlotArt {
+        let prozent: [KISlotArt] = [.sitzung, .woche, .beide]
+        let wahl = [rechts, links].filter { $0 != .nichts }
+        return wahl.first { !prozent.contains($0) } ?? wahl.first ?? .punkte
+    }
+}
+
+/// Die KI als zweite Anzeige (eine Seite) in der kleinen Notch: die eingestellte Anzeige (`KISlotArt.partner`)
+struct KIPartner: View {
+    let lauf: PunkteLauf
+    var agents: AgentMonitor?
+    // Nur zum Beobachten: Umstellen in den Einstellungen zeigt sich sofort
+    @AppStorage(Pref.aiLinks) private var links = KISlotArt.symbol.rawValue
+    @AppStorage(Pref.aiRechts) private var rechts = KISlotArt.punkte.rawValue
+
+    var body: some View {
+        let art = KISlotArt.partner
+        if art == .punkte || agents == nil {
+            PunkteView(lauf: lauf, hoehe: 13)
+        } else if let agents {
+            KISlot(art: art, farbe: .rechts, agents: agents)
+        }
+    }
 }
 
 /// Farbe der KI-Anzeige (Richard 11.12.2026):

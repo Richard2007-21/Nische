@@ -128,6 +128,8 @@ struct PluginCompactView: View {
     let wing: CGFloat
     /// Arbeitet zugleich eine KI: rechts ihre Punkte statt des rechten Bausteins (Richard 14.12.2026, wie Timer und KI)
     var punkte: PunkteLauf?
+    /// Für die eingestellte KI-Anzeige (sonst nur die Punkte)
+    var agents: AgentMonitor? = nil
     /// Läuft zugleich Musik: rechts ihr Cover
     var media: NowPlayingService?
     /// Nur für die Bildprüfung: dieses Plugin statt des gezeigten
@@ -143,7 +145,7 @@ struct PluginCompactView: View {
             Spacer(minLength: 0)
             Group {
                 if let punkte {
-                    PunkteView(lauf: punkte, hoehe: 13).transition(.unscharfBlenden)
+                    KIPartner(lauf: punkte, agents: agents).transition(.unscharfBlenden)
                 } else if let media {
                     CoverKlein(media: media).transition(.unscharfBlenden)
                 } else if let e = a?.trailing {

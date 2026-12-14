@@ -369,7 +369,7 @@ final class NowPlayingService: ObservableObject {
 
     private func refreshFavorite() {
         MediaAppScripts.shared.favorite { [weak self] f in
-            guard let self, self.track?.bundleID == MediaApp.music.bundleID else { return }
+            guard let self, self.track?.bundleID == MediaApp.music.bundleID, !self.sternOffen else { return }
             self.favorite = f
         }
     }
@@ -405,7 +405,7 @@ final class NowPlayingService: ObservableObject {
             // Ohne Änderung nichts neu setzen (alle 2 s käme sonst ein neuer Stand in die Ansicht)
             if let t = self.track, state.artwork == nil, t.title == state.title, t.artist == state.artist, t.album == state.album,
                t.playing == state.playing, abs(t.elapsed(at: Date()) - state.position) < 1.2,
-               abs(t.duration - state.duration) < 0.5, self.favorite == state.favorite {
+               abs(t.duration - state.duration) < 0.5, self.favorite == state.favorite || self.sternOffen {
                 return
             }
             var p: [String: Any] = [
@@ -425,7 +425,7 @@ final class NowPlayingService: ObservableObject {
                 self.artwork = nil; self.lastArtworkHash = nil; self.artworkColor = .white; self.artworkVerlauf = [.white, .white]
             }
             self.apply(p, prepared: art)
-            self.favorite = state.favorite
+            if !self.sternOffen { self.favorite = state.favorite }
             if art == nil, p["artworkKey"] == nil, self.artworkRetry != state.id {
                 // Das Cover lädt in der App oft erst kurz nach dem Titelwechsel: einmal nachfragen
                 self.artworkRetry = state.id
@@ -434,14 +434,38 @@ final class NowPlayingService: ObservableObject {
         }
     }
 
-    /// Stern: Favorit in Apple Music umschalten
+    /// Stern, den der Nutzer gerade gesetzt hat, bis Musik ihn wirklich übernommen hat (für welchen Titel)
+    private var sternWunsch: (wert: Bool, titel: String?)?
+    /// Abfragen, die währenddessen ankommen, zeigen noch den alten Stand: nicht übernehmen
+    private var sternOffen: Bool { sternWunsch != nil }
+
+    /// Stern: Favorit in Apple Music umschalten.
+    /// Musik nimmt kurz nach einer Änderung des Favoriten keine weitere an (gemessen 14.12.2026: nach 4 s noch
+    /// ignoriert, nach etwa 10 s wieder angenommen; das Skript meldet dann einfach den alten Stand). Darum
+    /// bleibt der Stern so, wie geklickt, und Nische versucht es alle 2 s erneut, bis Musik ihn übernimmt.
     func toggleFavorite() {
         guard track?.bundleID == MediaApp.music.bundleID else { return }
         let on = !(favorite ?? false)
         favorite = on
+        sternWunsch = (on, lastIdentity)
+        sternSetzen(on, versuch: 1)
+    }
+
+    private func sternSetzen(_ on: Bool, versuch: Int) {
         MediaAppScripts.shared.setFavorite(on) { [weak self] f in
-            guard let self, self.track?.bundleID == MediaApp.music.bundleID else { return }
-            if let f { self.favorite = f } else { self.favorite = !on }
+            guard let self, let w = self.sternWunsch, w.wert == on else { return } // inzwischen neu geklickt
+            // Anderer Titel läuft: nicht dem neuen den Stern geben
+            guard self.track?.bundleID == MediaApp.music.bundleID, self.lastIdentity == w.titel else {
+                self.sternWunsch = nil; self.refreshFavorite(); return
+            }
+            Diagnose.notiz("musik", "stern \(on) versuch \(versuch) → \(f.map { "\($0)" } ?? "fehler")")
+            if f == on { self.sternWunsch = nil; self.favorite = on; return }
+            if versuch < 8 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.sternSetzen(on, versuch: versuch + 1) }
+            } else {
+                self.sternWunsch = nil
+                self.favorite = f ?? !on
+            }
         }
     }
 

@@ -538,6 +538,8 @@ struct TerminCompactView: View {
     let wing: CGFloat
     /// Doppelanzeige (Richard 14.12.2026): arbeitet zugleich eine KI, rechts ihre Punkte; läuft Musik, das Cover
     var punkte: PunkteLauf?
+    /// Für die eingestellte KI-Anzeige (sonst nur die Punkte)
+    var agents: AgentMonitor? = nil
     var media: NowPlayingService?
     @AppStorage(Pref.calendarLinks) private var links = "name"
     @AppStorage(Pref.calendarRechts) private var rechts = "rest"
@@ -552,7 +554,7 @@ struct TerminCompactView: View {
                 Spacer(minLength: 0)
                 Group {
                     if let punkte {
-                        PunkteView(lauf: punkte, hoehe: 13).transition(.unscharfBlenden)
+                        KIPartner(lauf: punkte, agents: agents).transition(.unscharfBlenden)
                     } else if let media {
                         CoverKlein(media: media).transition(.unscharfBlenden)
                     } else {

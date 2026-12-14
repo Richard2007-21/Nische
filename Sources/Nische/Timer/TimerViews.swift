@@ -408,6 +408,8 @@ struct TimerCompactView: View {
     let wing: CGFloat
     /// KI-Punkte rechts statt der Restzeit (nil = nur der Timer)
     var punkte: PunkteLauf?
+    /// Für die eingestellte KI-Anzeige (sonst nur die Punkte)
+    var agents: AgentMonitor? = nil
     /// Läuft Musik: rechts ihr Cover statt der Restzeit (Richard 14.12.2026)
     var media: NowPlayingService?
     @Environment(\.notchActive) private var aktiv
@@ -425,7 +427,7 @@ struct TimerCompactView: View {
             Spacer(minLength: 0)
             Group {
                 if let punkte {
-                    PunkteView(lauf: punkte, hoehe: 13)
+                    KIPartner(lauf: punkte, agents: agents)
                         .transition(.unscharfBlenden)
                 } else if let media {
                     CoverKlein(media: media)

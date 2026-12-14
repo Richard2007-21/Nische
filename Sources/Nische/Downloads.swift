@@ -370,6 +370,8 @@ struct DownloadCompactView: View {
     let wing: CGFloat
     /// Doppelanzeige (Richard 14.12.2026): links der Ring, rechts die KI-Punkte oder das Cover
     var punkte: PunkteLauf?
+    /// Für die eingestellte KI-Anzeige (sonst nur die Punkte)
+    var agents: AgentMonitor? = nil
     var media: NowPlayingService?
 
     var body: some View {
@@ -392,7 +394,7 @@ struct DownloadCompactView: View {
             Spacer(minLength: 0)
             Group {
                 if let punkte {
-                    PunkteView(lauf: punkte, hoehe: 13).transition(.unscharfBlenden)
+                    KIPartner(lauf: punkte, agents: agents).transition(.unscharfBlenden)
                 } else if let media {
                     CoverKlein(media: media).transition(.unscharfBlenden)
                 } else {

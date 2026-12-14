@@ -550,17 +550,23 @@ final class NotchModel: ObservableObject {
     // Der Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
     var hudWing: CGFloat { 92 }
     var mediaWing: CGFloat { 37 }
+    /// Steht die KI als zweite Anzeige daneben: so breit, dass ihre eingestellte Anzeige passt (KISlotArt.partner)
+    var kiPartnerWing: CGFloat { max(mediaWing, KISlot.breite(.partner, agents) + 13) }
+    /// Doppelanzeige: mit KI so breit wie ihre Anzeige braucht, mit Musik wie die Musik-Anzeige
+    var partnerWing: CGFloat { kleinPartner == .ki ? kiPartnerWing : mediaWing }
+    /// Musik klein: arbeitet zugleich eine KI, steht rechts ihre Anzeige
+    var musikWing: CGFloat { agentIndicator.map { $0 != .done } == true ? kiPartnerWing : mediaWing }
     /// Plugin-Anzeige: so breit, wie der breitere Baustein braucht, zwischen der Musik-Anzeige und 110 pt
     var pluginWing: CGFloat {
         let g = PluginHost.shared.gezeigt, nm = PluginHost.nurMinuten(g?.id)
         let links = g?.aktivitaet.leading?.breite(nurMinuten: nm) ?? 0
         // Steht rechts KI oder Musik, zählt nur der linke Baustein
         let rechts = kleinPartner == .keiner ? g?.aktivitaet.trailing?.breite(nurMinuten: nm) ?? 0 : 0
-        return max(mediaWing, min(110, max(links, rechts) + 13))
+        return max(partnerWing, min(110, max(links, rechts) + 13))
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
     var timerWing: CGFloat {
-        if kleinPartner != .keiner { return mediaWing }
+        if kleinPartner != .keiner { return partnerWing }
         let t = NischeTimer.shared, lang = t.rest() >= 3600
         // Nur Minuten: „59m“ bzw. „1h 12m“ brauchen weniger Platz als „59:59“ bzw. „1:12:30“
         if t.nurMinuten { return lang ? 60 : 44 }
@@ -579,7 +585,7 @@ final class NotchModel: ObservableObject {
         return !aus("ai")
     }
     /// Download: links Symbol, rechts Ring (so breit wie die Musik-Anzeige)
-    var downloadWing: CGFloat { mediaWing }
+    var downloadWing: CGFloat { partnerWing }
     /// Ablage: links Vorschau, rechts Anzahl oder Ring (so breit wie die Musik-Anzeige)
     var ablageWing: CGFloat { mediaWing }
     /// Abgelaufener Timer: links „Timer“, rechts zwei runde Knöpfe
@@ -593,7 +599,7 @@ final class NotchModel: ObservableObject {
         guard let e = calendar.aktiv else { return mediaWing }
         // Doppelanzeige: nur die linke Seite zählt, rechts stehen Punkte oder Cover
         let inhalt = kleinPartner == .keiner ? max(TerminSlot.breite(.links, e), TerminSlot.breite(.rechts, e)) : TerminSlot.breite(.mitPartner, e)
-        return max(mediaWing, min(118, inhalt + TerminSlot.rand + 7))
+        return max(partnerWing, min(118, inhalt + TerminSlot.rand + 7))
     }
 
     /// Größe einer Anzeige in Ruhe (ohne Zeiger, Dehnen, Ziehen). Für diese Breite ist ihr Inhalt gebaut.
@@ -601,7 +607,8 @@ final class NotchModel: ObservableObject {
         let n = notchSize
         switch a {
         case .closed: return n
-        case .media, .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
+        case .media: return CGSize(width: n.width + musikWing * 2, height: n.height)
+        case .dictation: return CGSize(width: n.width + mediaWing * 2, height: n.height)
         case .ai: return CGSize(width: n.width + aiWing * 2, height: n.height)
         case .timer: return CGSize(width: n.width + timerWing * 2, height: n.height)
         case .timerAlarm: return CGSize(width: n.width + Self.timerAlarmWing * 2, height: n.height)
