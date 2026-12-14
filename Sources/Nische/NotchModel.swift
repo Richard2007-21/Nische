@@ -527,7 +527,12 @@ final class NotchModel: ObservableObject {
         return max(mediaWing, min(110, max(a?.leading?.breite ?? 0, a?.trailing?.breite ?? 0) + 13))
     }
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
-    var timerWing: CGFloat { NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    var timerWing: CGFloat { timerMitKI ? mediaWing : NischeTimer.shared.rest() >= 3600 ? 66 : 52 }
+    /// Timer und KI zugleich: klein links die Uhr des Timers, rechts die Punkte der KI (wie Musik und KI)
+    var timerMitKI: Bool {
+        guard let ai = agentIndicator, ai != .done else { return false }
+        return !aus("ai")
+    }
     /// Download: links Symbol, rechts Ring (so breit wie die Musik-Anzeige)
     var downloadWing: CGFloat { mediaWing }
     /// Ablage: links Vorschau, rechts Anzahl oder Ring (so breit wie die Musik-Anzeige)

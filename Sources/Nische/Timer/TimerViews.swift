@@ -399,11 +399,15 @@ struct TimerSeite: View {
 
 // MARK: - Kompakt
 
-/// Läuft ein Timer: links das Symbol, rechts die Restzeit in Orange
+/// Läuft ein Timer: links das Symbol, rechts die Restzeit in Orange. Arbeitet zugleich eine KI, stehen rechts ihre
+/// Punkte statt der Restzeit; wie weit der Timer ist, zeigt dann allein die Uhr links (Richard 14.12.2026, wie
+/// Musik und KI zugleich).
 struct TimerCompactView: View {
     @ObservedObject var timer = NischeTimer.shared
     let notch: CGSize
     let wing: CGFloat
+    /// KI-Punkte rechts statt der Restzeit (nil = nur der Timer)
+    var punkte: PunkteLauf?
     @Environment(\.notchActive) private var aktiv
 
     var body: some View {
@@ -417,12 +421,18 @@ struct TimerCompactView: View {
             .padding(.leading, 9)
             .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
-            Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
-                Text(NischeTimer.text(timer.rest(ctx.date)))
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(timer.farbe)
-                    .lineLimit(1)
-                    .fixedSize()
+            Group {
+                if let punkte {
+                    PunkteView(lauf: punkte, hoehe: 13)
+                } else {
+                    Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
+                        Text(NischeTimer.text(timer.rest(ctx.date)))
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(timer.farbe)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
             }
             .padding(.trailing, 9.3)
             .frame(width: wing, alignment: .trailing)

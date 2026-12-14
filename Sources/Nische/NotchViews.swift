@@ -107,7 +107,7 @@ struct NotchRootView: View {
                 PluginCompactView(notch: notch, wing: model.pluginWing)
             }
             layer(.timer) {
-                TimerCompactView(notch: notch, wing: model.timerWing)
+                TimerCompactView(notch: notch, wing: model.timerWing, punkte: model.timerMitKI ? model.agents.punkte : nil)
             }
             layer(.timerAlarm) {
                 TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing)
