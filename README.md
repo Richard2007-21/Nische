@@ -87,7 +87,7 @@ Alle Animationen sind echte Bildschirmaufnahmen; aufgenommen wurden nur das Hint
 </p>
 
 <p align="center">
-  <img src="docs/bilder/einstellungen.jpg" width="70%" alt="Das Einstellungsfenster auf der Seite „Jetzt läuft“">
+  <img src="docs/bilder/einstellungen.jpg" width="70%" alt="Das Einstellungsfenster auf der Seite „Allgemein“">
 </p>
 
 ## Alle Funktionen

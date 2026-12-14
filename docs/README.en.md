@@ -90,7 +90,7 @@ All animations are real screen recordings; only the wallpaper and Nische were re
 </p>
 
 <p align="center">
-  <img src="bilder/einstellungen.jpg" width="70%" alt="The Settings window on the Now Playing page">
+  <img src="bilder/einstellungen.jpg" width="70%" alt="The Settings window on the General page">
 </p>
 
 ## All features
