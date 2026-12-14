@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="vorschau.gif" width="720" alt="The notch shows the playing track and opens into a player, then the volume, an event and the battery level appear">
+  <img src="animationen/musik.gif" width="720" alt="Music starts: the cover on the left, the waveform on the right, briefly the title below. Under the pointer the notch opens into the player">
 </p>
 
 ---
@@ -61,15 +61,32 @@ Nische needs macOS 26 or later and a Mac with Apple Silicon. If the display has 
 
 On first launch Nische asks for the permissions each feature needs (Accessibility for the keys, Calendar, Microphone for dictation). After that Nische keeps itself up to date: it looks for a new version every few hours and installs it while the Mac isn’t being used. You can turn this off in Settings → About Nische.
 
-## Screenshots
+## Animations
 
-All pictures are real screen recordings; only the wallpaper and Nische were recorded, without the menu bar.
+All animations are real screen recordings; only the wallpaper and Nische were recorded, without the menu bar.
+
+**Dictation, Focus and downloads**
 
 <p align="center">
-  <img src="bilder/player.jpg" width="49%" alt="The open notch as a player with cover, title, progress and buttons">
-  <img src="bilder/ton.jpg" width="49%" alt="The notch shows the volume as a bar">
-  <img src="bilder/termin.jpg" width="49%" alt="The notch announces an event, with the time on the right">
-  <img src="bilder/diktat.jpg" width="49%" alt="The notch during dictation: a microphone on the left, the level on the right">
+  <img src="animationen/meldungen.gif" width="720" alt="The notch during dictation with microphone and level, then it shows the Focus and a download with ring and checkmark">
+</p>
+
+**Calendar**
+
+<p align="center">
+  <img src="animationen/kalender.gif" width="720" alt="The notch shows an event with the time left and opens into the day overview">
+</p>
+
+**AI status**
+
+<p align="center">
+  <img src="animationen/ki.gif" width="720" alt="The notch shows that an AI is working and done, and opens into the list of chats with session and weekly limit">
+</p>
+
+**Timer**
+
+<p align="center">
+  <img src="animationen/timer.gif" width="720" alt="A timer is set on the ruler and started, the notch counts down and rings at the end">
 </p>
 
 <p align="center">

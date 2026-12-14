@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/vorschau.gif" width="720" alt="Die Notch zeigt einen laufenden Titel und öffnet sich zum Player, danach erscheinen die Lautstärke, ein Termin und der Ladestand">
+  <img src="docs/animationen/musik.gif" width="720" alt="Musik startet: links das Cover, rechts die Wellenform, darunter kurz der Titel. Unter dem Zeiger öffnet sich die Notch zum Player">
 </p>
 
 ---
@@ -58,15 +58,32 @@ Nische braucht macOS 26 oder neuer und einen Mac mit Apple Silicon. Hat der Bild
 
 Beim ersten Start fragt Nische nach den Freigaben, die es für die jeweilige Funktion braucht (Bedienungshilfen für die Tasten, Kalender, Mikrofon für das Diktat). Danach hält sich Nische selbst aktuell: Es sucht alle paar Stunden nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Abschalten kannst du das in Einstellungen → Über Nische.
 
-## Bilder
+## Animationen
 
-Alle Bilder sind echte Bildschirmaufnahmen; aufgenommen wurden nur das Hintergrundbild und Nische, ohne Menüleiste.
+Alle Animationen sind echte Bildschirmaufnahmen; aufgenommen wurden nur das Hintergrundbild und Nische, ohne Menüleiste.
+
+**Diktat, Fokus und Downloads**
 
 <p align="center">
-  <img src="docs/bilder/player.jpg" width="49%" alt="Die geöffnete Notch als Player mit Cover, Titel, Fortschritt und Knöpfen">
-  <img src="docs/bilder/ton.jpg" width="49%" alt="Die Notch zeigt die Lautstärke als Balken">
-  <img src="docs/bilder/termin.jpg" width="49%" alt="Die Notch kündigt einen Termin an, rechts die Uhrzeit">
-  <img src="docs/bilder/diktat.jpg" width="49%" alt="Die Notch beim Diktat: links ein Mikrofon, rechts der Pegel">
+  <img src="docs/animationen/meldungen.gif" width="720" alt="Die Notch beim Diktat mit Mikrofon und Pegel, danach meldet sie den Fokus und einen Download mit Ring und Haken">
+</p>
+
+**Kalender**
+
+<p align="center">
+  <img src="docs/animationen/kalender.gif" width="720" alt="Die Notch zeigt einen Termin mit Restzeit und öffnet sich zur Tagesübersicht">
+</p>
+
+**KI-Status**
+
+<p align="center">
+  <img src="docs/animationen/ki.gif" width="720" alt="Die Notch zeigt, dass eine KI arbeitet und fertig ist, und öffnet sich zur Liste der Chats mit Sitzungs- und Wochenlimit">
+</p>
+
+**Timer**
+
+<p align="center">
+  <img src="docs/animationen/timer.gif" width="720" alt="Am Lineal wird ein Timer gestellt und gestartet, die Notch zählt herunter und klingelt am Ende">
 </p>
 
 <p align="center">
