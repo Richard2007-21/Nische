@@ -46,7 +46,7 @@ enum Pref {
     static let timeBeforeEvent = "timeBeforeEvent"
     static let useCalendarColor = "useCalendarColor"
     static let hideBatteryLabel = "hideBatteryLabel"
-    static let volumeStyle = "volumeStyle" // white, accent, stylized („Dezibel“ gibt es seit 11.12.2026 nicht mehr)
+    static let volumeStyle = "volumeStyle" // white, accent, decibel (statt „Leuchten“ seit 14.12.2026)
     static let brightnessStyle = "brightnessStyle" // white, accent, stylized
     static let showRemainingTime = "showRemainingTime"
     static let swipeToDismiss = "swipeToDismiss"
@@ -322,8 +322,8 @@ enum Pref {
         // „Zeit vor Termin“: Der Bereich ist 5 bis 30 Minuten in Fünferschritten; ältere Werte (1 bis 60) runden
         let vor = d.double(forKey: timeBeforeEvent), gerundet = min(30, max(5, (vor / 5).rounded() * 5))
         if gerundet != vor { d.set(gerundet, forKey: timeBeforeEvent) }
-        // „Dezibel“ als Balkenstil für den Ton ist entfernt (Richard 11.12.2026): gespeicherte Wahl wird Weiß
-        if d.string(forKey: volumeStyle) == "decibel" { d.set("white", forKey: volumeStyle) }
+        // Beim Ton ersetzt „Dezibel“ das „Leuchten“ (Richard 14.12.2026)
+        if d.string(forKey: volumeStyle) == "stylized" { d.set("decibel", forKey: volumeStyle) }
         // Die Wellenform hat jetzt ihre eigene Farbe: beim ersten Start übernimmt sie die bisher gemeinsame Wahl
         if wellenfarbeFehlt, let alt = d.string(forKey: nowPlayingColor) { d.set(alt, forKey: waveformColor) }
     }

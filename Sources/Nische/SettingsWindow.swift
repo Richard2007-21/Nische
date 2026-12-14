@@ -551,6 +551,14 @@ private struct BarPreview: View {
     /// Beispielfarben eines Covers für „Farbig“ und „Verlauf“ (Jetzt läuft)
     static let cover = [Color(red: 0.2, green: 0.8, blue: 0.72), Color(red: 0.96, green: 0.62, blue: 0.45)]
     var body: some View {
+        if style == "decibel" {
+            DezibelPreview()
+        } else {
+            normal
+        }
+    }
+
+    private var normal: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(Color(white: 0.25))
             Capsule().fill(style == "accent" ? AnyShapeStyle(Color(nsColor: .controlAccentColor))
@@ -565,6 +573,23 @@ private struct BarPreview: View {
                 .shadow(color: style == "stylized" ? .white.opacity(0.5) : .clear, radius: 6)
         }
         .frame(width: 58, height: 4.5)
+    }
+}
+
+/// Kachel „Dezibel“: läuft wie beim Vorbild alle 2 s durch grün (65 %), orange (85 %) und rot (voll)
+private struct DezibelPreview: View {
+    private static let werte = [0.65, 0.85, 1.0]
+    @State private var i = 0
+
+    var body: some View {
+        DezibelBalken(level: Self.werte[i])
+            .frame(width: 58, height: 4.5)
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    i = (i + 1) % Self.werte.count
+                }
+            }
     }
 }
 
@@ -731,8 +756,10 @@ private struct AccessibilityNote: View {
 
 private struct BarStylePicker: View {
     @Binding var style: String
+    /// Dritte Kachel: beim Ton „Dezibel“ statt „Leuchten“ (Richard 14.12.2026)
+    var dritte: (String, String) = ("stylized", L("Leuchten"))
     var body: some View {
-        TilePicker(selection: $style, options: [("white", L("Weiß")), ("accent", L("Akzent")), ("stylized", L("Leuchten"))]) { v, _ in
+        TilePicker(selection: $style, options: [("white", L("Weiß")), ("accent", L("Akzent")), dritte]) { v, _ in
             BarPreview(style: v)
         }
     }
@@ -776,7 +803,7 @@ private struct SoundPane: View {
                 MasterToggle(pane: .sound, isOn: $enabled)
                 if enabled {
                     SliderRow(L("Anzeigedauer"), value: $duration, range: 1...4, step: 0.5, format: seconds)
-                    BarStylePicker(style: $style)
+                    BarStylePicker(style: $style, dritte: ("decibel", L("Dezibel")))
                     ToggleRow(L("Prozent"), isOn: $percentage)
                     ToggleRow(L("Name ausblenden"), isOn: $hideLabel)
                     TilePicker(selection: $icon, options: [("symbol", L("Symbol")), ("device", L("Gerät"))]) { v, _ in

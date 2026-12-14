@@ -232,6 +232,7 @@ enum Uebersetzung {
         "Leertaste": "Space",
         "Leerzeichen anhängen": "Add trailing space",
         "Leuchten": "Glow",
+        "Dezibel": "Decibel",
         "Liest Dateien": "Reading files",
         "Limit erreicht": "Limit reached",
         "Linke Seite": "Left side",

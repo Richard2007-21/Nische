@@ -38,6 +38,9 @@ enum RenderCheck {
 
         model.forceShown(.media); shot("1-kompakt-musik")
         model.hud = HUDState(kind: .volume, level: 0.6, muted: false); model.forceShown(.hud); shot("2-hud-lautstaerke")
+        // Lauter (orange) und voll (rot), sichtbar bei „Dezibel“
+        model.hud = HUDState(kind: .volume, level: 0.8, muted: false); model.forceShown(.hud); shot("2b-hud-laut")
+        model.hud = HUDState(kind: .volume, level: 1.0, muted: false); model.forceShown(.hud); shot("2c-hud-voll")
         model.hud = HUDState(kind: .brightness, level: 0.3, muted: false); model.forceShown(.hud); shot("3-hud-helligkeit")
         model.hud = nil
         model.forceShown(.expanded); shot("4-offen-musik")

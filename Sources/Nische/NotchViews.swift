@@ -442,8 +442,9 @@ struct HUDCompactView: View {
                     } else {
                         // Ausgabegerät (Kopfhörer, Lautsprecher-Box …)
                         Image(systemName: symbol)
+                            // Zweifarbig wie beim Vorbild: weiß, die Lautsprechergitter grau (Richard 14.12.2026, Grau gemessen 115/255)
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(state.muted ? Color(white: 0.62) : .white, .white)
+                            .foregroundStyle(state.muted ? Color(white: 0.62) : .white, Color(white: 0.45))
                             .contentTransition(.symbolEffect(.replace))
                             .font(.system(size: glyph.size, weight: .semibold))
                             .offset(x: glyph.dx, y: glyph.dy)
@@ -590,16 +591,20 @@ struct LevelBar: View {
     var style = "white"
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(Color(white: 0.243))
-            LevelFill(level: level)
-                .fill(fill)
-                .clipShape(Capsule())
-                // „Leuchten“: ein enger heller Schein und ein weiter weicher (klarer als vorher, Richard 11.12.2026)
-                .shadow(color: glow, radius: 2.5)
-                .shadow(color: glow.opacity(0.55), radius: 7)
+        if style == "decibel" {
+            DezibelBalken(level: level)
+        } else {
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(white: 0.243))
+                LevelFill(level: level)
+                    .fill(fill)
+                    .clipShape(Capsule())
+                    // „Leuchten“: ein enger heller Schein und ein weiter weicher (klarer als vorher, Richard 11.12.2026)
+                    .shadow(color: glow, radius: 2.5)
+                    .shadow(color: glow.opacity(0.55), radius: 7)
+            }
+            .animation(.spring(response: 0.26, dampingFraction: 1), value: level)
         }
-        .animation(.spring(response: 0.26, dampingFraction: 1), value: level)
     }
 
     private var fill: AnyShapeStyle {
@@ -615,10 +620,39 @@ struct LevelBar: View {
     private var glow: Color { style == "stylized" ? .white.opacity(0.9) : .clear }
 }
 
+/// „Dezibel“ beim Ton (wieder da, Richard 14.12.2026, nach seinen Videos vom Vorbild gemessen): Der Balken
+/// ist bis 11 von 16 Stufen grün, bei 12 bis 14 orange, ab 15 rot. Die Farbe blendet in 0,3 s über, der Schein
+/// und die Spur dahinter haben dieselbe Farbe (Spur etwa 22 %).
+struct DezibelBalken: View {
+    let level: Double
+
+    /// 0 grün, 1 orange, 2 rot
+    static func stufe(_ level: Double) -> Int { level < 0.72 ? 0 : level < 0.9 ? 1 : 2 }
+
+    static let farben = [Color(red: 28 / 255, green: 197 / 255, blue: 117 / 255),
+                         Color(red: 230 / 255, green: 118 / 255, blue: 86 / 255),
+                         Color(red: 224 / 255, green: 32 / 255, blue: 83 / 255)]
+
+    var body: some View {
+        let s = Self.stufe(level)
+        let farbe = Self.farben[s]
+        ZStack(alignment: .leading) {
+            Capsule().fill(farbe.opacity(0.22))
+            LevelFill(level: level)
+                .fill(farbe)
+                .clipShape(Capsule())
+                .shadow(color: farbe.opacity(0.65), radius: 2.5)
+                .shadow(color: farbe.opacity(0.45), radius: 7)
+        }
+        .animation(.spring(response: 0.26, dampingFraction: 1), value: level)
+        .animation(.easeInOut(duration: 0.3), value: s)
+    }
+}
+
 /// Füllung des Balkens, läuft mit dem Wert mit. Sie endet rund und ist nie schmaler als hoch (bei der kleinsten
 /// Stufe ein Punkt). Geht der Wert auf null (stumm), schiebt sich der Punkt nach links aus dem Balken hinaus,
 /// statt zu verblassen.
-private struct LevelFill: Shape {
+struct LevelFill: Shape {
     var level: Double
 
     var animatableData: Double {

@@ -219,9 +219,11 @@ struct NoticeView: View {
                 } else if let k = notice.kopfhoerer, k.hat3D, Pref.string(Pref.connectivityStyle) != "symbol" {
                     AirPods3D(art: k, laeuft: aktiv).frame(width: 30, height: 24)
                 } else if notice.kopfhoerer != nil {
+                    // Zweifarbig wie in der Lautstärkeanzeige: weiß, die Lautsprechergitter grau
                     Image(systemName: notice.symbol)
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Color(white: 0.45))
                         .frame(width: 26)
                 } else if !notice.ohneSymbol {
                     Image(systemName: notice.symbol)
