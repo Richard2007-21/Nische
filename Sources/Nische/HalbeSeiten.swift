@@ -222,7 +222,9 @@ private struct HalbKI: View {
     let ecke: CGFloat
 
     var body: some View {
-        let chats = Array(agents.relevant.prefix(2))
+        // Sind Limits bekannt, stehen Sitzung und Woche unten (Richard 14.12.2026); dann passt ein Chat darüber
+        let limits = agents.limits.flatMap { $0.sitzung != nil || $0.woche != nil ? $0 : nil }
+        let chats = Array(agents.relevant.prefix(limits == nil ? 2 : 1))
         VStack(alignment: haelfte.aussen, spacing: 0) {
             AnbieterSymbol(anbieter: chats.first?.anbieter ?? agents.leadAnbieter, size: ecke * 0.62,
                            atmet: chats.first?.zustand == .arbeitet)
@@ -248,6 +250,46 @@ private struct HalbKI: View {
             }
             .padding(.top, 12)
             Spacer(minLength: 0)
+            if let limits {
+                let wahl = KISlotFarbe.links
+                HalbLimits(limits: limits, ton: wahl == .standard ? nil : wahl.ton(agents.leadAnbieter))
+            }
+        }
+    }
+}
+
+/// Sitzungs- und Wochenlimit übereinander: Name, Prozent, darunter ein dünner Balken (wie `LimitLeiste`, schmaler)
+private struct HalbLimits: View {
+    let limits: KILimits
+    var ton: Color?
+    // Nur zum Beobachten: Ändern sich die Grenzen in den Einstellungen, wird sofort neu gezeichnet
+    @AppStorage(Pref.aiLimitGelb) private var gelb = 75.0
+    @AppStorage(Pref.aiLimitRot) private var rot = 90.0
+
+    var body: some View {
+        VStack(spacing: 6) {
+            zeile(L("Sitzung"), limits.sitzung)
+            zeile(L("Woche"), limits.woche)
+        }
+    }
+
+    private func zeile(_ name: String, _ wert: Double?) -> some View {
+        let farbe = ton ?? LimitZahl.farbe(wert)
+        return VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Text(name).foregroundStyle(Palette.secondary)
+                Spacer(minLength: 2)
+                Text(wert.map { "\(Int(($0 * 100).rounded())) %" } ?? "–").foregroundStyle(farbe)
+            }
+            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+            .lineLimit(1)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(white: 0.147))
+                    Capsule().fill(farbe).frame(width: g.size.width * min(1, max(0, wert ?? 0)))
+                }
+            }
+            .frame(height: 3)
         }
     }
 }

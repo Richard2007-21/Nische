@@ -15,7 +15,7 @@ struct AgentAlert: Equatable, Identifiable {
 final class AgentMonitor: ObservableObject {
     @Published fileprivate(set) var chats: [Chat] = []
     /// Nur für die Bildprüfung: Chats setzen
-    func fuerRender(_ l: [Chat]) { chats = l }
+    func fuerRender(_ l: [Chat], limits: KILimits? = nil) { chats = l; if let limits { self.limits = limits } }
     /// Fertig, Fehler oder Frage, die du noch nicht gesehen hast
     @Published fileprivate(set) var unseen: Set<String> = []
     @Published var alert: AgentAlert?

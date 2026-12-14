@@ -312,7 +312,7 @@ enum RenderCheck {
         agents.fuerRender([
             Chat(id: "a", titel: "Nische Notch-App", anbieter: .claude, zustand: .arbeitet, seit: Date().addingTimeInterval(-90)),
             Chat(id: "b", titel: "Abi-Coach Mathe", anbieter: .codex, zustand: .fertig, seit: Date().addingTimeInterval(-30)),
-        ])
+        ], limits: KILimits(sitzung: 0.42, woche: 0.81, sitzungNeu: Date().addingTimeInterval(7800)))
         let logo = { (id: Int) in "https://a.espncdn.com/i/teamlogos/soccer/500/\(id).png" }
         let liga = "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png"
         PluginHost.shared.fuerRender("render.fussball", PluginActivity([
