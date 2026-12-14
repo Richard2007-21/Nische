@@ -523,6 +523,11 @@ enum KalenderSlot: String, CaseIterable {
     }
     static var links: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarLinks)) ?? .name }
     static var rechts: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarRechts)) ?? .rest }
+    /// Steht rechts KI oder Musik (Doppelanzeige), zeigt links die gewählte linke Seite. Ist die nur ein Symbol
+    /// oder leer, rückt die rechte nach links, damit die Zeit nicht verloren geht.
+    static var mitPartner: KalenderSlot {
+        [.symbol, .nichts].contains(links) ? (rechts == .nichts ? .rest : rechts) : links
+    }
 }
 
 /// Klein: links und rechts je, was in den Einstellungen gewählt ist. Voreinstellung: links ein Punkt in der
@@ -531,17 +536,29 @@ struct TerminCompactView: View {
     @ObservedObject var calendar: CalendarService
     let notch: CGSize
     let wing: CGFloat
+    /// Doppelanzeige (Richard 14.12.2026): arbeitet zugleich eine KI, rechts ihre Punkte; läuft Musik, das Cover
+    var punkte: PunkteLauf?
+    var media: NowPlayingService?
     @AppStorage(Pref.calendarLinks) private var links = "name"
     @AppStorage(Pref.calendarRechts) private var rechts = "rest"
 
     var body: some View {
+        let partner = punkte != nil || media != nil
         HStack(spacing: 0) {
             if let e = calendar.aktiv {
-                TerminSlot(art: KalenderSlot(rawValue: links) ?? .name, termin: e)
+                TerminSlot(art: partner ? KalenderSlot.mitPartner : KalenderSlot(rawValue: links) ?? .name, termin: e)
                     .padding(.leading, TerminSlot.rand)
                     .frame(width: wing, alignment: .leading)
                 Spacer(minLength: 0)
-                TerminSlot(art: KalenderSlot(rawValue: rechts) ?? .rest, termin: e)
+                Group {
+                    if let punkte {
+                        PunkteView(lauf: punkte, hoehe: 13).transition(.unscharfBlenden)
+                    } else if let media {
+                        CoverKlein(media: media).transition(.unscharfBlenden)
+                    } else {
+                        TerminSlot(art: KalenderSlot(rawValue: rechts) ?? .rest, termin: e).transition(.unscharfBlenden)
+                    }
+                }
                     .padding(.trailing, TerminSlot.rand)
                     .frame(width: wing, alignment: .trailing)
             }

@@ -368,23 +368,46 @@ struct DownloadCompactView: View {
     @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
     let notch: CGSize
     let wing: CGFloat
+    /// Doppelanzeige (Richard 14.12.2026): links der Ring, rechts die KI-Punkte oder das Cover
+    var punkte: PunkteLauf?
+    var media: NowPlayingService?
 
     var body: some View {
         let farbe = downloadFarbe(farbwahl)
+        let partner = punkte != nil || media != nil
         HStack(spacing: 0) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(farbe)
-                .symbolEffect(.bounce, value: dl.allesFertig)
+            Group {
+                if partner {
+                    ring.transition(.unscharfBlenden)
+                } else {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(farbe)
+                        .symbolEffect(.bounce, value: dl.allesFertig)
+                        .transition(.unscharfBlenden)
+                }
+            }
                 .padding(.leading, 9)
                 .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
-            DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 2.2)
-                .frame(width: 17, height: 17)
+            Group {
+                if let punkte {
+                    PunkteView(lauf: punkte, hoehe: 13).transition(.unscharfBlenden)
+                } else if let media {
+                    CoverKlein(media: media).transition(.unscharfBlenden)
+                } else {
+                    ring.transition(.unscharfBlenden)
+                }
+            }
                 .padding(.trailing, 9.5)
                 .frame(width: wing, alignment: .trailing)
         }
         .frame(height: notch.height)
+    }
+
+    private var ring: some View {
+        DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 2.2)
+            .frame(width: 17, height: 17)
     }
 }
 

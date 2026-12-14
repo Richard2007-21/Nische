@@ -31,12 +31,17 @@ struct DiktatModell: Identifiable, Codable, Equatable {
         return "\(groesseText) · \(sprachenText)"
     }
     var groesseText: String {
-        groesse >= 1_000_000_000 ? String(format: "%.1f GB", Double(groesse) / 1e9).replacingOccurrences(of: ".", with: ",")
-                                 : "\(Int((Double(groesse) / 1e6).rounded())) MB"
+        guard groesse >= 1_000_000_000 else { return "\(Int((Double(groesse) / 1e6).rounded())) MB" }
+        let gb = String(format: "%.1f GB", Double(groesse) / 1e9)
+        return Sprache.englisch ? gb : gb.replacingOccurrences(of: ".", with: ",")
     }
+    /// Nennt die Sprache der App (Richard 14.12.2026): auf Deutsch „auch Deutsch“, auf Englisch „including English“
     var sprachenText: String {
         if sprachen.count == 1 { return sprachen[0] == "en" ? L("nur Englisch") : L("nur %@", sprachen[0].uppercased()) }
-        return L("%@ Sprachen", sprachen.count) + (kannDeutsch ? L(", auch Deutsch") : L(", kein Deutsch"))
+        if Sprache.englisch {
+            return "\(sprachen.count) languages" + (sprachen.contains("en") ? ", including English" : ", no English")
+        }
+        return "\(sprachen.count) Sprachen" + (kannDeutsch ? ", auch Deutsch" : ", kein Deutsch")
     }
 }
 

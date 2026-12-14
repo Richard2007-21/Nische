@@ -398,7 +398,7 @@ final class NotchModel: ObservableObject {
         let partner: KleinPartner = timerMitKI ? .ki : timerMitMusik ? .musik : .keiner
         if partner != kleinPartner {
             // Steht Timer oder Plugin, wächst oder schrumpft die Anzeige weich und der Inhalt blendet über
-            if shown == .timer || shown == .plugin { withAnimation(Motion.growMedia) { kleinPartner = partner } } else { kleinPartner = partner }
+            if [.timer, .plugin, .termin, .download].contains(shown) { withAnimation(Motion.growMedia) { kleinPartner = partner } } else { kleinPartner = partner }
         }
         let target = desired
         // Das Diktat wartet nicht, bis sich die Notch für etwas anderes zusammengezogen hat
@@ -591,7 +591,9 @@ final class NotchModel: ObservableObject {
     /// Termin: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
     var terminWing: CGFloat {
         guard let e = calendar.aktiv else { return mediaWing }
-        return max(mediaWing, min(118, max(TerminSlot.breite(.links, e), TerminSlot.breite(.rechts, e)) + TerminSlot.rand + 7))
+        // Doppelanzeige: nur die linke Seite zählt, rechts stehen Punkte oder Cover
+        let inhalt = kleinPartner == .keiner ? max(TerminSlot.breite(.links, e), TerminSlot.breite(.rechts, e)) : TerminSlot.breite(.mitPartner, e)
+        return max(mediaWing, min(118, inhalt + TerminSlot.rand + 7))
     }
 
     /// Größe einer Anzeige in Ruhe (ohne Zeiger, Dehnen, Ziehen). Für diese Breite ist ihr Inhalt gebaut.
@@ -821,25 +823,35 @@ final class NotchModel: ObservableObject {
         return s
     }
 
-    /// Die zwei Funktionen, die sich eine Seite teilen: die ersten zwei (in der eingestellten Reihenfolge), die gerade
-    /// laufen, also auch klein neben der Kamera etwas zeigen würden. Musik nur, solange sie spielt; KI nur, solange
-    /// ein Chat arbeitet (Richard 13.12.2026). Die Ablage braucht die ganze Breite und teilt nie.
-    ///
-    /// Die Seiten liegen wie in der kleinen Anzeige (Richard 14.12.2026): Musik und KI zugleich zeigen klein links
-    /// das Cover und rechts die Punkte, also auch hier Musik links und KI rechts. Sonst steht links, was klein zu
-    /// sehen war, als die Notch aufging.
+    /// Die zwei Funktionen, die sich eine Seite teilen. Es gibt sie nur, wenn die kleine Anzeige beim Öffnen beide
+    /// zeigte (Richard 14.12.2026: „Es muss sich immer das öffnen, was angezeigt wird“). Zeigte sie nur eine
+    /// Funktion, öffnet nur diese, ohne geteilte Seite. Die Seiten liegen wie klein: Musik und KI zugleich zeigen
+    /// links das Cover und rechts die Punkte; Timer, Kalender, Downloads und Plugins links sich, rechts KI oder Musik.
+    /// Hört eine der beiden auf (Musik pausiert, KI fertig), verschwindet die geteilte Seite.
     var paar: (links: OpenSource, rechts: OpenSource)? {
+        guard Pref.bool(Pref.zweiNebeneinander), let p = oeffnungsPaar,
+              laeuftGerade(p.links), laeuftGerade(p.rechts) else { return nil }
+        return p
+    }
+    /// Beim Öffnen festgehalten: das Paar der kleinen Anzeige (nil, wenn sie nur eine Funktion zeigte)
+    private var oeffnungsPaar: (links: OpenSource, rechts: OpenSource)?
+
+    /// Welches Paar zeigt die kleine Anzeige gerade? Genau dieselben Bedingungen wie in den kleinen Ansichten.
+    private func paarInKlein() -> (links: OpenSource, rechts: OpenSource)? {
         guard Pref.bool(Pref.zweiNebeneinander) else { return nil }
-        var l = einzelSeiten().filter(laeuftGerade)
-        if let z = geoeffnetMit, let i = l.firstIndex(of: z), i > 0 { l.insert(l.remove(at: i), at: 0) }
-        guard l.count >= 2 else { return nil }
-        // Timer und Plugins zeigen klein links sich, rechts KI oder Musik: Die geteilte Seite steht genauso
-        if [.timer, .pomodoro].contains(l[0]) || { if case .plugin = l[0] { return true }; return false }() {
-            let partner: OpenSource? = timerMitKI ? .ai : timerMitMusik ? .media : nil
-            if let partner, let i = l.firstIndex(of: partner), i > 1 { l.insert(l.remove(at: i), at: 1) }
+        switch shown {
+        case .timer, .termin, .download, .plugin:
+            guard kleinPartner != .keiner else { return nil }
+            let q = sourceForOpening()
+            guard q != .rest, q != .ai, q != .media else { return nil }
+            return (q, kleinPartner == .ki ? .ai : .media)
+        case .media, .track:
+            // Musik und KI zugleich: links das Cover, rechts die Punkte (CompactView)
+            guard let ai = agentIndicator, ai != .done, !aus("ai"), Pref.bool(Pref.aiEnabled) else { return nil }
+            return (.media, .ai)
+        default:
+            return nil
         }
-        if l[1] == .media, l[0] == .ai { return (.media, .ai) }
-        return (l[0], l[1])
     }
 
     /// Liefert NotchController: Wo steht der Zeiger waagerecht in der (kleinen) Notch? 0 = linker Rand, 1 = rechter
@@ -856,8 +868,6 @@ final class NotchModel: ObservableObject {
         return x < 1.0 / 3 ? p.links : x > 2.0 / 3 ? p.rechts : .paar
     }
 
-    /// Was klein zu sehen war, als die Notch aufging (ordnet die geteilte Seite wie die kleine Anzeige)
-    private var geoeffnetMit: OpenSource?
 
     /// Zeigt diese Funktion gerade etwas Lebendiges (das, was auch klein in der Notch stünde)?
     private func laeuftGerade(_ q: OpenSource) -> Bool {
@@ -1025,11 +1035,11 @@ final class NotchModel: ObservableObject {
         guard on != wantsExpanded, !on || (hasExpandedContent && !gesperrt) else { return }
         if on {
             schliessZug = 0
+            oeffnungsPaar = paarInKlein()
             openSource = sourceForOpening()
-            geoeffnetMit = openSource
-            // Laufen zwei Funktionen und gehört die gezeigte dazu: je nachdem, wo man öffnet, die linke, die rechte
-            // oder die geteilte Seite (Allgemein → Beim Öffnen)
-            if let p = paar, openSource == p.links || openSource == p.rechts { openSource = gedrittelt(p) }
+            // Zeigte die kleine Anzeige zwei Funktionen: je nachdem, wo man öffnet, die linke, die rechte oder die
+            // geteilte Seite (Allgemein → Bei zwei Funktionen zugleich). Zeigte sie eine, öffnet genau diese.
+            if let p = paar { openSource = gedrittelt(p) }
             seitenAnker = openSource
         } else {
             // „Zuletzt benutzt“: was zuletzt offen war, steht beim nächsten Mal vorn

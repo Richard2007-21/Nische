@@ -115,10 +115,13 @@ struct NotchRootView: View {
                 TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing)
             }
             layer(.download) {
-                DownloadCompactView(notch: notch, wing: model.downloadWing)
+                DownloadCompactView(notch: notch, wing: model.downloadWing, punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                                    media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.termin) {
-                TerminCompactView(calendar: model.calendar, notch: notch, wing: model.terminWing)
+                TerminCompactView(calendar: model.calendar, notch: notch, wing: model.terminWing,
+                                  punkte: model.kleinPartner == .ki ? model.agents.punkte : nil,
+                                  media: model.kleinPartner == .musik ? model.media : nil)
             }
             layer(.ablage) {
                 AblageCompactView(notch: notch, wing: model.ablageWing)
