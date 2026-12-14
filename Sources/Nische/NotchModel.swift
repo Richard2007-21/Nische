@@ -757,7 +757,7 @@ final class NotchModel: ObservableObject {
     /// erreichbar (Richard 13.12.2026).
     var seiten: [OpenSource] {
         var s = einzelSeiten()
-        if let p = paar, let i = s.firstIndex(of: p.links) { s.insert(.paar, at: i) }
+        if let p = paar, let i = [p.links, p.rechts].compactMap({ s.firstIndex(of: $0) }).min() { s.insert(.paar, at: i) }
         // Liegt etwas in der Ablage, ist sie nur einen Schritt entfernt (Richard 12.12.2026): direkt nach der Seite,
         // mit der die Notch aufging, also einmal Tab oder einmal nach unten wischen
         if Ablage.shared.anzahl > 0, s.count > 2, let i = s.firstIndex(of: .ablage) {
@@ -771,11 +771,21 @@ final class NotchModel: ObservableObject {
     /// Die zwei Funktionen, die sich eine Seite teilen: die ersten zwei (in der eingestellten Reihenfolge), die gerade
     /// laufen, also auch klein neben der Kamera etwas zeigen würden. Musik nur, solange sie spielt; KI nur, solange
     /// ein Chat arbeitet (Richard 13.12.2026). Die Ablage braucht die ganze Breite und teilt nie.
+    ///
+    /// Die Seiten liegen wie in der kleinen Anzeige (Richard 14.12.2026): Musik und KI zugleich zeigen klein links
+    /// das Cover und rechts die Punkte, also auch hier Musik links und KI rechts. Sonst steht links, was klein zu
+    /// sehen war, als die Notch aufging.
     var paar: (links: OpenSource, rechts: OpenSource)? {
         guard Pref.bool(Pref.zweiNebeneinander) else { return nil }
-        let l = einzelSeiten().filter(laeuftGerade)
-        return l.count >= 2 ? (l[0], l[1]) : nil
+        var l = einzelSeiten().filter(laeuftGerade)
+        if let z = geoeffnetMit, let i = l.firstIndex(of: z), i > 0 { l.insert(l.remove(at: i), at: 0) }
+        guard l.count >= 2 else { return nil }
+        if l[1] == .media, l[0] == .ai { return (.media, .ai) }
+        return (l[0], l[1])
     }
+
+    /// Was klein zu sehen war, als die Notch aufging (ordnet die geteilte Seite wie die kleine Anzeige)
+    private var geoeffnetMit: OpenSource?
 
     /// Zeigt diese Funktion gerade etwas Lebendiges (das, was auch klein in der Notch stünde)?
     private func laeuftGerade(_ q: OpenSource) -> Bool {
@@ -939,6 +949,7 @@ final class NotchModel: ObservableObject {
         guard on != wantsExpanded, !on || (hasExpandedContent && !gesperrt) else { return }
         if on {
             openSource = sourceForOpening()
+            geoeffnetMit = openSource
             // Laufen zwei Funktionen und gehört die gezeigte dazu: mit der geteilten Seite aufgehen
             if let p = paar, openSource == p.links || openSource == p.rechts { openSource = .paar }
             seitenAnker = openSource

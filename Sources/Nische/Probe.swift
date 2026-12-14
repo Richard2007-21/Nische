@@ -165,7 +165,7 @@ enum Probe {
             case "leeren": a.leeren()
             case "waehlen": if let n = Int(rest), a.objekte.indices.contains(n) { a.auswaehlen(a.objekte[n].id) }
             default:
-                Probe.log("ablage stand objekte=\(a.objekte.map(\.name)) auswahl=\(a.auswahl.count) aktionen=\(a.sichtbareAktionen.map(\.titel)) seiten=\(model.seiten) aktuell=\(model.aktuelleSeite) form=\(model.shown)")
+                Probe.log("ablage stand objekte=\(a.objekte.map(\.name)) auswahl=\(a.auswahl.count) aktionen=\(a.sichtbareAktionen.map(\.titel)) seiten=\(model.seiten) paar=\(model.paar.map { "\($0.links)|\($0.rechts)" } ?? "–") aktuell=\(model.aktuelleSeite) form=\(model.shown)")
             }
         // Chat öffnen wie mit einem Klick auf die Zeile in der KI-Ansicht („ki:oeffnen:<Chat-ID>“)
         case "ki":
