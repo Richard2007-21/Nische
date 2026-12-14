@@ -607,6 +607,7 @@ private struct GeneralPane: View {
     @AppStorage(Pref.outlineMode) var outline = "auto"
     @AppStorage(Pref.seitenWechsel) var seitenWechsel = "vertikal"
     @AppStorage(Pref.zweiNebeneinander) var zweiNebeneinander = true
+    @AppStorage(Pref.oeffnenDritteln) var oeffnenDritteln = "beides"
     @AppStorage(Pref.hideInFullscreen) var hideInFullscreen = true
     @AppStorage(Pref.hideFromCapture) var hideFromCapture = false
     @AppStorage(Pref.swipeToDismiss) var swipeDismiss = true
@@ -662,6 +663,12 @@ private struct GeneralPane: View {
                 ToggleRow(L("Zwei Funktionen nebeneinander"),
                           info: L("Laufen zwei Funktionen gerade (etwa Musik spielt und eine KI arbeitet), zeigt die offene Notch zuerst beide nebeneinander in einer kleinen Ansicht. Mit Wischen, Tab oder einem Klick auf eine Hälfte kommt jede groß."),
                           isOn: $zweiNebeneinander)
+                if zweiNebeneinander {
+                    PickerRow(L("Beim Öffnen"),
+                              info: L("Laufen zwei Funktionen, entscheidet die Stelle, an der du die Notch öffnest: links die linke Funktion groß, rechts die rechte groß, in der Mitte beide nebeneinander. „Links und rechts“ teilt nur in zwei Hälften, „Geteilt“ zeigt immer beide."),
+                              selection: $oeffnenDritteln,
+                              options: [("beides", L("Beides")), ("seiten", L("Links und rechts")), ("geteilt", L("Geteilt"))])
+                }
                 ToggleRow(L("Beim Darüberfahren öffnen"), isOn: $expandOnHover)
                 if expandOnHover {
                     SliderRow(L("Verzögerung"), value: $hoverDuration, range: 0...1, step: 0.1, format: seconds)

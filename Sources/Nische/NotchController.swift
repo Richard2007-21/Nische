@@ -134,6 +134,13 @@ final class NotchController {
         // Probelauf: Wischen auf dem Trackpad nachstellen („wisch:dx:dy“), ohne die Maus zu bewegen
         Probe.wischen = { [weak self] dx, dy in self?.probeWisch(dx: dx, dy: dy) }
         Probe.ziehEbene = { [weak self] an in self?.ziehEbene(an) }
+        // Dritteln beim Öffnen: Wo steht der Zeiger in der kleinen Notch (0 links … 1 rechts)?
+        NotchModel.zeigerAnteil = { [weak self] in
+            guard let self, !Probe.active else { return nil }
+            let r = self.activeRect, m = NSEvent.mouseLocation
+            guard r.width > 0, m.x >= r.minX - 20, m.x <= r.maxX + 20, m.y >= r.minY - 30 else { return nil }
+            return min(1, max(0, (m.x - r.minX) / r.width))
+        }
         Ablage.shared.beiRausziehen = { [weak self] in self?.rausziehen() }
         panel.contentView = hosting
         layout()

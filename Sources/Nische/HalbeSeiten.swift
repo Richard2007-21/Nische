@@ -21,21 +21,27 @@ struct GeteilteSeite: View {
     let rechts: NotchModel.OpenSource
 
     var body: some View {
-        HStack(spacing: 0) {
-            haelfte(links, .links)
-            // Trennstrich wie beim Vorbild: beginnt unter der Kamera und endet vor dem unteren Rand
-            Rectangle()
-                .fill(Color(white: 0.16))
-                .frame(width: 1)
-                .padding(.top, model.notchSize.height + 14)
-                .padding(.bottom, 18)
-            haelfte(rechts, .rechts)
+        // Beide Hälften genau gleich breit, der Strich immer genau in der Mitte (Richard 14.12.2026: ein langer
+        // Titel links schob ihn sonst nach rechts)
+        GeometryReader { g in
+            let breite = max(0, (g.size.width - 1) / 2)
+            HStack(spacing: 0) {
+                haelfte(links, .links).frame(width: breite)
+                // Trennstrich wie beim Vorbild: beginnt unter der Kamera und endet vor dem unteren Rand
+                Rectangle()
+                    .fill(Color(white: 0.16))
+                    .frame(width: 1)
+                    .padding(.top, model.notchSize.height + 14)
+                    .padding(.bottom, 18)
+                haelfte(rechts, .rechts).frame(width: breite)
+            }
         }
     }
 
     private func haelfte(_ q: NotchModel.OpenSource, _ h: Haelfte) -> some View {
         HalbeSeite(model: model, quelle: q, haelfte: h)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: h.ecke)
+            .clipped()
             .contentShape(Rectangle())
             .onTapGesture { model.zeigeVoll(q) }
             .help(L("Groß zeigen"))

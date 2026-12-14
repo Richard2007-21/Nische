@@ -816,6 +816,20 @@ final class NotchModel: ObservableObject {
         return (l[0], l[1])
     }
 
+    /// Liefert NotchController: Wo steht der Zeiger waagerecht in der (kleinen) Notch? 0 = linker Rand, 1 = rechter
+    /// Rand; nil, wenn er nicht über ihr steht
+    static var zeigerAnteil: (() -> CGFloat?)?
+
+    /// Dritteln (Richard 14.12.2026): Von links geöffnet die linke Funktion groß, von rechts die rechte, aus der
+    /// Mitte die geteilte Seite. „Links und rechts“ teilt nur in zwei Hälften, „Geteilt“ zeigt immer beide.
+    private func gedrittelt(_ p: (links: OpenSource, rechts: OpenSource)) -> OpenSource {
+        let modus = Pref.string(Pref.oeffnenDritteln)
+        if modus == "geteilt" { return .paar }
+        guard let x = Self.zeigerAnteil?() else { return modus == "seiten" ? openSource : .paar }
+        if modus == "seiten" { return x < 0.5 ? p.links : p.rechts }
+        return x < 1.0 / 3 ? p.links : x > 2.0 / 3 ? p.rechts : .paar
+    }
+
     /// Was klein zu sehen war, als die Notch aufging (ordnet die geteilte Seite wie die kleine Anzeige)
     private var geoeffnetMit: OpenSource?
 
@@ -987,8 +1001,9 @@ final class NotchModel: ObservableObject {
             schliessZug = 0
             openSource = sourceForOpening()
             geoeffnetMit = openSource
-            // Laufen zwei Funktionen und gehört die gezeigte dazu: mit der geteilten Seite aufgehen
-            if let p = paar, openSource == p.links || openSource == p.rechts { openSource = .paar }
+            // Laufen zwei Funktionen und gehört die gezeigte dazu: je nachdem, wo man öffnet, die linke, die rechte
+            // oder die geteilte Seite (Allgemein → Beim Öffnen)
+            if let p = paar, openSource == p.links || openSource == p.rechts { openSource = gedrittelt(p) }
             seitenAnker = openSource
         } else {
             // „Zuletzt benutzt“: was zuletzt offen war, steht beim nächsten Mal vorn
