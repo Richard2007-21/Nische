@@ -58,33 +58,51 @@ Nische braucht macOS 26 oder neuer und einen Mac mit Apple Silicon. Hat der Bild
 
 Beim ersten Start fragt Nische nach den Freigaben, die es für die jeweilige Funktion braucht (Bedienungshilfen für die Tasten, Kalender, Mikrofon für das Diktat). Danach hält sich Nische selbst aktuell: Es sucht alle paar Stunden nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Abschalten kannst du das in Einstellungen → Über Nische.
 
-## Animationen
+## Funktionen
 
 Alle Animationen sind echte Bildschirmaufnahmen; aufgenommen wurden nur das Hintergrundbild und Nische, ohne Menüleiste.
 
-**Diktat, Fokus und Downloads**
+### Kalender
 
-<p align="center">
-  <img src="docs/animationen/meldungen.gif" width="720" alt="Die Notch beim Diktat mit Mikrofon und Pegel, danach meldet sie den Fokus und einen Download mit Ring und Haken">
-</p>
-
-**Kalender**
+Kurz vor einem Termin meldet sich die Notch, und solange er läuft, zeigt sie, wie viel Zeit noch bleibt. Was links und rechts steht, wählst du selbst: Name, Uhrzeit, Restzeit oder ein Ring. Geöffnet siehst du deinen Tag mit den nächsten Terminen, an freien Tagen das Wetter. Auf Wunsch sagt Nische dir auch, wann du losmusst, mit Fahrzeit und Puffer.
 
 <p align="center">
   <img src="docs/animationen/kalender.gif" width="720" alt="Die Notch zeigt einen Termin mit Restzeit und öffnet sich zur Tagesübersicht">
 </p>
 
-**KI-Status**
+### KI-Status
+
+Arbeitet deine KI in T3 Code oder Claude Code, zeigen drei Punkte in der Notch, ob sie gerade denkt, ein Werkzeug benutzt, auf dich wartet oder fertig ist. Geöffnet stehen alle Chats mit Modell und Zustand, dazu dein Sitzungs- und Wochenlimit. Läuft nebenbei Musik oder ein Timer, zeigt die Notch beides gleichzeitig.
 
 <p align="center">
   <img src="docs/animationen/ki.gif" width="720" alt="Die Notch zeigt, dass eine KI arbeitet und fertig ist, und öffnet sich zur Liste der Chats mit Sitzungs- und Wochenlimit">
 </p>
 
-**Timer**
+### Timer
+
+Die Dauer stellst du am Lineal ein, dann zählt die Notch herunter: links eine Uhr, die zeigt, wie weit der Timer ist, rechts die Restzeit, auf Wunsch nur in Minuten. Am Ende klingelt sie mit einem Ton deiner Wahl oder hält stattdessen die Musik an. Für längeres Arbeiten gibt es einen Pomodoro-Timer mit Pausen und Sitzungen.
 
 <p align="center">
   <img src="docs/animationen/timer.gif" width="720" alt="Am Lineal wird ein Timer gestellt und gestartet, die Notch zählt herunter und klingelt am Ende">
 </p>
+
+### Und noch vieles mehr
+
+<p align="center">
+  <img src="docs/animationen/meldungen.gif" width="720" alt="Die Notch beim Diktat mit Mikrofon und Pegel, danach meldet sie den Fokus und einen Download mit Ring und Haken">
+</p>
+
+* **Diktat:** Taste drücken, sprechen, der Text steht am Cursor. Die Erkennung läuft ganz auf deinem Mac, auf Wunsch geht der Text direkt an deine KI.
+* **Lautstärke und Helligkeit:** eine schlanke Anzeige in der Notch statt der großen von macOS mitten im Bild.
+* **Akku und Kopfhörer:** Laden, schwacher Akku und Stromsparmodus, verbundene AirPods mit ihrem Akkustand.
+* **Fokus:** Symbol und Name, sobald du einen Fokus ein- oder ausschaltest.
+* **Downloads:** ein Ring, der sich füllt, wie bei AirDrop auf dem iPhone; ein Klick zeigt die Datei im Finder.
+* **Ablage:** Dateien auf die Notch ziehen, dort sammeln, teilen, per AirDrop senden oder in Ordner legen.
+* **Zwei Funktionen nebeneinander:** Laufen zwei Dinge gleichzeitig, zeigt die Notch beide, klein wie geöffnet.
+* **Sperrbildschirm und Zwischenablage:** Töne beim Sperren, kurzer Hinweis beim Kopieren.
+* **Plugins:** Erweitere die Notch selbst, zum Beispiel mit Spielständen oder einer Stundenuhr. Eine Anleitung für eine KI liegt bei.
+
+Alles lässt sich in den Einstellungen an- und ausschalten und anpassen.
 
 <p align="center">
   <img src="docs/bilder/einstellungen.jpg" width="70%" alt="Das Einstellungsfenster auf der Seite „Allgemein“">

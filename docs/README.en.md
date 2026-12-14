@@ -61,33 +61,51 @@ Nische needs macOS 26 or later and a Mac with Apple Silicon. If the display has 
 
 On first launch Nische asks for the permissions each feature needs (Accessibility for the keys, Calendar, Microphone for dictation). After that Nische keeps itself up to date: it looks for a new version every few hours and installs it while the Mac isn’t being used. You can turn this off in Settings → About Nische.
 
-## Animations
+## Features
 
 All animations are real screen recordings; only the wallpaper and Nische were recorded, without the menu bar.
 
-**Dictation, Focus and downloads**
+### Calendar
 
-<p align="center">
-  <img src="animationen/meldungen.gif" width="720" alt="The notch during dictation with microphone and level, then it shows the Focus and a download with ring and checkmark">
-</p>
-
-**Calendar**
+Shortly before an event the notch lets you know, and while it runs it shows how much time is left. You choose what appears on the left and right: name, time, time left or a ring. Opened, you see your day with the next events, and the weather on free days. If you like, Nische also tells you when it's time to leave, with travel time and a buffer.
 
 <p align="center">
   <img src="animationen/kalender.gif" width="720" alt="The notch shows an event with the time left and opens into the day overview">
 </p>
 
-**AI status**
+### AI status
+
+While your AI works in T3 Code or Claude Code, three dots in the notch show whether it is thinking, using a tool, waiting for you or done. Opened, you see all chats with model and state, plus your session and weekly limit. If music or a timer runs at the same time, the notch shows both.
 
 <p align="center">
   <img src="animationen/ki.gif" width="720" alt="The notch shows that an AI is working and done, and opens into the list of chats with session and weekly limit">
 </p>
 
-**Timer**
+### Timer
+
+Set the duration on the ruler, then the notch counts down: on the left a clock that shows how far along the timer is, on the right the time left, in minutes only if you prefer. At the end it rings with a sound of your choice, or pauses your music instead. For longer work there is a Pomodoro timer with breaks and sessions.
 
 <p align="center">
   <img src="animationen/timer.gif" width="720" alt="A timer is set on the ruler and started, the notch counts down and rings at the end">
 </p>
+
+### And much more
+
+<p align="center">
+  <img src="animationen/meldungen.gif" width="720" alt="The notch during dictation with microphone and level, then it shows the Focus and a download with ring and checkmark">
+</p>
+
+* **Dictation:** press a key, speak, and the text appears at the cursor. Recognition runs entirely on your Mac; if you like, the text goes straight to your AI.
+* **Volume and brightness:** a slim display in the notch instead of the large one macOS puts in the middle of the screen.
+* **Battery and headphones:** charging, low battery and Low Power Mode, connected AirPods with their battery level.
+* **Focus:** icon and name whenever you turn a Focus on or off.
+* **Downloads:** a ring that fills up, like AirDrop on the iPhone; one click shows the file in Finder.
+* **Shelf:** drag files onto the notch, collect them there, share them, send them with AirDrop or move them into folders.
+* **Two features side by side:** when two things run at once, the notch shows both, small and opened.
+* **Lock screen and clipboard:** sounds when locking, a short note when copying.
+* **Plugins:** extend the notch yourself, for example with live scores or a lesson timer. A guide for an AI is included.
+
+Everything can be turned on, off and adjusted in Settings.
 
 <p align="center">
   <img src="bilder/einstellungen.jpg" width="70%" alt="The Settings window on the General page">
