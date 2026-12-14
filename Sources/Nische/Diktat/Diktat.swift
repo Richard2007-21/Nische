@@ -296,11 +296,12 @@ final class Diktat: ObservableObject {
     // MARK: Text ausgeben
 
     func ausgeben(_ erkannt: String, mitLeerzeichen: Bool = true) {
-        let text = erkannt + (mitLeerzeichen && Pref.bool(Pref.diktatLeerzeichen) ? " " : "")
+        let text = erkannt
         let pb = NSPasteboard.general
         // Nur kopieren, wenn so eingestellt oder wenn es kein Textfeld gibt (im Finder würde ⌘V sonst eine
         // Textdatei anlegen, Richard 07.12.2026). Die Notch zeigt dann kurz „kopiert“.
-        if Pref.string(Pref.diktatAusgabe) == "kopieren" || !Self.textfeldVorne() {
+        let ausgabe = Pref.string(Pref.diktatAusgabe)
+        if ausgabe == "kopieren" || !Self.textfeldVorne() {
             ZwischenablageWaechter.stumm(1)
             pb.clearContents()
             pb.setString(text, forType: .string)
@@ -322,7 +323,8 @@ final class Diktat: ObservableObject {
         // ⌘ drücken, V drücken und loslassen, ⌘ loslassen. Ein einzelnes V mit ⌘-Markierung übersehen manche Apps
         // (Electron, Browser), und noch gehaltene Sondertasten (fn, ⌃, ⌥) würden sonst mitgeschickt.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { Self.befehlV() }
-        guard Pref.bool(Pref.diktatZwischenablage) else { return }
+        // „Einfügen und kopieren“ (Richard 14.12.2026): Der Text bleibt danach in der Zwischenablage
+        guard ausgabe != "beides", Pref.bool(Pref.diktatZwischenablage) else { return }
         // Erst nach 1,5 s zurücklegen: Langsame Apps lesen die Zwischenablage spät und setzten sonst den alten Text ein
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             // Nur zurücklegen, wenn inzwischen nichts anderes kopiert wurde
@@ -403,7 +405,7 @@ final class DiktatVerlauf: ObservableObject {
 
     func neu(text: String, dauer: Double, modell: String) {
         eintraege.insert(Eintrag(zeit: Date(), text: text, dauer: dauer, modell: modell), at: 0)
-        let grenze = max(1, Int(Pref.double(Pref.diktatVerlaufGrenze)))
+        let grenze = 50 // immer die letzten 50 (Einstellung entfernt, 14.12.2026)
         if eintraege.count > grenze { eintraege.removeLast(eintraege.count - grenze) }
         sichern()
     }

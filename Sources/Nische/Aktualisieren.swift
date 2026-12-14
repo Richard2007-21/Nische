@@ -22,6 +22,14 @@ final class NischeUpdate: ObservableObject {
         /// Neuere Commits auf GitHub: Anzahl und der neueste (Kurzname, Betreff, Autor)
         case neu(anzahl: Int, commit: String, betreff: String, autor: String)
         case fehler(String)
+
+        /// Es gibt etwas Neues (Release oder Commits)
+        var istNeu: Bool {
+            switch self {
+            case .neu, .neueVersion: true
+            default: false
+            }
+        }
     }
 
     @Published private(set) var zustand = Zustand.unbekannt
@@ -45,21 +53,26 @@ final class NischeUpdate: ObservableObject {
     nonisolated static let zweig = "main"
     private var basis: String { commit.hasSuffix("+") ? String(commit.dropLast()) : commit }
 
-    func suchen() {
+    func suchen() { suchen(still: false) }
+
+    /// `still`: ohne Zutun gesucht (Takt); ein Fehler wird dann nicht gezeigt, neue Änderungen werden bei Ruhe geholt
+    private func suchen(still: Bool) {
         guard zustand != .sucht, zustand != .baut else { return }
-        if ausRelease { return releaseSuchen(still: false) }
+        if ausRelease { return releaseSuchen(still: still) }
         guard let quelle, !basis.isEmpty else {
-            zustand = .fehler(L("Diese Version weiß nicht, woher sie stammt. Einmal mit build.sh neu bauen."))
+            if !still { zustand = .fehler(L("Diese Version weiß nicht, woher sie stammt. Einmal mit build.sh neu bauen.")) }
             return
         }
+        let vorher = zustand
         zustand = .sucht
         let b = basis
         Task.detached {
             let (ergebnis, offen) = Self.pruefen(quelle, basis: b)
             await MainActor.run {
-                self.zustand = ergebnis
+                if still, case .fehler = ergebnis { self.zustand = vorher } else { self.zustand = ergebnis }
                 self.nichtHochgeladen = offen
-                Probe.logAnywhere("update: " + "Suche: \(ergebnis), nicht hochgeladen: \(offen)")
+                Probe.logAnywhere("update: " + "Suche\(still ? " (still)" : ""): \(ergebnis), nicht hochgeladen: \(offen)")
+                if still, case .neu = ergebnis { self.beiRuheInstallieren() }
             }
         }
     }
@@ -182,14 +195,17 @@ final class NischeUpdate: ObservableObject {
     nonisolated static let alteFassung = ".Nische-Alt.app"
     nonisolated static let neueFassung = ".Nische-Update.app"
 
-    /// Beim Start (nur aus der DMG): Reste eines Updates wegräumen, kurz danach und alle sechs Stunden suchen
+    /// Beim Start: Reste eines Updates wegräumen (nur DMG), kurz danach und alle sechs Stunden suchen.
+    /// Auch selbst gebaute Fassungen (aus dem Projektordner) aktualisieren sich jetzt von selbst (Richard 14.12.2026).
     func start() {
-        guard ausRelease, takt == nil else { return }
-        let ordner = Bundle.main.bundleURL.deletingLastPathComponent()
-        // Erst nach einer Minute: Stürzt die neue Fassung gleich ab, liegt die alte noch daneben
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 60) {
-            for name in [Self.alteFassung, Self.neueFassung] {
-                try? FileManager.default.removeItem(at: ordner.appendingPathComponent(name))
+        guard takt == nil, ausRelease || quelle != nil else { return }
+        if ausRelease {
+            let ordner = Bundle.main.bundleURL.deletingLastPathComponent()
+            // Erst nach einer Minute: Stürzt die neue Fassung gleich ab, liegt die alte noch daneben
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 60) {
+                for name in [Self.alteFassung, Self.neueFassung] {
+                    try? FileManager.default.removeItem(at: ordner.appendingPathComponent(name))
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.vonSelbstSuchen() }
@@ -203,7 +219,7 @@ final class NischeUpdate: ObservableObject {
 
     private func vonSelbstSuchen() {
         guard Pref.bool(Pref.autoUpdate), zustand != .sucht, zustand != .baut else { return }
-        releaseSuchen(still: true)
+        suchen(still: true)
     }
 
     /// `still`: ohne Zutun gesucht; ein Fehler (kein Netz) wird dann nicht gezeigt
@@ -268,7 +284,7 @@ final class NischeUpdate: ObservableObject {
         guard ruheTakt == nil else { return }
         let t = Timer(timeInterval: 60, repeats: true) { [weak self] t in
             MainActor.assumeIsolated {
-                guard let self, case .neueVersion = self.zustand, Pref.bool(Pref.autoUpdate) else {
+                guard let self, self.zustand.istNeu, Pref.bool(Pref.autoUpdate) else {
                     t.invalidate()
                     self?.ruheTakt = nil
                     return
@@ -278,7 +294,7 @@ final class NischeUpdate: ObservableObject {
                       Diktat.shared.zustand == .ruhe, !(AppDelegate.shared?.einstellungenOffen ?? false) else { return }
                 t.invalidate()
                 self.ruheTakt = nil
-                self.releaseInstallieren(still: true)
+                if self.ausRelease { self.releaseInstallieren(still: true) } else { self.aktualisieren() }
             }
         }
         t.tolerance = 10
@@ -498,11 +514,12 @@ struct UeberPane: View {
                 .padding(.horizontal, SettingsTheme.rowPadding)
                 .padding(.vertical, 12)
                 SettingsRow(L("Updates")) { knopf.fixedSize() }
-                if update.ausRelease {
-                    ToggleRow(L("Automatisch aktualisieren"),
-                              info: L("Nische sucht alle paar Stunden auf GitHub nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Dabei startet Nische kurz neu."),
-                              isOn: $autoUpdate)
-                }
+                // Immer sichtbar, auch bei selbst gebauten Fassungen (Richard 14.12.2026)
+                ToggleRow(L("Automatisch aktualisieren"),
+                          info: update.ausRelease
+                            ? L("Nische sucht alle paar Stunden auf GitHub nach einer neuen Version und installiert sie, wenn der Mac gerade nicht benutzt wird. Dabei startet Nische kurz neu.")
+                            : L("Nische sucht alle paar Stunden auf GitHub nach neuen Änderungen, holt sie und baut sich neu, wenn der Mac gerade nicht benutzt wird. Dabei startet Nische kurz neu."),
+                          isOn: $autoUpdate)
                 ToggleRow(L("Diagnoseprotokoll"),
                           info: L("Standardmäßig aus. Hält ausführlich fest, was in Nische passiert, um Fehler zu finden. Bleibt auf diesem Mac, bis du es sicherst."),
                           isOn: diagnose)

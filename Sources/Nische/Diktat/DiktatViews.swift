@@ -134,10 +134,8 @@ struct DiktatPane: View {
     @AppStorage(Pref.diktatModus) var modus = "beides"
     @AppStorage(Pref.diktatSprache) var sprache = "auto"
     @AppStorage(Pref.diktatAusgabe) var ausgabe = "einfuegen"
-    @AppStorage(Pref.diktatLeerzeichen) var leerzeichen = false
     @AppStorage(Pref.diktatZwischenablage) var zwischenablage = true
     @AppStorage(Pref.diktatStumm) var stumm = true
-    @AppStorage(Pref.diktatVerlaufGrenze) var grenze = 50.0
     @AppStorage(Pref.diktatFarbe) var farbe = "weiss"
     @ObservedObject var modelle = DiktatModelle.shared
     @ObservedObject var verlauf = DiktatVerlauf.shared
@@ -172,8 +170,7 @@ struct DiktatPane: View {
             if an {
                 SettingsSection(L("Text")) {
                     PickerRow(L("Sprache"), selection: $sprache, options: Self.sprachen, menu: true)
-                    PickerRow(L("Ausgabe"), selection: $ausgabe, options: [("einfuegen", L("Am Cursor einfügen")), ("kopieren", L("Nur kopieren"))], menu: true)
-                    ToggleRow(L("Leerzeichen anhängen"), isOn: $leerzeichen)
+                    PickerRow(L("Ausgabe"), selection: $ausgabe, options: [("einfuegen", L("Am Cursor einfügen")), ("kopieren", L("Nur kopieren")), ("beides", L("Einfügen und kopieren"))], menu: true)
                     if ausgabe == "einfuegen" {
                         ToggleRow(L("Zwischenablage danach zurücklegen"), isOn: $zwischenablage)
                     }
@@ -183,6 +180,8 @@ struct DiktatPane: View {
                                 info: L("Die Modelle laufen ganz auf diesem Mac. Was schon im Hugging-Face-Zwischenspeicher liegt, benutzt Nische mit.")) {
                     // Nur fünf, ohne „Weitere Modelle“ (Richard 11.12.2026)
                     ForEach(beste) { m in DiktatModellZeile(modell: m, modelle: modelle) }
+                    // Wieder da (Richard 14.12.2026): ein Modell, das nicht in der Liste steht
+                    DiktatEigenesModellZeile(modelle: modelle)
                 }
 
                 SettingsSection(L("Verlauf", schluessel: "Verlauf (Liste)"), trailing: {
@@ -198,7 +197,6 @@ struct DiktatPane: View {
                     } else {
                         ForEach(verlauf.eintraege) { e in DiktatVerlaufZeile(eintrag: e, verlauf: verlauf) }
                     }
-                    SliderRow(L("Einträge behalten"), value: $grenze, range: 10...200, step: 10) { "\(Int($0))" }
                 }
             }
         }
@@ -214,11 +212,48 @@ struct DiktatPane: View {
         _ = modelle.stand
         var liste = modelle.alle.filter { modelle.gewaehlt?.id == $0.id }
         liste += modelle.alle.filter { modelle.fortschritt[$0.id] != nil && !liste.contains($0) }
+        // Eigene Modelle stehen immer in der Liste
+        liste += modelle.alle.filter { $0.eigen && !liste.contains($0) }
         for id in Self.besteIDs where liste.count < 5 {
             if let m = modelle.alle.first(where: { $0.id == id }), !liste.contains(m) { liste.append(m) }
         }
         for m in modelle.alle where liste.count < 5 && m.kannDeutsch && m.empfohlen && !liste.contains(m) { liste.append(m) }
         return liste
+    }
+}
+
+/// „Eigenes Modell“: Link zu einer GGUF-Datei einfügen und laden. Das Modell steht danach in der Liste.
+private struct DiktatEigenesModellZeile: View {
+    @ObservedObject var modelle: DiktatModelle
+    @State private var link = ""
+    @State private var fehler: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(L("Eigenes Modell")).font(.system(size: 13.5))
+                InfoButton(L("Lädt ein Sprachmodell, das nicht in der Liste steht. Füge den Link zu einer GGUF-Datei ein, die zur Engine transcribe.cpp passt (zum Beispiel von Hugging Face, Sammlung „handy-computer“). Nach dem Laden prüft Nische, ob sich das Modell öffnen lässt; es steht dann in der Liste."))
+            }
+            HStack(spacing: 8) {
+                TextField("https://huggingface.co/…/modell.gguf", text: $link)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .onSubmit(laden)
+                Button(L("Laden", schluessel: "Laden (Modell)"), action: laden)
+                    .buttonStyle(KlackButtonStyle())
+                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let fehler {
+                Text(fehler).font(.system(size: 11)).foregroundStyle(.red)
+            }
+        }
+        .padding(.horizontal, SettingsTheme.rowPadding)
+        .padding(.vertical, 9)
+    }
+
+    private func laden() {
+        fehler = modelle.eigenesLaden(link)
+        if fehler == nil { link = "" }
     }
 }
 

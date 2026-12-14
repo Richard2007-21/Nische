@@ -132,7 +132,8 @@ final class BatteryWatcher {
     }
 
     private func powerModeChanged() {
-        guard Pref.bool(Pref.enableBattery), Pref.bool(Pref.notifyOnLowPowerMode) else { return }
+        // Stromsparmodus meldet sie immer, wenn Akku an ist (Einstellung entfernt, Richard 14.12.2026)
+        guard Pref.bool(Pref.enableBattery) else { return }
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         let level = Self.read()?.level ?? 0
         onNotice?(Notice(symbol: on ? "bolt.badge.automatic.fill" : "bolt.fill", label: on ? L("Stromsparmodus") : L("Stromsparmodus aus"),

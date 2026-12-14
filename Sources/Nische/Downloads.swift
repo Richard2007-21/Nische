@@ -95,18 +95,22 @@ final class DownloadWaechter: ObservableObject {
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
     }
 
-    /// Die in den Einstellungen gewählten Ordner (Richard 11.12.2026: „selber einen Ordner auswählen“).
-    /// Nichts gewählt oder alles entfernt: der Ordner Downloads.
-    static var gewaehlteOrdner: [URL] {
-        let l = (UserDefaults.standard.stringArray(forKey: Pref.downloadOrdner) ?? [])
-            .filter { !$0.isEmpty }.map { URL(fileURLWithPath: $0) }
-        return l.isEmpty ? [standardOrdner] : l
+    /// Der Ordner Downloads gilt immer, dazu die in den Einstellungen hinzugefügten (Richard 14.12.2026: der
+    /// Downloads-Eintrag mit grauem „Entfernen“ in der Liste ist weg)
+    static var gewaehlteOrdner: [URL] { [standardOrdner] + eigeneOrdner }
+
+    /// Nur die selbst hinzugefügten Ordner (ohne Downloads)
+    static var eigeneOrdner: [URL] {
+        let standard = standardOrdner.standardizedFileURL.path
+        return (UserDefaults.standard.stringArray(forKey: Pref.downloadOrdner) ?? [])
+            .filter { !$0.isEmpty && $0 != standard }.map { URL(fileURLWithPath: $0) }
     }
 
+    /// Setzt die eigenen Ordner (Downloads zählt ohnehin)
     static func ordnerSetzen(_ l: [URL]) {
-        var gesehen = Set<String>()
+        var gesehen = Set<String>([standardOrdner.standardizedFileURL.path])
         let pfade = l.map(\.standardizedFileURL.path).filter { gesehen.insert($0).inserted }
-        if pfade.isEmpty || pfade == [standardOrdner.standardizedFileURL.path] {
+        if pfade.isEmpty {
             UserDefaults.standard.removeObject(forKey: Pref.downloadOrdner)
         } else {
             UserDefaults.standard.set(pfade, forKey: Pref.downloadOrdner)

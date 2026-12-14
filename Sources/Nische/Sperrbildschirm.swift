@@ -67,13 +67,12 @@ final class Sperrbildschirm {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.vollbildPruefen?() }
         guard Pref.bool(Pref.enableLockScreen) else { return }
         if Pref.bool(Pref.unlockSound) { SperrTon.entsperren() }
-        guard Pref.bool(Pref.lockIcon) else { return }
         zeigeSchloss(offen: true)
     }
 
     /// Geschlossen bleibt das Schloss, solange gesperrt ist; offen nur kurz
     func zeigeSchloss(offen: Bool) {
-        guard let model, Pref.bool(Pref.lockIcon) else { return }
+        guard let model else { return }
         let n = Notice(symbol: offen ? "lock.open.fill" : "lock.fill", label: "", trailing: .none, id: schlossID, schloss: true)
         withAnimation(.spring(duration: 0.35, bounce: 0.3)) {
             model.showNotice(n, duration: offen ? 1.4 : 24 * 3600)

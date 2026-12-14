@@ -729,7 +729,7 @@ final class NotchController {
             let towardsOpen = !model.expanded && p > 0
             let towardsClose = model.expanded && p < 0
             // Zu und nach oben gewischt: aktuelle Aktivität wegwischen
-            if !model.expanded, dy < -40, Pref.bool(Pref.swipeToDismiss), model.shown.isCompact || model.shown == .peek {
+            if !model.expanded, dy < -40, model.shown.isCompact || model.shown == .peek {
                 scrollLocked = true
                 model.dismissCurrent()
                 return

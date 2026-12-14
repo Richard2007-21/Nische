@@ -446,7 +446,6 @@ final class KopfhoererWaechter {
             let schwach = Pref.bool(Pref.connectivityWarn) && (akku?.stand ?? 100) <= Int(Pref.double(Pref.connectivityThreshold))
             self.onNotice?(Self.meldung(name: name, akku: akku, schwach: schwach))
             self.gewarnt = schwach
-            if schwach, Pref.bool(Pref.connectivitySound) { NSSound(named: "Funk")?.play() }
         }
         startTimer()
     }
@@ -494,6 +493,5 @@ final class KopfhoererWaechter {
         guard Pref.bool(Pref.enableConnectivity), Pref.bool(Pref.connectivityWarn), !gewarnt else { return }
         gewarnt = true
         onNotice?(Self.meldung(name: name, akku: akku, schwach: true))
-        if Pref.bool(Pref.connectivitySound) { NSSound(named: "Funk")?.play() }
     }
 }

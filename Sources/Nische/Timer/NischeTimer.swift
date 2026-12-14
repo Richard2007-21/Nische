@@ -207,7 +207,7 @@ final class NischeTimer: ObservableObject {
     /// wenn er zu Ende ist, statt sich alle 1,4 s zu überlagern.
     static func klingeln(_ name: String = Pref.string(Pref.timerTon), wiederholung: Bool = false) {
         guard !name.isEmpty, name != tonStopp else { return }
-        let l = UserDefaults.standard.object(forKey: Pref.timerLautstaerke) as? Double ?? 1
+        let l = 1.0 // so laut wie das System (eigene Lautstärke entfernt, 14.12.2026)
         if name.hasPrefix(eigenerPraefix) {
             if wiederholung, eigener?.isPlaying == true { return }
             eigener?.stop()
@@ -290,7 +290,8 @@ final class NischeTimer: ObservableObject {
     }
 
     /// Restzeit, wie sie der Timer zeigt: je nach Einstellung von Timer bzw. Pomodoro mit oder ohne Sekunden
-    var nurMinuten: Bool { Pref.bool(pomodoro != nil ? Pref.pomodoroNurMinuten : Pref.timerNurMinuten) }
+    /// Gilt für Timer und Pomodoro (eigene Einstellung für Pomodoro entfernt, 14.12.2026)
+    var nurMinuten: Bool { Pref.bool(Pref.timerNurMinuten) }
     func restText(_ jetzt: Date = Date()) -> String {
         nurMinuten ? Self.minutenText(rest(jetzt)) : Self.text(rest(jetzt))
     }

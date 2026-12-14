@@ -16,15 +16,18 @@ enum KISlotArt: String, CaseIterable {
         case .nichts: L("Nichts")
         }
     }
-    static var links: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiLinks)) ?? .symbol }
-    static var rechts: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiRechts)) ?? .punkte }
+    /// Symbole und Modell nur links, Limits und Arbeitszeit nur rechts, die Ladeanimation auf beiden Seiten;
+    /// „Nichts“ gibt es nicht mehr (Richard 14.12.2026). Ein alter Wert außerhalb davon gilt als Voreinstellung.
+    static let linksErlaubt: [KISlotArt] = [.symbol, .anbieter, .modell, .punkte]
+    static let rechtsErlaubt: [KISlotArt] = [.punkte, .sitzung, .woche, .beide, .zeit]
+    static var links: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiLinks)).flatMap { linksErlaubt.contains($0) ? $0 : nil } ?? .symbol }
+    static var rechts: KISlotArt { KISlotArt(rawValue: Pref.string(Pref.aiRechts)).flatMap { rechtsErlaubt.contains($0) ? $0 : nil } ?? .punkte }
     /// Steht die KI nur auf einer Seite neben Timer, Musik, Plugin, Termin oder Download, zeigt sie, was
-    /// eingestellt ist (erst die rechte Seite, dann die linke), nur keine Prozente. Die kommen bloß, wenn auf
-    /// beiden Seiten Prozente (oder sonst nichts) eingestellt sind (Richard 14.12.2026).
+    /// eingestellt ist, nur keine Prozente (Richard 14.12.2026). Seit links nur Symbole, Modell oder die
+    /// Ladeanimation stehen können, ist das immer die linke Seite.
     static var partner: KISlotArt {
         let prozent: [KISlotArt] = [.sitzung, .woche, .beide]
-        let wahl = [rechts, links].filter { $0 != .nichts }
-        return wahl.first { !prozent.contains($0) } ?? wahl.first ?? .punkte
+        return [links, rechts].first { !prozent.contains($0) && $0 != .nichts } ?? .punkte
     }
 }
 

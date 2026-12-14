@@ -822,7 +822,6 @@ struct ExpandedMediaView: View {
     @ObservedObject var media: NowPlayingService
     /// Beobachtet, damit die Wellenform beim Umstellen sofort die neue Farbe zeigt
     @AppStorage(Pref.waveformColor) private var wellenFarbe = "artwork"
-    @AppStorage(Pref.titelZeichen) private var titelZeichen = "explicit"
     let track: Track
     let notch: CGSize
     /// Ruhezustand (siehe NotchModel.openIdle): Cover klein, aber nicht abgedunkelt
@@ -847,7 +846,7 @@ struct ExpandedMediaView: View {
                     .frame(width: 55.5, height: 44, alignment: .top)
                 // Schrift gemessen: Titel 13,8 pt mittelstark, darunter 13,4 pt in Grau (0,5)
                 VStack(alignment: .leading, spacing: -3.25) {
-                    TitelZeile(text: track.title, explicit: titelZeichen == "explicit" && track.explicit)
+                    TitelZeile(text: track.title, explicit: track.explicit)
                     Marquee(text: track.artist.isEmpty ? track.album : track.artist,
                             font: .system(size: 13.4), color: Color(white: 0.505))
                 }
@@ -918,9 +917,6 @@ struct ControlsRow: View {
                 // Läuft Apple Music, steht links immer der Stern (Favorit)
                 ControlButton(symbol: media.favorite == true ? "star.fill" : "star", size: 17, dim: media.favorite != true) { media.toggleFavorite() }
                     .offset(x: -130.5)
-            } else if let extra {
-                ControlButton(symbol: extra.symbol, size: 17, dim: true, action: extra.action)
-                    .offset(x: -130.5)
             }
             // Der eingebaute Lautsprecher trägt das MacBook mit Aussparung.
             // Nur Anzeige: Ein Menü zur Wahl der Ausgabe erschien verschwommen hinter dem Hof der Notch
@@ -953,16 +949,6 @@ struct ControlsRow: View {
         let f = NumberFormatter()
         f.locale = Sprache.locale; f.minimumFractionDigits = 0; f.maximumFractionDigits = 2
         return (f.string(from: NSNumber(value: r)) ?? "1") + "×"
-    }
-
-    /// Zusätzlicher Knopf links (zur Wahl: Mischen, Wiederholen, Kopieren)
-    private var extra: (symbol: String, action: () -> Void)? {
-        switch Pref.string(Pref.extraControl) {
-        case "shuffle": return ("shuffle", media.toggleShuffle)
-        case "repeat": return ("repeat", media.toggleRepeat)
-        case "copy": return ("link", media.copyTitle)
-        default: return nil
-        }
     }
 }
 

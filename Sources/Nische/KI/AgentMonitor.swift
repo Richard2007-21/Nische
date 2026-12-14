@@ -220,7 +220,7 @@ final class AgentMonitor: ObservableObject {
         reading = true
         nonisolated(unsafe) let daten = self.daten
         nonisolated(unsafe) let chatApps = self.chatApps
-        let withApps = Pref.bool(Pref.aiChatApps)
+        let withApps = true // alle Quellen immer an (Einstellung „Quellen“ entfernt, 14.12.2026)
         // T3-Chats haben keine Kennung mit Doppelpunkt: Ihr Protokoll nennt Limits und Modell
         let lead = self.lead
         let leadThread = lead.flatMap { $0.id.contains(":") ? nil : $0.id }

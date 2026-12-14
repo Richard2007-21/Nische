@@ -376,8 +376,8 @@ struct PluginPane: View {
     }
 
     @ViewBuilder private var liste: some View {
-        SettingsSection(note: L("Ein Plugin zeigt etwas links und rechts in der Notch, auf Wunsch eine Zeile darunter und mehr in der geöffneten Ansicht. Form und Bewegung der Notch bleiben, wie sie sind. Plugins kommen als Datei mit der Endung .nische (Doppelklick oder „Importieren“). Selbst bauen: unten die Anleitung für eine KI kopieren."),
-                        trailing: {
+        // Der lange Text darunter ist weg (Richard 14.12.2026)
+        SettingsSection(trailing: {
             HStack(spacing: 6) {
                 Button(L("Importieren …")) { PluginImport.waehlen() }.buttonStyle(KlackButtonStyle())
                 Button(L("Ordner")) { NSWorkspace.shared.open(PluginHost.ordner) }.buttonStyle(KlackButtonStyle())
@@ -396,8 +396,9 @@ struct PluginPane: View {
         }
         // Damit auch andere Plugins bauen können (Richard 13.12.2026): Anleitung und Referenz für eine KI
         SettingsSection(L("Selbst bauen")) {
+            // Kleiner, die Erklärung steckt im i (Richard 14.12.2026)
             SettingsRow(L("Anleitung für eine KI"),
-                        subtitle: L("Kopiert eine Anleitung samt Referenz. In einen Chat mit einer KI einfügen und darunter beschreiben, was das Plugin tun soll.")) {
+                        info: L("Kopiert eine Anleitung samt Referenz. In einen Chat mit einer KI einfügen und darunter beschreiben, was das Plugin tun soll.")) {
                 Button(kopiert ? L("Kopiert") : L("Kopieren")) {
                     guard let t = PluginAnleitung.text() else { return }
                     NSPasteboard.general.clearContents()

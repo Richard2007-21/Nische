@@ -80,7 +80,6 @@ final class CalendarService: ObservableObject {
     private var alle: [Item] = []
     private var angekuendigt: Set<String> = []
     private var begonnen: Set<String> = []
-    private var lastChime: Date?
     private var probe: Item?
 
     init() { Self.shared = self }
@@ -255,15 +254,13 @@ final class CalendarService: ObservableObject {
         tick()
     }
 
-    /// Jede Sekunde: Live-Aktivität, Vorschau, Ton, Gong, Zeit zu gehen
+    /// Jede Sekunde: Live-Aktivität, Vorschau, Ton, Zeit zu gehen
     private func tick() {
         let now = Date()
-        let cal = Calendar.current
         let an = authorized && Pref.bool(Pref.enableCalendar)
         let lead = Pref.double(Pref.timeBeforeEvent) * 60
-        let waehrendAus = Pref.bool(Pref.calendarDuringEventsOff)
         let bald = live.filter { $0.start > now && $0.start.timeIntervalSince(now) <= lead }
-        let laeuft = waehrendAus ? [] : live.filter { $0.start <= now && $0.end > now }
+        let laeuft = live.filter { $0.start <= now && $0.end > now }
         let neu = an ? (probe ?? bald.first ?? laeuft.last) : probe
         if neu != aktiv { aktiv = neu }
         let f = neu.map { "\($0.id)|\($0.start > now)|\(TerminSlot.restText($0, now).count)|\(Pref.string(Pref.calendarLinks))|\(Pref.string(Pref.calendarRechts))" } ?? ""
@@ -280,15 +277,6 @@ final class CalendarService: ObservableObject {
                 if Pref.bool(Pref.calendarSound) { KalenderTon.termin() }
             }
             Losgehen.shared.pruefen(alle)
-        }
-        // Stündlicher Gong zur vollen Stunde
-        // Gemerkt wird der Beginn der Stunde, nicht nur ihre Zahl: sonst fiel der Gong aus, wenn der letzte zur
-        // selben Stunde eines anderen Tags war
-        let stunde = cal.dateInterval(of: .hour, for: now)?.start
-        if Pref.bool(Pref.enableCalendar), Pref.bool(Pref.hourlyChime), cal.component(.minute, from: now) == 0,
-           cal.component(.second, from: now) < 5, lastChime != stunde {
-            lastChime = stunde
-            KalenderTon.gong()
         }
     }
 
@@ -521,8 +509,11 @@ enum KalenderSlot: String, CaseIterable {
         case .nichts: L("Nichts")
         }
     }
-    static var links: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarLinks)) ?? .name }
-    static var rechts: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarRechts)) ?? .rest }
+    /// Name oder Symbol nur links, Zeiten nur rechts; „Nichts“ geht auf beiden Seiten (Richard 14.12.2026)
+    static let linksErlaubt: [KalenderSlot] = [.name, .symbol, .nichts]
+    static let rechtsErlaubt: [KalenderSlot] = [.uhrzeit, .rest, .beides, .fortschritt, .nichts]
+    static var links: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarLinks)).flatMap { linksErlaubt.contains($0) ? $0 : nil } ?? .name }
+    static var rechts: KalenderSlot { KalenderSlot(rawValue: Pref.string(Pref.calendarRechts)).flatMap { rechtsErlaubt.contains($0) ? $0 : nil } ?? .rest }
     /// Steht rechts KI oder Musik (Doppelanzeige), zeigt links die gewählte linke Seite. Ist die nur ein Symbol
     /// oder leer, rückt die rechte nach links, damit die Zeit nicht verloren geht.
     static var mitPartner: KalenderSlot {
@@ -548,7 +539,7 @@ struct TerminCompactView: View {
         let partner = punkte != nil || media != nil
         HStack(spacing: 0) {
             if let e = calendar.aktiv {
-                TerminSlot(art: partner ? KalenderSlot.mitPartner : KalenderSlot(rawValue: links) ?? .name, termin: e)
+                TerminSlot(art: partner ? KalenderSlot.mitPartner : KalenderSlot.links, termin: e)
                     .padding(.leading, TerminSlot.rand)
                     .frame(width: wing, alignment: .leading)
                 Spacer(minLength: 0)
@@ -558,7 +549,7 @@ struct TerminCompactView: View {
                     } else if let media {
                         CoverKlein(media: media).transition(.unscharfBlenden)
                     } else {
-                        TerminSlot(art: KalenderSlot(rawValue: rechts) ?? .rest, termin: e).transition(.unscharfBlenden)
+                        TerminSlot(art: KalenderSlot.rechts, termin: e).transition(.unscharfBlenden)
                     }
                 }
                     .padding(.trailing, TerminSlot.rand)

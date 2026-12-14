@@ -235,7 +235,7 @@ final class NotchModel: ObservableObject {
         if Pref.bool(Pref.hideWhenSourceFront),
            NSWorkspace.shared.frontmostApplication?.bundleIdentifier == t.bundleID { return false }
         // Nach dem Pausieren bleibt die Anzeige noch die Ruhedauer lang stehen
-        return t.playing || Date().timeIntervalSince(media.lastPlaying) < Pref.double(Pref.idleDuration)
+        return t.playing || Date().timeIntervalSince(media.lastPlaying) < NotchModel.ruheDauer
     }
     var agentIndicator: AgentIndicator? { agents.indicator }
 
@@ -388,7 +388,7 @@ final class NotchModel: ObservableObject {
         if let a = agents.alert { alertContent = a }
         if let t = media.track, !t.playing {
             idleTimer?.cancel()
-            let left = Pref.double(Pref.idleDuration) - Date().timeIntervalSince(media.lastPlaying)
+            let left = NotchModel.ruheDauer - Date().timeIntervalSince(media.lastPlaying)
             if left > 0 {
                 let w = DispatchWorkItem { [weak self] in self?.update() }
                 idleTimer = w
@@ -499,7 +499,7 @@ final class NotchModel: ObservableObject {
 
     /// Neuer Titel: die Musik-Anzeige nennt ihn kurz, wenn das eingeschaltet ist.
     func trackChanged() {
-        guard Pref.bool(Pref.trackPeek), Pref.bool(Pref.trackPeekWechsel), !wantsExpanded else { return }
+        guard Pref.bool(Pref.trackPeek), !wantsExpanded else { return }
         trackPeekHide?.cancel()
         trackPeek = true
         let w = DispatchWorkItem { [weak self] in self?.trackPeek = false; self?.update() }
@@ -550,6 +550,8 @@ final class NotchModel: ObservableObject {
     // Der Körper ist mit HUD 369 pt breit, mit Musik 259 pt (Umriss am 03.12.2026 angepasst)
     var hudWing: CGFloat { 92 }
     var mediaWing: CGFloat { 37 }
+    /// So lange nach dem Pausieren bleibt die Musik zu sehen (fest, die Einstellung „Ruhedauer“ ist weg, 14.12.2026)
+    static let ruheDauer: TimeInterval = 3
     /// Steht die KI als zweite Anzeige daneben: so breit, dass ihre eingestellte Anzeige passt (KISlotArt.partner)
     var kiPartnerWing: CGFloat { max(mediaWing, KISlot.breite(.partner, agents) + 13) }
     /// Doppelanzeige: mit KI so breit wie ihre Anzeige braucht, mit Musik wie die Musik-Anzeige
@@ -683,7 +685,7 @@ final class NotchModel: ObservableObject {
     /// Läuft Musik oder lief sie bis eben (innerhalb der Ruhedauer)?
     var mediaLive: Bool {
         guard let t = media.track else { return false }
-        return t.playing || Date().timeIntervalSince(media.lastPlaying) < Pref.double(Pref.idleDuration)
+        return t.playing || Date().timeIntervalSince(media.lastPlaying) < NotchModel.ruheDauer
     }
 
     var shapeSize: CGSize { CGSize(width: bodySize.width + ear * 2, height: bodySize.height) }
