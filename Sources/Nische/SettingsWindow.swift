@@ -459,14 +459,17 @@ private struct SidebarRow: View {
 
 // MARK: Bausteine
 
-/// Kleines Zeichen „Beta“ in der Akzentfarbe
+/// Kleines Zeichen „BETA“: graue Kapsel mit feinem Rand, Schrift in Großbuchstaben (nach Richards Bild, 14.12.2026:
+/// etwa 36 × 14,5 pt, Schrift 10 pt fett, leicht gesperrt)
 struct BetaZeichen: View {
     var body: some View {
-        Text(L("Beta"))
-            .font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(Color(nsColor: .controlAccentColor))
-            .padding(.horizontal, 5).padding(.vertical, 1.5)
-            .background(Capsule().fill(Color(nsColor: .controlAccentColor).opacity(0.18)))
+        Text(L("Beta").uppercased())
+            .font(.system(size: 10, weight: .bold))
+            .tracking(0.6)
+            .foregroundStyle(Color.primary.opacity(0.55))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill(Color.primary.opacity(0.08)))
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
             .fixedSize()
     }
 }
