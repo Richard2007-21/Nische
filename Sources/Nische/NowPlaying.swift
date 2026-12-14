@@ -46,6 +46,12 @@ final class NowPlayingService: ObservableObject {
     @Published private(set) var artworkVerlauf: [Color] = [.white, .white]
     /// Wird bei jedem Titelwechsel hochgezählt (für die Cover-Drehung).
     @Published private(set) var trackChange = 0
+    /// Zählt Klicks/Wische auf „weiter“ und „zurück“: Die Pfeile rollen dann einmal durch (wie beim Vorbild)
+    @Published private(set) var vorZug = 0
+    @Published private(set) var zurueckZug = 0
+    /// Offen zur Seite wischen (−1…1, > 0 = nächster Titel): Der Zielknopf rückt mit, der Rest wird grau.
+    /// Gesprungen wird erst beim Loslassen (NotchController)
+    @Published var wischZug: CGFloat = 0
     /// Wann zuletzt abgespielt wurde (für die Ruhedauer nach dem Pausieren)
     private(set) var lastPlaying = Date.distantPast
     /// Favorit (Stern) des laufenden Titels, nur bei Apple Music bekannt
@@ -513,10 +519,12 @@ final class NowPlayingService: ObservableObject {
         if t.commands.contains(wasPlaying ? 1 : 0) || t.commands.isEmpty { send(wasPlaying ? 1 : 0) } else { send(2) }
     }
     func next() {
+        vorZug += 1
         if let app = appControl { appCommand(app, "next track"); return }
         if let t = track, t.prefersSeconds { skip(t.skipInterval) } else { send(4) }
     }
     func previous() {
+        zurueckZug += 1
         // Musik: „back track“ springt wie die Taste erst an den Anfang, dann zum Titel davor (Spotify macht das von selbst)
         if let app = appControl { appCommand(app, app == .music ? "back track" : "previous track"); return }
         if let t = track, t.prefersSeconds { skip(-t.backInterval) } else { send(5) }

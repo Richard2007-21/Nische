@@ -41,6 +41,10 @@ enum RenderCheck {
         model.hud = HUDState(kind: .brightness, level: 0.3, muted: false); model.forceShown(.hud); shot("3-hud-helligkeit")
         model.hud = nil
         model.forceShown(.expanded); shot("4-offen-musik")
+        // Zur Seite wischen: Zielknopf rückt mit, die anderen grau (Vorbild)
+        media.wischZug = 1; shot("4a-offen-wischen-weiter")
+        media.wischZug = -0.5; shot("4a-offen-wischen-zurueck-halb")
+        media.wischZug = 0
         // Apple Podcasts bei Quelle Apple Music: Tempo, 15 zurück, 30 vor
         media.apply([
             "title": "#274 Utopien gesucht", "artist": "Lanz + Precht", "bundleIdentifier": MediaApp.podcastsBundleID,

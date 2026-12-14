@@ -613,16 +613,37 @@ final class NotchController {
     private var seitenDy: CGFloat = 0
     /// Diese Geste verstellt das Timer-Lineal (zur Seite wischen auf der Timer-Seite, Richard 10.12.2026)
     private var linealAktiv = false
+    /// Offen zur Seite gewischt bis zur Schwelle: beim Loslassen den Song wechseln (1 = nächster, −1 = voriger)
+    private var songZiel = 0
+    /// Kommt kein Loslassen an (Zeiger aus der Notch gewandert), wird die Anzeige trotzdem wieder normal
+    private var songWischAus: DispatchWorkItem?
+
+    /// Zur Seite wischen auf der offenen Musik-Seite beenden: bei erreichter Schwelle springen, dann federt
+    /// der Knopf zurück und die anderen werden wieder weiß (Vorbild: gut 0,15 s, kleiner Überschwinger)
+    private func songWischEnde(springen: Bool) {
+        songWischAus?.cancel(); songWischAus = nil
+        if springen, songZiel != 0 { songZiel > 0 ? model.media.next() : model.media.previous() }
+        songZiel = 0
+        if model.media.wischZug != 0 {
+            withAnimation(.spring(response: 0.26, dampingFraction: 0.68)) { model.media.wischZug = 0 }
+        }
+    }
 
     private func scrolled(_ e: NSEvent) {
         guard e.hasPreciseScrollingDeltas, !model.gesperrt else { return }
         if e.phase == .began || e.phase == .mayBegin {
             scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; schliessZiel = false; achse = nil; seitenDy = 0
+            if songZiel != 0 || model.media.wischZug != 0 { songWischEnde(springen: false) }
             if linealAktiv { LinealWisch.ende?(); linealAktiv = false }
             if e.phase == .began { gestenStart = Date() }
         }
         if e.momentumPhase != [] { return }
         if e.phase == .ended || e.phase == .cancelled {
+            if songZiel != 0 || model.media.wischZug != 0 {
+                songWischEnde(springen: e.phase == .ended)
+                achse = nil; scrollAccum = .zero; scrollLocked = false
+                return
+            }
             if linealAktiv {
                 LinealWisch.ende?()
                 linealAktiv = false; achse = nil
@@ -685,6 +706,21 @@ final class NotchController {
             if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
             schliessZiel = false
             if wechsel == "vertikal", seitenWechselVertikal(dy) { return }
+        }
+
+        // Offen auf der Musik-Seite zur Seite wischen (Vorbild): Der Knopf in Wischrichtung rückt mit dem Finger
+        // mit, die anderen werden grau; an der Schwelle vibriert es, gesprungen wird beim Loslassen
+        if achse == .horizontal, model.expanded, wechsel != "horizontal", Pref.bool(Pref.swipeToSkip), songWischbar {
+            let p = max(-1, min(1, -dx / 40)) // nach links = nächster
+            withAnimation(.interactiveSpring(response: 0.3, dampingFraction: 0.86)) { model.media.wischZug = p }
+            let ziel = abs(p) >= 1 ? (p > 0 ? 1 : -1) : 0
+            if ziel != 0, songZiel == 0 { Haptics.tap() }
+            songZiel = ziel
+            songWischAus?.cancel()
+            let w = DispatchWorkItem { [weak self] in self?.songWischEnde(springen: false) }
+            songWischAus = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+            return
         }
 
         if vertical {

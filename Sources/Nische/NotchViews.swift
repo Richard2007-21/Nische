@@ -901,9 +901,14 @@ struct ControlsRow: View {
         ZStack {
             HStack(spacing: 18) {
                 // Größen gemessen: Pfeile 25 × 15 pt, Pause 18 × 24,5 pt
-                ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : skipSymbol("gobackward", track.backInterval), size: 18) { media.previous() }
+                ControlButton(symbol: track.hasTrackSkip ? "backward.fill" : skipSymbol("gobackward", track.backInterval), size: 18,
+                              sprung: track.hasTrackSkip ? -1 : nil, zug: media.zurueckZug) { media.previous() }
+                    .opacity(grau(ziel: -1)).offset(x: ziel == -1 ? -4 * abs(media.wischZug) : 0)
                 ControlButton(symbol: track.playing ? "pause.fill" : "play.fill", size: 28) { media.togglePlayPause() }
-                ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : skipSymbol("goforward", track.skipInterval), size: 18) { media.next() }
+                    .opacity(grau(ziel: 0))
+                ControlButton(symbol: track.hasTrackSkip ? "forward.fill" : skipSymbol("goforward", track.skipInterval), size: 18,
+                              sprung: track.hasTrackSkip ? 1 : nil, zug: media.vorZug) { media.next() }
+                    .opacity(grau(ziel: 1)).offset(x: ziel == 1 ? 4 * abs(media.wischZug) : 0)
             }
             if media.podcast {
                 // Apple Podcasts: links das Tempo (1×, 1,25× …), wie in der Podcasts-App
@@ -931,6 +936,11 @@ struct ControlsRow: View {
         // Die genaue Bauart (AirPods 3, 4, Pro …) kommt kurz nach dem Verbinden nach
         .onReceive(NotificationCenter.default.publisher(for: GeraeteKatalog.geaendert)) { _ in device = AudioOutput.currentSymbol }
     }
+
+    /// Zur Seite wischen (wie beim Vorbild, gemessen am Video vom 14.12.2026): Der Knopf in Wischrichtung
+    /// rückt bis 4 pt mit, die anderen beiden werden grau (Weiß auf 48 %). Stern und Ausgabe bleiben.
+    private var ziel: Int { media.wischZug > 0 ? 1 : media.wischZug < 0 ? -1 : 0 }
+    private func grau(ziel z: Int) -> Double { ziel != 0 && ziel != z ? 1 - 0.52 * Double(abs(media.wischZug)) : 1 }
 
     /// SF-Symbole für Sprünge gibt es nur für bestimmte Sekunden (z. B. 15 und 30)
     private func skipSymbol(_ base: String, _ seconds: Double) -> String {
@@ -1024,14 +1034,21 @@ struct ControlButton: View {
     var dim = false
     /// Statt eines Symbols ein kurzer Text (Podcast-Tempo „1×“)
     var text: String? = nil
+    /// Titelsprung: rollende Pfeile statt des Symbols (1 = vor, −1 = zurück); `zug` zählt die Sprünge
+    var sprung: Int? = nil
+    var zug = 0
     let action: () -> Void
     @State private var hover = false
     @State private var pressed = false
+    @State private var rollen: Double = 0
 
     var body: some View {
         Group {
-            if let text { Text(text).monospacedDigit() } else { Image(systemName: symbol) }
+            if let text { Text(text).monospacedDigit() }
+            else if let sprung { SprungPfeile(zug: rollen).scaleEffect(x: sprung < 0 ? -1 : 1) }
+            else { Image(systemName: symbol) }
         }
+        .onChange(of: zug) { _, _ in withAnimation(.linear(duration: 0.34)) { rollen = rollen.rounded(.down) + 1 } }
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(dim && !hover ? Color(white: 0.47) : .white)
             .contentTransition(.symbolEffect(.replace))
@@ -1046,6 +1063,59 @@ struct ControlButton: View {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pressed = false }
                     if hover { action() }
                 })
+    }
+}
+
+/// Die Pfeile von „weiter“ rollen beim Sprung einmal durch, wie beim Vorbild (gemessen am Video vom 14.12.2026,
+/// 30 Bilder/s): Das vordere Dreieck schrumpft zur Spitze hin und verblasst, das hintere rückt gleichmäßig an
+/// seinen Platz, hinten wächst ein neues klein und grau heran und wird erst zum Schluss weiß (fertig nach 0,34 s).
+/// „Zurück“ ist dasselbe gespiegelt.
+/// Die Dreiecke sind nachgezeichnet und Pixel für Pixel an „forward.fill“ (18 pt, halbfett) angeglichen;
+/// das Symbol selbst lässt sich nicht sauber in seine zwei Dreiecke zerschneiden.
+struct SprungPfeile: View, Animatable {
+    /// Zählt hoch; der Nachkommateil ist der Fortschritt der laufenden Rolle
+    var zug: Double
+    var animatableData: Double { get { zug } set { zug = newValue } }
+
+    // Lage im Rahmen des Symbols (28,125 × 17,625 pt), Abstand der Dreiecke 12,75 pt
+    private let x0: CGFloat = 2.1875, y0: CGFloat = 0.5625, abstand: CGFloat = 12.75
+
+    var body: some View {
+        let t = zug - zug.rounded(.down)
+        // Zeiten als Anteil der 0,34 s, je Bild abgelesen: vorderes 0,03–0,19 s, hinteres 0,05–0,27 s
+        // (gleichmäßig), neues ab 0,09 s klein und grau, erst in den letzten 0,07 s weiß
+        let aus = min(1, max(0, (t - 0.1) / 0.45))
+        let ruecken = min(1, max(0, (t - 0.15) / 0.65))
+        let neu = min(1, max(0, (t - 0.27) / 0.7))
+        ZStack(alignment: .topLeading) {
+            dreieck
+                .scaleEffect(0.3 + 0.7 * pow(neu, 1.3), anchor: .leading)
+                .opacity(t < 0.27 ? 0 : min(1, neu * 8) * (0.35 + 0.65 * pow(neu, 2.5)))
+                .offset(x: x0, y: y0)
+            dreieck
+                .scaleEffect(max(0.001, 1 - aus), anchor: .trailing)
+                .opacity(1 - aus)
+                .offset(x: x0 + abstand + aus, y: y0)
+            dreieck.offset(x: x0 + abstand * ruecken, y: y0)
+        }
+        .frame(width: 28.125, height: 17.625, alignment: .topLeading)
+    }
+
+    private var dreieck: some View { SprungDreieck().frame(width: 14.125, height: 16.25) }
+}
+
+/// Dreieck mit runden Ecken, Spitze rechts
+struct SprungDreieck: Shape {
+    func path(in b: CGRect) -> Path {
+        var p = Path()
+        let r: CGFloat = 1.375
+        let oben = CGPoint(x: b.minX, y: b.minY), spitze = CGPoint(x: b.maxX, y: b.midY), unten = CGPoint(x: b.minX, y: b.maxY)
+        p.move(to: CGPoint(x: b.minX, y: b.midY))
+        p.addArc(tangent1End: oben, tangent2End: spitze, radius: r)
+        p.addArc(tangent1End: spitze, tangent2End: unten, radius: r)
+        p.addArc(tangent1End: unten, tangent2End: oben, radius: r)
+        p.closeSubpath()
+        return p
     }
 }
 
