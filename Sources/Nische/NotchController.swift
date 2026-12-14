@@ -553,8 +553,10 @@ final class NotchController {
 
     // MARK: Gesten
 
-    /// Seitenwechsel nach unten/oben: Richtung, die beim Loslassen gilt (Schwelle erreicht), sonst 0
+    /// Seitenwechsel nach unten: Richtung, die beim Loslassen gilt (Schwelle erreicht), sonst 0
     private var seitenZiel = 0
+    /// Offen nach oben gewischt bis zur Schwelle: beim Loslassen schließen
+    private var schliessZiel = false
     private enum Achse { case vertikal, horizontal }
     private var achse: Achse?
     /// Beginn der Geste und letzter senkrechter Weg: ein schneller kurzer Wisch wechselt auch ohne Schwelle
@@ -566,7 +568,7 @@ final class NotchController {
     private func scrolled(_ e: NSEvent) {
         guard e.hasPreciseScrollingDeltas, !model.gesperrt else { return }
         if e.phase == .began || e.phase == .mayBegin {
-            scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; achse = nil; seitenDy = 0
+            scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; schliessZiel = false; achse = nil; seitenDy = 0
             if linealAktiv { LinealWisch.ende?(); linealAktiv = false }
             if e.phase == .began { gestenStart = Date() }
         }
@@ -578,12 +580,20 @@ final class NotchController {
                 scrollAccum = .zero; scrollLocked = false
                 return
             }
-            // Vertikaler Seitenwechsel: erst beim Loslassen, wenn die Schwelle (mit Vibration) erreicht war
+            // Vertikaler Seitenwechsel: erst beim Loslassen, wenn die Schwelle (mit Vibration) erreicht war.
+            // Nach oben gewischt: schließen (Schwelle oder schneller Wisch), sonst federt der Inhalt zurück
+            var schliessen = false
             if e.phase == .ended, model.expanded {
-                if seitenZiel != 0 { model.blaettern(seitenZiel) }
+                if schliessZiel || schnellerWisch() == -1 { schliessen = true }
+                else if seitenZiel != 0 { model.blaettern(seitenZiel) }
                 else if let r = schnellerWisch() { model.blaettern(r) }
             }
-            seitenZiel = 0; achse = nil; seitenDy = 0
+            if schliessen {
+                model.setExpanded(false)
+            } else if model.schliessZug != 0 {
+                withAnimation(.spring(duration: 0.35, bounce: 0.15)) { model.schliessZug = 0 }
+            }
+            seitenZiel = 0; schliessZiel = false; achse = nil; seitenDy = 0
             scrollAccum = .zero; scrollLocked = false
             withAnimation(Motion.close) { model.pull = 0 }
             withAnimation(.spring(duration: 0.32, bounce: 0.25)) { model.seitenZug = 0 }
@@ -614,7 +624,19 @@ final class NotchController {
             return
         }
 
-        if vertical, model.expanded, wechsel == "vertikal", seitenWechselVertikal(dy) { return }
+        // Offen nach oben wischen schließt immer (wie beim Vorbild), die Seiten wechselt nur Wischen nach unten
+        // (Richard 14.12.2026)
+        if vertical, model.expanded, achse != nil {
+            if dy < 0 {
+                if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
+                seitenZiel = 0
+                schliessenZiehen(dy)
+                return
+            }
+            if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
+            schliessZiel = false
+            if wechsel == "vertikal", seitenWechselVertikal(dy) { return }
+        }
 
         if vertical {
             // Mitziehen bis zur Schwelle, dann auslösen
@@ -693,8 +715,20 @@ final class NotchController {
         return model.showsCompactMedia
     }
 
-    /// Offen nach unten/oben wischen: Die Notch dehnt sich mit, an der Schwelle vibriert es, beim Loslassen wird
-    /// gewechselt. Auf der ersten Seite schließt nach oben wischen wie bisher (false = nicht behandelt).
+    /// Offen nach oben wischen: Der Inhalt folgt dem Finger (unscharf, blass, kleiner), an der Schwelle vibriert es,
+    /// beim Loslassen schließt die Notch. Gemessen am Vorbild gut 1 s Fingerweg bis ganz verschwommen.
+    private func schliessenZiehen(_ dy: CGFloat) {
+        seitenDy = dy
+        let schwelle: CGFloat = 60
+        let p = min(1, abs(dy) / 100)
+        withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) { model.schliessZug = p }
+        let erreicht = abs(dy) >= schwelle
+        if erreicht, !schliessZiel { Haptics.tap() }
+        schliessZiel = erreicht
+    }
+
+    /// Offen nach unten wischen: Die Notch dehnt sich mit, an der Schwelle vibriert es, beim Loslassen wird
+    /// gewechselt (false = nicht behandelt).
     private func seitenWechselVertikal(_ dy: CGFloat) -> Bool {
         let seiten = model.seiten
         let i = seiten.firstIndex(of: model.aktuelleSeite) ?? 0
@@ -721,17 +755,13 @@ final class NotchController {
         return true
     }
 
-    /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem wechseln.
-    /// Nicht nach oben auf der ersten Seite, dort schließt die Notch.
+    /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem auslösen.
+    /// −1 = nach oben (schließen, in jedem Modus), 1 = nach unten (nächste Seite, nur im vertikalen Modus).
     private func schnellerWisch() -> Int? {
-        guard Pref.string(Pref.seitenWechsel) == "vertikal", achse == .vertikal, abs(seitenDy) >= 18,
-              Date().timeIntervalSince(gestenStart) < 0.3 else { return nil }
-        let richtung = seitenDy > 0 ? 1 : -1
-        let seiten = model.seiten
-        guard seiten.count > 1 else { return nil }
-        let i = seiten.firstIndex(of: model.aktuelleSeite) ?? 0
-        if richtung < 0, i == 0 { return nil }
-        return richtung
+        guard achse == .vertikal, abs(seitenDy) >= 18, Date().timeIntervalSince(gestenStart) < 0.3 else { return nil }
+        if seitenDy < 0 { return -1 }
+        guard Pref.string(Pref.seitenWechsel) == "vertikal", model.seiten.count > 1 else { return nil }
+        return 1
     }
 
     // MARK: Vollbild

@@ -166,6 +166,10 @@ final class NotchModel: ObservableObject {
     /// Offen, beim Wischen nach unten/oben zur nächsten/vorigen Seite (−1…1): Die Notch dehnt sich
     /// etwas mit (nach unten länger, nach oben kürzer); gewechselt wird erst beim Loslassen.
     @Published var seitenZug: CGFloat = 0
+    /// Offen nach oben wischen (0…1): Der Inhalt wird mit dem Finger unscharf, blasser und kleiner (nach oben hin);
+    /// an der Schwelle schließt die Notch beim Loslassen, sonst federt er zurück (Richard 14.12.2026, nach dem
+    /// Vorbild-Video `Desktop/Ki/Nische-Animation/video0312`)
+    @Published var schliessZug: CGFloat = 0
     /// Erst gemessen (3,5 pt länger, 6,5 pt kürzer); Richard wollte es weiter dehnbar (09.12.2026):
     /// ganz gezogen bis 12 pt länger, nach oben bis 9 pt kürzer, Breite bleibt
     var seitenDelta: CGFloat { seitenZug == 0 || shown != .expanded ? 0 : seitenZug * (seitenZug > 0 ? 12 : 9) }
@@ -953,6 +957,7 @@ final class NotchModel: ObservableObject {
         // Gesperrt nie aufklappen: sonst sähe man Termine, Chats und Steuerung ohne Entsperren (Fehleranalyse 09.12.2026)
         guard on != wantsExpanded, !on || (hasExpandedContent && !gesperrt) else { return }
         if on {
+            schliessZug = 0
             openSource = sourceForOpening()
             geoeffnetMit = openSource
             // Laufen zwei Funktionen und gehört die gezeigte dazu: mit der geteilten Seite aufgehen
