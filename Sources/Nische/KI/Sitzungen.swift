@@ -22,6 +22,8 @@ enum TerminalSitzungen {
               let id = j["session_id"] as? String, let ereignis = j["hook_event_name"] as? String,
               id.range(of: #"^[A-Za-z0-9-]+$"#, options: .regularExpression) != nil else { exit(0) }
         let datei = ordner.appendingPathComponent("\(id).json")
+        // Hintergrund-Aufrufe anderer Apps (z. B. yab lässt Chat-Namen erzeugen) sind kein Chat
+        if let pid = claudeProzess(), hintergrund(pid) { try? FileManager.default.removeItem(at: datei); exit(0) }
         if ereignis == "SessionEnd" { try? FileManager.default.removeItem(at: datei); exit(0) }
         var s = (try? Data(contentsOf: datei)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         let jetzt = Date().timeIntervalSince1970
@@ -72,6 +74,42 @@ enum TerminalSitzungen {
         return (name, info.kp_eproc.e_ppid)
     }
 
+    /// Claude ohne Chat: `claude -p` ohne gespeicherten Verlauf oder von einer App statt aus einer Shell gestartet.
+    /// So rufen Apps Claude nebenbei auf (yab erzeugt damit Chat-Namen, Richard 15.12.2026: „thread-names, denkt
+    /// nach“, obwohl keine KI lief). `claude -p` selbst im Terminal getippt zählt weiter.
+    private static var hintergrundCache: [pid_t: Bool] = [:]
+    static func hintergrund(_ pid: pid_t) -> Bool {
+        if let b = hintergrundCache[pid] { return b }
+        let args = argumente(pid)
+        let druck = args.contains("-p") || args.contains("--print")
+        let ohneVerlauf = args.contains("--no-session-persistence")
+        let elternShell = prozess(pid).flatMap { prozess($0.1) }.map { ["sh", "bash", "zsh", "dash", "fish", "login", "tmux"].contains($0.0) } ?? true
+        let b = druck && (ohneVerlauf || !elternShell)
+        hintergrundCache[pid] = b
+        return b
+    }
+
+    /// Aufrufargumente eines Prozesses (ohne Programmnamen); leer, wenn nicht lesbar
+    private static func argumente(_ pid: pid_t) -> [String] {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var groesse = 0
+        guard sysctl(&mib, 3, nil, &groesse, nil, 0) == 0, groesse > 4 else { return [] }
+        var puffer = [UInt8](repeating: 0, count: groesse)
+        guard sysctl(&mib, 3, &puffer, &groesse, nil, 0) == 0, groesse > 4 else { return [] }
+        let anzahl = Int(puffer.withUnsafeBytes { $0.load(as: Int32.self) })
+        var i = 4
+        while i < groesse, puffer[i] != 0 { i += 1 }   // Programmpfad
+        while i < groesse, puffer[i] == 0 { i += 1 }   // Füllnullen
+        var teile: [String] = []
+        while i < groesse, teile.count < anzahl {
+            let start = i
+            while i < groesse, puffer[i] != 0 { i += 1 }
+            teile.append(String(decoding: puffer[start..<i], as: UTF8.self))
+            i += 1
+        }
+        return Array(teile.dropFirst())
+    }
+
     /// Lebt der Prozess noch? Ohne gemerkten Prozess (ältere Einträge) gilt er als lebendig
     private static func lebt(_ s: [String: Any]) -> Bool {
         guard let pid = s["pid"] as? Int, pid > 1 else { return true }
@@ -97,6 +135,8 @@ enum TerminalSitzungen {
             guard u.pathExtension == "json", let d = try? Data(contentsOf: u),
                   let s = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
             let stand = Date(timeIntervalSince1970: s["stand"] as? Double ?? 0)
+            // Hintergrund-Aufruf einer App (auch Einträge von vor dieser Prüfung)
+            if let pid = s["pid"] as? Int, pid > 1, lebt(s), hintergrund(pid_t(pid)) { return nil }
             let ordnerName = ((s["cwd"] as? String) ?? "").split(separator: "/").last.map(String.init) ?? "Terminal"
             let z: Zustand, seit: Date
             switch s["zustand"] as? String {
