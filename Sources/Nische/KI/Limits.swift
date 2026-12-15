@@ -127,6 +127,104 @@ enum LimitLeser {
     }
 }
 
+/// Limits von Codex (Richard 15.12.2026: auch bei Codex Sitzung und Woche). Codex meldet beide Fenster selbst:
+/// in T3 als `rateLimits` (primary/secondary mit usedPercent, windowDurationMins, resetsAt) im Protokoll des Chats,
+/// im Terminal und in der Codex-App als `rate_limits` (used_percent, window_minutes, resets_at bzw. resets_in_seconds)
+/// in `~/.codex/sessions/JJJJ/MM/TT/*.jsonl`. Welches Fenster Sitzung und welches Woche ist, entscheidet die Länge
+/// (bis 6 Stunden Sitzung, ab einem Tag Woche), denn manche Abos haben nur ein Wochenfenster.
+/// Nicht mit echtem Codex getestet (lief auf Richards Mac noch nie); gebaut nach dem Format von Codex.
+enum CodexLimits {
+    private static let lock = NSLock()
+    private static var cache: [String: (groesse: UInt64, wert: KILimits?)] = [:]
+
+    static func lesen(thread: String?) -> KILimits? {
+        lock.lock(); defer { lock.unlock() }
+        var dateien: [URL] = []
+        if let thread, thread.range(of: #"^[A-Za-z0-9-]+$"#, options: .regularExpression) != nil {
+            dateien.append(LimitLeser.ordner.appendingPathComponent("events.\(thread).log"))
+        }
+        dateien += sitzungsDateien()
+        for u in dateien {
+            if var w = auswerten(u), w.sitzung != nil || w.woche != nil {
+                let jetzt = Date()
+                if let n = w.sitzungNeu, n < jetzt { w.sitzung = 0; w.sitzungNeu = nil }
+                if let n = w.wocheNeu, n < jetzt { w.woche = 0; w.wocheNeu = nil }
+                return w
+            }
+        }
+        return nil
+    }
+
+    /// Die jüngsten Sitzungsdateien von Codex (heute und die Tage davor), neueste zuerst
+    private static func sitzungsDateien() -> [URL] {
+        let fm = FileManager.default
+        let basis = fm.homeDirectoryForCurrentUser.appendingPathComponent(".codex/sessions")
+        let k = Calendar.current
+        var alle: [(URL, Date)] = []
+        for tage in 0..<8 {
+            let c = k.dateComponents([.year, .month, .day], from: Date().addingTimeInterval(-86400 * Double(tage)))
+            let ordner = basis.appendingPathComponent(String(format: "%04d/%02d/%02d", c.year!, c.month!, c.day!))
+            for u in (try? fm.contentsOfDirectory(at: ordner, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            where u.pathExtension == "jsonl" {
+                alle.append((u, (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast))
+            }
+            if alle.count >= 3 { break }
+        }
+        return alle.sorted { $0.1 > $1.1 }.prefix(3).map(\.0)
+    }
+
+    private static func auswerten(_ u: URL) -> KILimits? {
+        guard let attr = try? FileManager.default.attributesOfItem(atPath: u.path),
+              let groesse = attr[.size] as? UInt64 else { return nil }
+        if let c = cache[u.path], c.groesse == groesse { return c.wert }
+        guard let h = try? FileHandle(forReadingFrom: u) else { return nil }
+        defer { try? h.close() }
+        let ende: UInt64 = 800_000
+        try? h.seek(toOffset: groesse > ende ? groesse - ende : 0)
+        guard let d = try? h.readToEnd() else { return nil }
+        let w = auswerten(text: String(decoding: d, as: UTF8.self), stand: attr[.modificationDate] as? Date ?? Date())
+        cache[u.path] = (groesse, w)
+        if cache.count > 20 { cache.removeAll() }
+        return w
+    }
+
+    /// Den letzten Stand der Limits im Text suchen. `stand`: Zeit der Datei, für „resets_in_seconds“.
+    static func auswerten(text: String, stand: Date) -> KILimits? {
+        let r1 = text.range(of: #""rateLimits":{"#, options: .backwards)
+        let r2 = text.range(of: #""rate_limits":{"#, options: .backwards)
+        guard let r = [r1, r2].compactMap({ $0 }).max(by: { $0.lowerBound < $1.lowerBound }) else { return nil }
+        let block = String(text[r.upperBound...].prefix(1500))
+        var w = KILimits()
+        for name in ["primary", "secondary"] {
+            guard let a = block.range(of: "\"\(name)\":{") else { continue }
+            let rest = block[a.upperBound...]
+            let teil = String(rest[..<(rest.firstIndex(of: "}") ?? rest.endIndex)])
+            func zahl(_ schluessel: [String]) -> Double? {
+                for s in schluessel {
+                    if let m = teil.range(of: "\"\(s)\":\\s*[0-9.]+", options: .regularExpression),
+                       let z = Double(teil[m].split(separator: ":").last!.trimmingCharacters(in: .whitespaces)), z.isFinite { return z }
+                }
+                return nil
+            }
+            guard let prozent = zahl(["usedPercent", "used_percent"]), prozent < 1e4 else { continue }
+            let minuten = zahl(["windowDurationMins", "window_minutes"])
+            var neu: Date?
+            if let t = zahl(["resetsAt", "resets_at"]), t > 1e9, t < 1e12 { neu = Date(timeIntervalSince1970: t) }
+            else if let s = zahl(["resetsInSeconds", "resets_in_seconds"]), s < 1e8 { neu = stand.addingTimeInterval(s) }
+            // Ohne Länge: primary ist die Sitzung, secondary die Woche
+            let istWoche = minuten.map { $0 >= 1440 } ?? (name == "secondary")
+            if istWoche { w.woche = prozent / 100; w.wocheNeu = neu } else { w.sitzung = prozent / 100; w.sitzungNeu = neu }
+        }
+        // Letztes genanntes Modell (z. B. „gpt-5-codex“)
+        if let rx = try? NSRegularExpression(pattern: #""model":"((?:gpt|o[0-9]|codex)[^"]*)""#),
+           let m = rx.matches(in: text, range: NSRange(text.startIndex..., in: text)).last,
+           let r = Range(m.range(at: 1), in: text) {
+            w.modell = String(text[r])
+        }
+        return w.sitzung == nil && w.woche == nil ? nil : w
+    }
+}
+
 /// Töne für die drei Meldungen (Namen der Systemtöne, leer = aus)
 enum KITon: String {
     case wartet, fertig, fehler

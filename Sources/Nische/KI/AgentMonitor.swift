@@ -234,7 +234,13 @@ final class AgentMonitor: ObservableObject {
             let (claude, bekannt) = Self.claudeLock.withLock { (ClaudeCode.lesen(), ClaudeCode.bekannt) }
             let hooks = TerminalSitzungen.lesen().filter { !bekannt.contains($0.id) }
             nonisolated(unsafe) let all = t3 + (claude + hooks + DateiSitzungen.lesen() + apps).filter { !Self.duplicate($0, t3) }
-            let lim = LimitLeser.lesen(thread: leadThread, ohneChat: ohneChat)
+            // Codex hat ein eigenes Abo: seine Limits statt der von Claude (Richard 15.12.2026)
+            // Andere KIs (ChatGPT-App, Gemini …): keine Limits, statt fremder von Claude
+            let lim: KILimits? = switch lead?.anbieter {
+            case nil, .claude?: LimitLeser.lesen(thread: leadThread, ohneChat: ohneChat)
+            case .codex?: CodexLimits.lesen(thread: leadThread)
+            default: nil
+            }
             // Modell je laufendem oder wartendem T3-Chat, für die geöffnete Notch
             var modelle: [String: String] = [:]
             for c in t3 where c.zustand == .arbeitet || c.zustand == .frage || c.ungelesen {

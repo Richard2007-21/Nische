@@ -92,7 +92,7 @@ extension Anbieter {
     var farbe: Color {
         switch self {
         case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)      // Claude-Orange #D97757
-        case .codex, .chatgpt: Color(red: 0.06, green: 0.64, blue: 0.5)        // ChatGPT-Grün #10A37F
+        case .codex, .chatgpt: .white        // weiß wie das Zeichen von OpenAI (Richard 15.12.2026, vorher ChatGPT-Grün)
         case .gemini: Color(red: 0.31, green: 0.55, blue: 0.97)
         case .copilot: Color(red: 0.54, green: 0.34, blue: 0.9)
         case .kiro: Color(red: 0.6, green: 0.4, blue: 1)
