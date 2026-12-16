@@ -385,6 +385,7 @@ enum Uebersetzung {
         "Ton bei Meldung": "Notification sound",
         "Ton bei schwachem Akku": "Sound on low battery",
         "Ton beim Aufnehmen stumm": "Mute sound while recording",
+        "Ton beim Sperren und Entsperren": "Sound on lock and unlock",
         "Ton beim Entsperren": "Sound on unlock",
         "Ton beim Sperren": "Sound on lock",
         "Trägt Hooks in ~/.claude/settings.json ein, vorher mit Sicherung.": "Adds hooks to ~/.claude/settings.json, with a backup first.",

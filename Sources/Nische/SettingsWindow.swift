@@ -1182,12 +1182,12 @@ private struct FocusPane: View {
 
 private struct LockScreenPane: View {
     @AppStorage(Pref.enableLockScreen) var enabled = true
-    @AppStorage(Pref.lockSound) var tonSperren = false
+    @AppStorage(Pref.lockSound) var tonSperren = true
     @AppStorage(Pref.unlockSound) var tonEntsperren = true
 
-    /// Ein Schalter für beide Töne (Richard 14.12.2026)
+    /// Ein Schalter stellt beide Töne gleichzeitig (Vorbild: Richard 14. und 16.12.2026)
     private var ton: Binding<Bool> {
-        Binding(get: { tonSperren || tonEntsperren }, set: { tonSperren = $0; tonEntsperren = $0 })
+        Binding(get: { tonSperren && tonEntsperren }, set: { tonSperren = $0; tonEntsperren = $0 })
     }
 
     var body: some View {
@@ -1196,8 +1196,8 @@ private struct LockScreenPane: View {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
                     // Sperrbildschirm an heißt Schloss an; ein Ton für Sperren und Entsperren (Richard 14.12.2026),
-                    // der Knopf spielt ihn zur Probe
-                    ToggleRow(L("Ton"), abspielen: { SperrTon.entsperren() }, isOn: ton)
+                    // der Knopf spielt beide nacheinander zur Probe
+                    ToggleRow(L("Ton beim Sperren und Entsperren"), abspielen: { SperrTon.beide() }, isOn: ton)
                 }
             }
         }

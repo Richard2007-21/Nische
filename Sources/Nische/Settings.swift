@@ -224,7 +224,7 @@ enum Pref {
             focusDuration: 5.0,
             focusShowName: false,
             lockIcon: true,
-            lockSound: false,
+            lockSound: true,
             unlockSound: true,
             volumeDuration: 1.5,
             brightnessDuration: 1.5,
@@ -324,6 +324,9 @@ enum Pref {
         if gerundet != vor { d.set(gerundet, forKey: timeBeforeEvent) }
         // Beim Ton ersetzt „Dezibel“ das „Leuchten“ (Richard 14.12.2026)
         if d.string(forKey: volumeStyle) == "stylized" { d.set("decibel", forKey: volumeStyle) }
+        // Ein Schalter stellt Sperr- und Entsperrton gleichzeitig (Vorbild: Richard 16.12.2026): Früher war der
+        // Sperrton aus, obwohl der Schalter an stand. Beide folgen jetzt dem Entsperrton
+        if d.bool(forKey: lockSound) != d.bool(forKey: unlockSound) { d.set(d.bool(forKey: unlockSound), forKey: lockSound) }
         // Die Wellenform hat jetzt ihre eigene Farbe: beim ersten Start übernimmt sie die bisher gemeinsame Wahl
         if wellenfarbeFehlt, let alt = d.string(forKey: nowPlayingColor) { d.set(alt, forKey: waveformColor) }
     }
