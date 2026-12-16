@@ -290,10 +290,11 @@ final class NischeTimer: ObservableObject {
     }
 
     /// Restzeit, wie sie der Timer zeigt: je nach Einstellung von Timer bzw. Pomodoro mit oder ohne Sekunden
-    /// Gilt für Timer und Pomodoro (eigene Einstellung für Pomodoro entfernt, 14.12.2026)
+    /// Gilt für Timer und Pomodoro (eigene Einstellung für Pomodoro entfernt, 14.12.2026).
+    /// Nur in der kleinen Notch (`klein`); geöffnet immer mit Sekunden (Richard 17.12.2026)
     var nurMinuten: Bool { Pref.bool(Pref.timerNurMinuten) }
-    func restText(_ jetzt: Date = Date()) -> String {
-        nurMinuten ? Self.minutenText(rest(jetzt)) : Self.text(rest(jetzt))
+    func restText(_ jetzt: Date = Date(), klein: Bool = false) -> String {
+        klein && nurMinuten ? Self.minutenText(rest(jetzt)) : Self.text(rest(jetzt))
     }
 
     /// 15:00, 1:12:30

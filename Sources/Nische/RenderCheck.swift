@@ -297,6 +297,20 @@ enum RenderCheck {
         shot("t4-lauf-pause", TimerLaufView(notch: notch), 345, notch.height + 143)
         shot("t5-kompakt-pause", TimerCompactView(notch: notch, wing: 52), notch.width + 104, notch.height)
         t.abbrechen()
+        // Genau eine Stunde (Richard 17.12.2026: die 1 von „1h 00m“ war abgeschnitten), mit und ohne „Nur Minuten“;
+        // klein nur Minuten, geöffnet immer mit Sekunden
+        d.set(false, forKey: Pref.pomodoroAn)
+        let nurMin = d.object(forKey: Pref.timerNurMinuten)
+        for minuten in [true, false] {
+            d.set(minuten, forKey: Pref.timerNurMinuten)
+            t.starten(60 * 60, pomodoro: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            let w = model.timerWing, k = minuten ? "minuten" : "sekunden"
+            shot("t6-stunde-kompakt-\(k)", TimerCompactView(notch: notch, wing: w), notch.width + 2 * w, notch.height)
+            shot("t7-stunde-offen-\(k)", TimerLaufView(notch: notch), 345, notch.height + 143)
+            t.abbrechen()
+        }
+        if let a = nurMin { d.set(a, forKey: Pref.timerNurMinuten) } else { d.removeObject(forKey: Pref.timerNurMinuten) }
         if let a = alt.0 { d.set(a, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         if let a = alt.1 { d.set(a, forKey: Pref.pomodoroAn) } else { d.removeObject(forKey: Pref.pomodoroAn) }
     }

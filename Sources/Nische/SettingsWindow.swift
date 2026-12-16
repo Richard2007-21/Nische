@@ -1244,7 +1244,7 @@ private struct TimerPane: View {
             }
             if enabled {
                 SettingsSection(L("Anzeige")) {
-                    ToggleRow(L("Nur Minuten"), info: L("Die Restzeit von Timer und Pomodoro steht ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m."), isOn: $timerMinuten)
+                    ToggleRow(L("Nur Minuten"), info: L("In der kleinen Notch steht die Restzeit von Timer und Pomodoro ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m. Geöffnet siehst du weiter die Sekunden."), isOn: $timerMinuten)
                 }
                 SettingsSection(L("Pomodoro")) {
                     ToggleRow(L("Pomodoro-Timer"), info: L("Eine eigene Seite „Pomodoro“ in der geöffneten Notch, zusätzlich zum Timer. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
@@ -1388,7 +1388,7 @@ private struct CalendarPane: View {
                     // Name oder Symbol links, Zeiten rechts (Richard 14.12.2026)
                     PickerRow(L("Linke Seite"), selection: linksWahl, options: Self.slotsLinks, menu: true)
                     PickerRow(L("Rechte Seite"), selection: rechtsWahl, options: Self.slotsRechts, menu: true)
-                    ToggleRow(L("Restzeit nur in Minuten"), info: L("Die Restzeit bis zum Beginn oder Ende steht ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m."), isOn: $nurMinuten)
+                    ToggleRow(L("Restzeit nur in Minuten"), info: L("In der kleinen Notch steht die Restzeit bis zum Beginn oder Ende ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m."), isOn: $nurMinuten)
                 }
                 KalenderListe()
             }

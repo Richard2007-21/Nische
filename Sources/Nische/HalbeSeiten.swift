@@ -83,7 +83,7 @@ struct HalbeSeite: View {
         case .pomodoro: HalbTimer(haelfte: haelfte, ecke: ecke, pomodoro: true)
         case .ai: HalbKI(agents: model.agents, haelfte: haelfte, ecke: ecke)
         case .download: HalbDownload(haelfte: haelfte, ecke: ecke)
-        case .plugin(let id): HalbPlugin(plugin: id, haelfte: haelfte, ecke: ecke).environment(\.pluginNurMinuten, PluginHost.nurMinuten(id))
+        case .plugin(let id): HalbPlugin(plugin: id, haelfte: haelfte, ecke: ecke)  // mit Sekunden wie geöffnet
         case .ablage, .rest, .paar: Color.clear
         }
     }

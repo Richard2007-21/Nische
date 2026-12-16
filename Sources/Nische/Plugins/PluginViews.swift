@@ -187,7 +187,8 @@ struct PluginExpandedView: View {
     let notch: CGSize
 
     var body: some View {
-        koerper.environment(\.pluginNurMinuten, PluginHost.nurMinuten(plugin))
+        // Geöffnet immer mit Sekunden, „nur Minuten“ gilt allein für die kleine Notch (Richard 17.12.2026)
+        koerper
     }
 
     @ViewBuilder private var koerper: some View {
@@ -531,7 +532,7 @@ struct PluginSeite: View {
                       info: L("Läuft gleichzeitig Musik oder arbeitet eine KI, steht dieses Plugin trotzdem in der Notch."),
                       isOn: vorrang)
             ToggleRow(L("Countdowns nur in Minuten"),
-                      info: L("Countdowns und Stoppuhren dieses Plugins zeigen keine Sekunden: 15m statt 14:59, ab einer Stunde 1h 12m."),
+                      info: L("In der kleinen Notch zeigen Countdowns und Stoppuhren dieses Plugins keine Sekunden: 15m statt 14:59, ab einer Stunde 1h 12m. Geöffnet siehst du weiter die Sekunden."),
                       isOn: Binding(get: { PluginHost.nurMinuten(m.id) },
                                     set: { UserDefaults.standard.set($0, forKey: PluginHost.nurMinutenSchluessel(m.id)); host.objectWillChange.send() }))
         }

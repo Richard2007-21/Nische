@@ -434,7 +434,7 @@ struct TimerCompactView: View {
                         .transition(.unscharfBlenden)
                 } else {
                     Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
-                        Text(timer.restText(ctx.date))
+                        Text(timer.restText(ctx.date, klein: true))
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(timer.farbe)
                             .lineLimit(1)

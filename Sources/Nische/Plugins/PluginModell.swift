@@ -82,7 +82,8 @@ indirect enum PluginElement: Equatable {
         case .image: return 18
         case .ring: return 14
         case .countdown(let d, _), .stopwatch(let d, _):
-            let lang = abs(d.timeIntervalSinceNow) >= 3600
+            // Die Anzeige rundet auf (nur Minuten: ab 59:01 schon „1h 00m“), darum etwas vor der vollen Stunde breiter
+            let lang = abs(d.timeIntervalSinceNow) > (nurMinuten ? 3540 : 3599)
             return text(nurMinuten ? (lang ? "0h 00m" : "00m") : lang ? "0:00:00" : "00:00")
         case .dots: return ceil(Morph.breite * 15 / Morph.hoehe)
         case .row(let e): return e.map { $0.breite(nurMinuten: nurMinuten) }.reduce(0, +) + CGFloat(max(0, e.count - 1)) * 4

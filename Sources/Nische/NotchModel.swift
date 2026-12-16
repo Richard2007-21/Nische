@@ -569,7 +569,10 @@ final class NotchModel: ObservableObject {
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
     var timerWing: CGFloat {
         if kleinPartner != .keiner { return partnerWing }
-        let t = NischeTimer.shared, lang = t.rest() >= 3600
+        // Nach dem angezeigten Text, nicht nach der Restzeit: beide runden auf, bei 59:59,5 steht schon
+        // „1:00:00“ bzw. „1h 00m“, und im schmalen Flügel war die 1 abgeschnitten (Richard 17.12.2026)
+        let t = NischeTimer.shared, anzeige = t.restText(klein: true)
+        let lang = anzeige.contains("h") || anzeige.filter { $0 == ":" }.count > 1
         // Nur Minuten: „59m“ bzw. „1h 12m“ brauchen weniger Platz als „59:59“ bzw. „1:12:30“
         if t.nurMinuten { return lang ? 60 : 44 }
         return lang ? 66 : 52
