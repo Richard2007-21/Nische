@@ -530,10 +530,15 @@ final class NotchController {
                 guard NSEvent.pressedMouseButtons & 1 == 0 else { self?.rausFolgen(); return }
                 t.invalidate()
                 self?.rausTakt = nil
+                // Wo losgelassen? Außerhalb der Notch heißt: verwendet (für „Nach Herausziehen entfernen“)
+                let p = NSEvent.mouseLocation
+                let draussen = self.map { !($0.activeRect.insetBy(dx: -4, dy: -4).contains(p) || ($0.ziehFang()?.contains(p) ?? false)) } ?? false
                 // Kurz warten: macOS legt die Datei noch ab und blendet das Zeigerbild aus
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                     guard let self else { return }
+                    let id = Ablage.shared.rausGezogen
                     withAnimation(.easeOut(duration: 0.2)) { Ablage.shared.rausGezogen = nil }
+                    if let id { Ablage.shared.rausVorbei(id, draussen: draussen) }
                     if !self.ziehtEtwas { self.ziehEbene(false) }
                 }
             }

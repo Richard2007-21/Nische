@@ -12,6 +12,10 @@ struct AblageObjekt: Identifiable, Codable, Equatable, Hashable {
     var id = UUID()
     var url: URL
     var hinzugefuegt = Date()
+    /// Gemeinsam abgelegt: Objekte mit derselben Kennung stehen als ein Stapel da (Vorbild: BarDrop „Stapel bilden“)
+    var stapel: UUID?
+    /// Bei „Kopie“: die Datei im Finder, von der die Kopie stammt (dieselbe Datei nicht zweimal kopieren)
+    var original: URL?
 
     var istLink: Bool { !url.isFileURL }
     var name: String {
@@ -204,25 +208,53 @@ final class Ablage: ObservableObject {
         } else {
             aktionen = AblageAktion.standard
         }
+        // Alte Kopien und Bilder, die keiner mehr braucht, gleich beim Start weg; dann jede Minute nachsehen
+        aufraeumen(sofort: true)
+        autoEntfernen()
+        takt = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                Ablage.shared.autoEntfernen()
+                Ablage.shared.aufraeumen(sofort: false)
+            }
+        }
+        DispatchQueue.main.async { Ablage.shared.bildschirmfotosPruefen() }
     }
+    private var takt: Timer?
 
     // MARK: Objekte
 
     var anzahl: Int { objekte.count }
 
-    func hinzufuegen(_ neu: [Abgelegt], statt platz: UUID? = nil) {
+    /// `ausFinder`: von außen hineingezogen (bei „Kopie“ wird kopiert); Ergebnisse von Erweiterungen und
+    /// Bildschirmfotos nicht
+    func hinzufuegen(_ neu: [Abgelegt], statt platz: UUID? = nil, ausFinder: Bool = false) {
         defer { ablegenLaeuft = false }
-        var urls: [URL] = []
+        var urls: [(URL, URL?)] = []
+        let kopie = ausFinder && Pref.string(Pref.ablageFinder) == "kopie"
+        let schonKopiert = Set(objekte.compactMap(\.original))
         for a in neu {
             switch a {
             // Nur Dateien, die es gibt (ein Programm kann einen falschen Pfad liefern)
-            case .datei(let u): if FileManager.default.fileExists(atPath: u.path) { urls.append(u) }
-            case .link(let u): urls.append(u)
-            case .text(let t): if let u = Self.textSichern(t) { urls.append(u) }
+            case .datei(let u):
+                guard FileManager.default.fileExists(atPath: u.path) else { continue }
+                if kopie, !Self.imEigenenOrdner(u) {
+                    guard !schonKopiert.contains(u) else { continue }
+                    if let k = Self.kopieren(u) { urls.append((k, u)) }
+                } else {
+                    urls.append((u, nil))
+                }
+            case .link(let u): urls.append((u, nil))
+            case .text(let t): if let u = Self.textSichern(t) { urls.append((u, nil)) }
             }
         }
         let vorhanden = Set(objekte.map(\.url))
-        let dazu = urls.filter { !vorhanden.contains($0) }.map { AblageObjekt(url: $0) }
+        var dazu = urls.filter { !vorhanden.contains($0.0) }.map { AblageObjekt(url: $0.0, original: $0.1) }
+        // Ab so vielen gemeinsam abgelegten Objekten ein Stapel (Einstellung „Stapel bilden“)
+        let ab = Int(Pref.double(Pref.ablageStapel))
+        if ab >= 2, dazu.count >= ab {
+            let st = UUID()
+            for i in dazu.indices { dazu[i].stapel = st }
+        }
         guard !dazu.isEmpty else {
             if let platz { withAnimation(.easeOut(duration: 0.25)) { platzhalter.removeAll { $0.id == platz } } }
             return
@@ -237,15 +269,139 @@ final class Ablage: ObservableObject {
     }
 
     /// Nur für die Bildprüfung: Objekte setzen, ohne sie zu speichern
-    func fuerRender(_ urls: [URL], gewaehlt: [Int] = []) {
-        objekte = urls.map { AblageObjekt(url: $0) }
+    func fuerRender(_ urls: [URL], gewaehlt: [Int] = [], stapelAb: Int? = nil) {
+        let st = UUID()
+        objekte = urls.enumerated().map { i, u in AblageObjekt(url: u, stapel: stapelAb.map { i >= $0 ? st : nil } ?? nil) }
         auswahl = Set(gewaehlt.compactMap { objekte.indices.contains($0) ? objekte[$0].id : nil })
     }
 
     func entfernen(_ id: UUID) {
-        withAnimation(.spring(duration: 0.3, bounce: 0.1)) { objekte.removeAll { $0.id == id } }
-        auswahl.remove(id)
+        // Ein Stapel geht als Ganzes
+        let ids = Set(objekte.filter { $0.id == id || $0.stapel == id }.map(\.id))
+        withAnimation(.spring(duration: 0.3, bounce: 0.1)) { objekte.removeAll { ids.contains($0.id) } }
+        auswahl.subtract(ids)
         sichern()
+    }
+
+    /// Objekte eines Stapels (oder das eine Objekt)
+    func mitglieder(_ id: UUID) -> [AblageObjekt] { objekte.filter { $0.id == id || $0.stapel == id } }
+
+    /// Stapel auflösen: Die Objekte stehen wieder einzeln da
+    func aufloesen(_ stapel: UUID) {
+        withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
+            for i in objekte.indices where objekte[i].stapel == stapel { objekte[i].stapel = nil }
+        }
+        sichern()
+    }
+
+    /// Alle Objekte eines Stapels aus- oder abwählen
+    func stapelWaehlen(_ stapel: UUID) {
+        let ids = Set(mitglieder(stapel).map(\.id))
+        if ids.isSubset(of: auswahl) { auswahl.subtract(ids) } else { auswahl.formUnion(ids) }
+    }
+
+    /// Ein Objekt oder Stapel wurde aus der Ablage gezogen und ist losgelassen (NotchController). `draussen`:
+    /// außerhalb der Notch losgelassen. Bei „Nach Herausziehen entfernen“ nimmt die Ablage es heraus.
+    func rausVorbei(_ id: UUID, draussen: Bool) {
+        // Ein Stapel weiß von macOS, ob das Ablegen geklappt hat
+        let geklappt = stapelErgebnis.removeValue(forKey: id) ?? true
+        guard geklappt, draussen, ["rausziehen", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)) else { return }
+        Diagnose.notiz("ablage", "Herausgezogen, nach dem Verwenden entfernt")
+        entfernen(id)
+    }
+    /// Ergebnis beim Herausziehen eines Stapels (AppKit meldet es, bevor die Maus oben ist)
+    var stapelErgebnis: [UUID: Bool] = [:]
+
+    /// „Automatisch entfernen“: was länger als eingestellt drinliegt, fällt heraus
+    func autoEntfernen() {
+        let dauer = Pref.double(Pref.ablageAutoEntfernen)
+        guard dauer > 0 else { return }
+        let grenze = Date().addingTimeInterval(-dauer)
+        let alt = Set(objekte.filter { $0.hinzugefuegt < grenze }.map(\.id))
+        guard !alt.isEmpty else { return }
+        withAnimation(.spring(duration: 0.3, bounce: 0.1)) { objekte.removeAll { alt.contains($0.id) } }
+        auswahl.subtract(alt)
+        sichern()
+        Diagnose.notiz("ablage", "\(alt.count) automatisch entfernt")
+    }
+
+    /// Liegt die Datei im eigenen Ordner der Ablage (Kopien, Texte, Bilder aus dem Web)?
+    nonisolated static func imEigenenOrdner(_ u: URL) -> Bool {
+        u.standardizedFileURL.path.hasPrefix(ordner.standardizedFileURL.path + "/")
+    }
+
+    /// „Kopie“: Datei oder Ordner in den eigenen Ordner kopieren (auf APFS ein Klon, also sofort und ohne Platz)
+    private static func kopieren(_ u: URL) -> URL? {
+        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        let ziel = freierName(ordner.appendingPathComponent(u.lastPathComponent))
+        do { try FileManager.default.copyItem(at: u, to: ziel); return ziel } catch {
+            Diagnose.notiz("ablage", "Kopie: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// Dateien im eigenen Ordner, die kein Objekt mehr braucht (Kopien, Texte, Bilder), löschen: beim Start sofort,
+    /// sonst erst 30 Minuten nachdem sie verwaist sind (eine App, auf die man sie gezogen hat, liest sie vielleicht
+    /// noch). Nur Nisches eigener Ordner, nie Dateien im Finder.
+    private var verwaistSeit: [String: Date] = [:]
+    func aufraeumen(sofort: Bool) {
+        // Nur die echte App räumt auf: Bildprüfung und Tests (eigenes Programm, andere Einstellungen) kennen die
+        // Objekte der App nicht und hielten sonst alles für verwaist
+        guard Bundle.main.bundleIdentifier == "de.johann.nische", ProcessInfo.processInfo.environment["NISCHE_ABLAGE_ORDNER"] == nil else { return }
+        let fm = FileManager.default
+        guard let inhalt = try? fm.contentsOfDirectory(at: Self.ordner, includingPropertiesForKeys: nil) else { return }
+        let gebraucht = Set(objekte.filter { $0.url.isFileURL }.map { $0.url.standardizedFileURL.path })
+        var noch: [String: Date] = [:]
+        for u in inhalt {
+            let p = u.standardizedFileURL.path
+            guard !gebraucht.contains(p) else { continue }
+            let seit = verwaistSeit[p] ?? Date()
+            if sofort || Date().timeIntervalSince(seit) > 30 * 60 { try? fm.removeItem(at: u) } else { noch[p] = seit }
+        }
+        verwaistSeit = noch
+    }
+
+    // MARK: Bildschirmfotos
+
+    /// „Neue Bildschirmfotos“: Spotlight meldet neue Bildschirmfotos (kMDItemIsScreenCapture), sie kommen in die Ablage
+    private var fotoSuche: NSMetadataQuery?
+    private var fotoBeobachter: NSObjectProtocol?
+    private var fotoGesehen = Set<String>()
+
+    func bildschirmfotosPruefen() {
+        let an = Pref.bool(Pref.ablageBildschirmfotos) && Pref.bool(Pref.ablageAn)
+        guard an else {
+            fotoSuche?.stop(); fotoSuche = nil
+            if let b = fotoBeobachter { NotificationCenter.default.removeObserver(b) }
+            fotoBeobachter = nil
+            return
+        }
+        guard fotoSuche == nil else { return }
+        let q = NSMetadataQuery()
+        q.predicate = NSPredicate(format: "kMDItemIsScreenCapture == 1 AND kMDItemFSCreationDate >= %@", Date() as NSDate)
+        q.searchScopes = [NSMetadataQueryLocalComputerScope]
+        fotoBeobachter = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidUpdate, object: q, queue: .main) { _ in
+            MainActor.assumeIsolated { Ablage.shared.neueBildschirmfotos() }
+        }
+        fotoSuche = q
+        q.start()
+        Diagnose.notiz("ablage", "Bildschirmfotos: beobachte")
+    }
+
+    private func neueBildschirmfotos() {
+        guard let q = fotoSuche else { return }
+        q.disableUpdates(); defer { q.enableUpdates() }
+        var neu: [Abgelegt] = []
+        for i in 0..<q.resultCount {
+            guard let item = q.result(at: i) as? NSMetadataItem,
+                  let pfad = item.value(forAttribute: NSMetadataItemPathKey) as? String,
+                  !fotoGesehen.contains(pfad), FileManager.default.fileExists(atPath: pfad) else { continue }
+            fotoGesehen.insert(pfad)
+            neu.append(.datei(URL(fileURLWithPath: pfad)))
+        }
+        guard !neu.isEmpty else { return }
+        Diagnose.notiz("ablage", "\(neu.count) neue Bildschirmfotos")
+        hinzufuegen(neu)
     }
 
     func entfernen(urls: [URL]) {
@@ -291,7 +447,14 @@ final class Ablage: ObservableObject {
         do { try t.write(to: u, atomically: true, encoding: .utf8); return u } catch { return nil }
     }
 
-    private static func bildSichern(_ daten: Data, endung: String) -> URL? {
+    private static func bildSichern(_ roh: Data, endung rohEndung: String) -> URL? {
+        var daten = roh, endung = rohEndung
+        // „Bilder aus dem Web als PNG/JPEG“: WebP, AVIF, HEIC, TIFF … umwandeln, mit Transparenz als PNG, sonst JPEG
+        if Pref.bool(Pref.ablageWebBilder), !["png", "jpg"].contains(endung), endung != "gif",
+           let rep = NSBitmapImageRep(data: roh) {
+            if rep.hasAlpha, let d = rep.representation(using: .png, properties: [:]) { daten = d; endung = "png" }
+            else if let d = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.92]) { daten = d; endung = "jpg" }
+        }
         try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
@@ -384,6 +547,10 @@ final class Ablage: ObservableObject {
             Diagnose.notiz("ablage", "Typen: \(p.registeredTypeIdentifiers.joined(separator: ", ")) url=\(p.canLoadObject(ofClass: NSURL.self))")
             if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier), let u = await url(p) {
                 r.append(u.isFileURL ? .datei(u) : .link(u))
+            } else if p.hasItemConformingToTypeIdentifier(UTType.image.identifier), let (d, endung) = await bild(p),
+                      let u = bildSichern(d, endung: endung) {
+                // Ein Bild aus dem Browser bringt seine Adresse mit: das Bild nehmen, nicht den Link
+                r.append(.datei(u))
             } else if p.hasItemConformingToTypeIdentifier(UTType.url.identifier), let u = await url(p) {
                 r.append(u.isFileURL ? .datei(u) : .link(u))
             } else if let (d, endung) = await bild(p), let u = bildSichern(d, endung: endung) {
@@ -415,7 +582,9 @@ final class Ablage: ObservableObject {
     }
 
     private static func bild(_ p: NSItemProvider) async -> (Data, String)? {
-        for (typ, endung) in [(UTType.png, "png"), (UTType.jpeg, "jpg"), (UTType.heic, "heic"), (UTType.tiff, "tiff"), (UTType.gif, "gif")]
+        let typen: [(UTType, String)] = [(.png, "png"), (.jpeg, "jpg"), (.webP, "webp"), (UTType("public.avif") ?? .heic, "avif"),
+                                          (.heic, "heic"), (.gif, "gif"), (.tiff, "tiff")]
+        for (typ, endung) in typen
         where p.hasItemConformingToTypeIdentifier(typ.identifier) {
             let d: Data? = await withCheckedContinuation { k in
                 _ = p.loadDataRepresentation(forTypeIdentifier: typ.identifier) { d, _ in k.resume(returning: d) }
@@ -469,6 +638,11 @@ final class Ablage: ObservableObject {
         case .erweiterung:
             guard let e = aktion.erweiterung else { return }
             PluginHost.shared.ablegen(e.id, inhalt)
+        }
+        // „Nach dem Verwenden“: was aus der Ablage kam, nach der Aktion herausnehmen (Papierkorb und Verschieben
+        // nehmen es ohnehin heraus)
+        if ["aktion", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)), aktion.art != .papierkorb {
+            entfernen(urls: dateien + links)
         }
     }
 

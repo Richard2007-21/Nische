@@ -8,6 +8,12 @@ struct AblagePane: View {
     @AppStorage(Pref.ablageDauerhaft) var dauerhaft = false
     @AppStorage(Pref.ablageNamen) var namen = "alle"
     @AppStorage(Pref.ablageFarbe) var farbe = "akzent"
+    @AppStorage(Pref.ablageStapel) var stapel = 2.0
+    @AppStorage(Pref.ablageNachVerwenden) var nachVerwenden = "rausziehen"
+    @AppStorage(Pref.ablageAutoEntfernen) var autoEntfernen = 0.0
+    @AppStorage(Pref.ablageFinder) var finder = "original"
+    @AppStorage(Pref.ablageWebBilder) var webBilder = true
+    @AppStorage(Pref.ablageBildschirmfotos) var bildschirmfotos = false
     @ObservedObject var ablage = Ablage.shared
     @ObservedObject var plugins = PluginHost.shared
 
@@ -40,6 +46,26 @@ struct AblagePane: View {
                     ToggleRow(L("Nach dem Ablegen zeigen"), info: L("Kurz nach dem Ablegen erscheint klein in der Notch links eine Vorschau und rechts, wie viele Objekte in der Ablage liegen."), isOn: $hinweis)
                     ToggleRow(L("Solange etwas drin ist"), info: L("Die kleine Anzeige bleibt stehen, solange etwas in der Ablage liegt und sonst nichts läuft."), isOn: $dauerhaft)
                 }
+                // Stapel, Entfernen, Dateien und Automatisch hinzufügen (Vorbild: BarDrop, Richard 16.12.2026)
+                SettingsSection(L("Stapel")) {
+                    PickerRow(L("Stapel bilden"), info: L("Legst du mehrere Objekte auf einmal ab, liegen sie als ein Stapel in der Ablage. Ein Klick wählt alle aus, ein Doppelklick löst den Stapel auf, Herausziehen nimmt alle mit."),
+                              selection: $stapel, options: [(0.0, L("Nie")), (2.0, L("Ab 2 Objekten")), (3.0, L("Ab 3 Objekten")), (5.0, L("Ab 5 Objekten"))], menu: true)
+                }
+                SettingsSection(L("Entfernen")) {
+                    PickerRow(L("Nach dem Verwenden"), info: L("Was mit einem Objekt passiert, nachdem du es aus der Ablage gezogen oder eine Aktion darauf angewendet hast. Die Datei selbst bleibt, sie verschwindet nur aus der Ablage."),
+                              selection: $nachVerwenden, options: [("behalten", L("Behalten")), ("rausziehen", L("Nach Herausziehen entfernen")),
+                                                                   ("aktion", L("Nach einer Aktion entfernen")), ("beides", L("Nach Herausziehen oder Aktion entfernen"))], menu: true)
+                    PickerRow(L("Automatisch entfernen"), info: L("Objekte, die so lange in der Ablage liegen, verschwinden von selbst daraus. Die Dateien selbst bleiben."),
+                              selection: $autoEntfernen, options: [(0.0, L("Nie")), (3600.0, L("Nach 1 Stunde")), (86400.0, L("Nach 1 Tag")), (604800.0, L("Nach 1 Woche"))], menu: true)
+                }
+                SettingsSection(L("Dateien")) {
+                    PickerRow(L("Dateien aus dem Finder"), info: L("Original: Die Ablage merkt sich nur, wo die Datei liegt. Kopie: Die Ablage legt eine eigene Kopie an, das Original bleibt unberührt, auch wenn du die Kopie herausziehst oder verschiebst."),
+                              selection: $finder, options: [("original", L("Original")), ("kopie", L("Kopie"))])
+                    ToggleRow(L("Bilder aus dem Web als PNG/JPEG"), info: L("Bilder aus dem Browser (WebP, AVIF und andere) werden als PNG gesichert, wenn sie durchsichtige Stellen haben, sonst als JPEG. So öffnet sie jede App."), isOn: $webBilder)
+                }
+                SettingsSection(L("Automatisch hinzufügen")) {
+                    ToggleRow(L("Neue Bildschirmfotos"), info: L("Jedes neue Bildschirmfoto landet von selbst in der Ablage."), isOn: $bildschirmfotos)
+                }
                 SettingsSection(L("Erweiterungen"), note: L("Erweiterungen sind Plugins mit einer Aktion für die Ablage. Man findet und verwaltet sie unter Plugins, eingeschaltet erscheinen sie hier und unten in der Ablage. Wie man eine schreibt, steht in Plugins.md (Abschnitt Ablage)."),
                                 trailing: {
                     Button(L("Alle Plugins")) { SettingsNavigation.shared.pane = .plugins }.buttonStyle(KlackButtonStyle())
@@ -58,6 +84,8 @@ struct AblagePane: View {
                 }
             }
         }
+        .onChange(of: bildschirmfotos) { _, _ in Ablage.shared.bildschirmfotosPruefen() }
+        .onChange(of: an) { _, _ in Ablage.shared.bildschirmfotosPruefen() }
     }
 
     /// Plus oben rechts: eingebaute Aktionen, Ordner oder App anheften, eingeschaltete Erweiterungen

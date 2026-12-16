@@ -248,6 +248,9 @@ enum RenderCheck {
         }
         a.fuerRender(Array((urls + urls + urls).prefix(9)))
         shot("a6-viele", seite(aktionen), 345, notch.height + 143)
+        // Stapel: die letzten Objekte gemeinsam abgelegt
+        a.fuerRender(urls + urls, stapelAb: 1)
+        shot("a7-stapel", seite(aktionen), 345, notch.height + 143)
         shot("a7-kompakt-anzahl", AblageCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
         a.fuerRender(urls)
         shot("a8-ohne-aktionen", seite([]), 345, notch.height + 143)

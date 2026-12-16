@@ -138,6 +138,18 @@ enum Pref {
     /// Ablage: Namen unter den Aktionen ("alle", "ordner" = nur Ordner und Apps, "keine"); die Größe bleibt fest
     static let ablageNamen = "ablageNamen"
     static let ablageFarbe = "ablageFarbe" // akzent, weiss: Rahmen, Hinweise und Auswahl in der Ablage
+    /// Ablage wie im Vorbild BarDrop (Richard 16.12.2026): ab so vielen gemeinsam abgelegten Objekten ein Stapel (0 = nie)
+    static let ablageStapel = "ablageStapel"
+    /// Nach dem Verwenden aus der Ablage nehmen: behalten, rausziehen, aktion, beides
+    static let ablageNachVerwenden = "ablageNachVerwenden"
+    /// Nach so vielen Sekunden von selbst aus der Ablage nehmen (0 = nie)
+    static let ablageAutoEntfernen = "ablageAutoEntfernen"
+    /// Dateien aus dem Finder: "original" (Verweis) oder "kopie" (Kopie im eigenen Ordner)
+    static let ablageFinder = "ablageFinder"
+    /// Bilder aus dem Web als PNG (mit Transparenz) oder JPEG sichern statt WebP, AVIF …
+    static let ablageWebBilder = "ablageWebBilder"
+    /// Neue Bildschirmfotos von selbst in die Ablage legen
+    static let ablageBildschirmfotos = "ablageBildschirmfotos"
 
     // HUDs
     static let enableVolume = "enableVolume"
@@ -276,6 +288,12 @@ enum Pref {
             zwischenablageAnzeige: true,
             ablageNamen: "alle",
             ablageFarbe: "akzent",
+            ablageStapel: 2,
+            ablageNachVerwenden: "rausziehen",
+            ablageAutoEntfernen: 0.0,
+            ablageFinder: "original",
+            ablageWebBilder: true,
+            ablageBildschirmfotos: false,
             enableVolume: true,
             enableBrightness: true,
             hudShowPercentage: false,

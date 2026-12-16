@@ -139,7 +139,7 @@ struct AblageSeite: View {
             Ablage.shared.ziehPruefen(); return true
         }) { inhalt in
             // Links für den Downloader lädt er gleich (wie beim Vorbild), der Rest kommt wie immer in die Ablage
-            Ablage.shared.hinzufuegen(PluginHost.shared.automatisch(inhalt))
+            Ablage.shared.hinzufuegen(PluginHost.shared.automatisch(inhalt), ausFinder: true)
         })
         .scaleEffect(ueberFlaeche ? 1.02 : 1)
         .animation(.easeOut(duration: 0.15), value: ueberFlaeche)
@@ -206,31 +206,68 @@ private struct LeerenKnopf: View {
     }
 }
 
+/// Eine Kachel in der Reihe: ein Objekt oder ein Stapel gemeinsam abgelegter Objekte
+private enum ReihenEintrag: Identifiable {
+    case einzeln(AblageObjekt)
+    case stapel(UUID, [AblageObjekt])
+    var id: UUID {
+        switch self {
+        case .einzeln(let o): o.id
+        case .stapel(let id, _): id
+        }
+    }
+
+    /// Objekte mit derselben Stapel-Kennung zusammenfassen (Einstellung „Stapel bilden“; bei „Nie“ alles einzeln)
+    static func bilden(_ objekte: [AblageObjekt]) -> [ReihenEintrag] {
+        let stapelAn = Pref.double(Pref.ablageStapel) >= 2
+        var gruppen: [UUID: [AblageObjekt]] = [:]
+        for o in objekte { if let st = o.stapel { gruppen[st, default: []].append(o) } }
+        var r: [ReihenEintrag] = [], gesehen = Set<UUID>()
+        for o in objekte {
+            if stapelAn, let st = o.stapel, let g = gruppen[st], g.count >= 2 {
+                if gesehen.insert(st).inserted { r.append(.stapel(st, g)) }
+            } else {
+                r.append(.einzeln(o))
+            }
+        }
+        return r
+    }
+}
+
 /// Objekte nebeneinander; passen nicht alle, lässt sich mit zwei Fingern zur Seite blättern
 private struct ObjektReihe: View {
     let objekte: [AblageObjekt]
     var platzhalter: [Ablage.Platzhalter] = []
     let auswahl: Set<UUID>
+    @AppStorage(Pref.ablageStapel) private var stapelAb = 2.0
+
+    @ViewBuilder private func kachel(_ e: ReihenEintrag) -> some View {
+        switch e {
+        case .einzeln(let o): ObjektKachel(objekt: o, gewaehlt: auswahl.contains(o.id))
+        case .stapel(let id, let l): StapelKachel(stapel: id, objekte: l, gewaehlt: l.allSatisfy { auswahl.contains($0.id) })
+        }
+    }
 
     var body: some View {
         GeometryReader { g in
             let breite: CGFloat = 56, abstand: CGFloat = 4
             let passen = Int((g.size.width - 12 + abstand) / (breite + abstand))
-            let anzahl = objekte.count + platzhalter.count
+            let eintraege = ReihenEintrag.bilden(objekte)
+            let anzahl = eintraege.count + platzhalter.count
             if AblageWisch.render {
                 HStack(spacing: abstand) {
-                    ForEach(objekte.prefix(passen)) { o in ObjektKachel(objekt: o, gewaehlt: auswahl.contains(o.id)).frame(width: breite) }
+                    ForEach(eintraege.prefix(passen)) { e in kachel(e).frame(width: breite) }
                 }
                 .padding(.horizontal, 6)
-                .frame(width: g.size.width, height: g.size.height, alignment: objekte.count <= passen ? .center : .leading)
+                .frame(width: g.size.width, height: g.size.height, alignment: eintraege.count <= passen ? .center : .leading)
             } else {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: abstand) {
-                        ForEach(objekte) { o in
-                            ObjektKachel(objekt: o, gewaehlt: auswahl.contains(o.id))
+                        ForEach(eintraege) { e in
+                            kachel(e)
                                 .frame(width: breite)
-                                .id(o.id)
+                                .id(e.id)
                                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                         }
                         ForEach(platzhalter) { p in
@@ -249,7 +286,7 @@ private struct ObjektReihe: View {
                 .onChange(of: anzahl) { _, n in
                     AblageWisch.blaetterbar = n > passen
                     // Neu Abgelegtes ist zu sehen
-                    let letztes = platzhalter.last?.id ?? objekte.last?.id
+                    let letztes = platzhalter.last?.id ?? eintraege.last?.id
                     if let letztes { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(letztes, anchor: .trailing) } }
                 }
             }
@@ -365,6 +402,164 @@ private struct ObjektKachel: View {
     }
 
     private func oeffnen() { NSWorkspace.shared.open(objekt.url) }
+}
+
+/// Stapel (Vorbild: BarDrop „Stapel bilden“): gemeinsam abgelegte Objekte liegen übereinander, daneben ihre Anzahl.
+/// Klick wählt alle aus, Doppelklick löst den Stapel auf, Herausziehen nimmt alle Dateien mit.
+private struct StapelKachel: View {
+    let stapel: UUID
+    let objekte: [AblageObjekt]
+    let gewaehlt: Bool
+    @State private var ueber = false
+    @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
+    @ObservedObject private var ablage = Ablage.shared
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                // Bis zu drei Vorschauen, die hinteren leicht gedreht und versetzt
+                ForEach(Array(objekte.prefix(3).enumerated().reversed()), id: \.element.id) { i, o in
+                    ObjektBild(objekt: o, groesse: 32)
+                        .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.5)
+                        .rotationEffect(.degrees(Double(i) * 7))
+                        .offset(x: CGFloat(i) * 2.5, y: CGFloat(-i) * 1.5)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .overlay(alignment: .topTrailing) {
+                Text("\(objekte.count)")
+                    .font(.system(size: 9, weight: .bold).monospacedDigit())
+                    .foregroundStyle(aufAblageFarbe)
+                    .padding(.horizontal, 3.5)
+                    .frame(minWidth: 14, minHeight: 14)
+                    .background(Capsule().fill(ablageBlau))
+                    .offset(x: 6, y: -4)
+            }
+            .overlay {
+                if gewaehlt {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(ablageBlau, lineWidth: 2)
+                        .padding(-3)
+                }
+            }
+            Text(L("%@ Objekte", objekte.count))
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(gewaehlt ? aufAblageFarbe : Color(white: 0.78))
+                .lineLimit(1)
+                .padding(.horizontal, 3)
+                .background(Capsule().fill(gewaehlt ? ablageBlau : .clear))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(ueber && !gewaehlt ? 0.07 : 0)))
+        .opacity(ablage.rausGezogen == stapel ? 0.35 : 1)
+        // Mehrere Dateien auf einmal ziehen geht nur über AppKit: Die Fläche darüber nimmt Klick, Doppelklick,
+        // Rechtsklick und Ziehen an
+        .overlay {
+            if !AblageWisch.render {
+                ziehFlaeche
+            }
+        }
+        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { ueber = h } }
+        .help(objekte.map(\.name).joined(separator: "\n"))
+    }
+
+    private var ziehFlaeche: StapelZiehFlaeche {
+        let st = stapel
+        let urls: [URL] = objekte.map(\.url)
+        let menue: [(String, () -> Void)] = [
+            (L("Alle öffnen"), { for u in urls { NSWorkspace.shared.open(u) } }),
+            (L("Im Finder zeigen"), { NSWorkspace.shared.activateFileViewerSelecting(urls.filter(\.isFileURL)) }),
+            (L("Stapel auflösen"), { Ablage.shared.aufloesen(st) }),
+            (L("Aus der Ablage entfernen"), { Ablage.shared.entfernen(st) }),
+        ]
+        let bild: (URL) -> NSImage = { u in
+            NSWorkspace.shared.icon(forFile: u.isFileURL ? u.path : "/System/Library/CoreServices/Finder.app")
+        }
+        let start: () -> Void = {
+            ueber = false
+            Ablage.shared.rausGezogen = st
+            Ablage.shared.beiRausziehen()
+        }
+        return StapelZiehFlaeche(urls: urls, bild: bild, klick: { Ablage.shared.stapelWaehlen(st) },
+                                 doppelklick: { Ablage.shared.aufloesen(st) }, start: start,
+                                 ende: { ok in Ablage.shared.stapelErgebnis[st] = ok }, menue: menue)
+    }
+}
+
+/// AppKit-Fläche über einem Stapel: zieht alle Dateien auf einmal (NSDraggingSession) und meldet, ob das Ablegen
+/// geklappt hat
+private struct StapelZiehFlaeche: NSViewRepresentable {
+    let urls: [URL]
+    let bild: (URL) -> NSImage
+    let klick: () -> Void
+    let doppelklick: () -> Void
+    let start: () -> Void
+    let ende: (Bool) -> Void
+    let menue: [(String, () -> Void)]
+
+    func makeNSView(context: Context) -> Flaeche { Flaeche() }
+    func updateNSView(_ v: Flaeche, context: Context) { v.teile = self }
+
+    final class Flaeche: NSView, NSDraggingSource {
+        var teile: StapelZiehFlaeche?
+        private var unten: NSEvent?
+        private var gezogen = false
+        private var menueZiele: [MenueZiel] = []
+
+        override func mouseDown(with e: NSEvent) { unten = e; gezogen = false }
+
+        override func mouseDragged(with e: NSEvent) {
+            guard let teile, let unten, !gezogen else { return }
+            let a = unten.locationInWindow, b = e.locationInWindow
+            guard hypot(b.x - a.x, b.y - a.y) > 3 else { return }
+            gezogen = true
+            let ort = convert(a, from: nil)
+            let items = teile.urls.enumerated().map { i, u -> NSDraggingItem in
+                let item = NSDraggingItem(pasteboardWriter: u as NSURL)
+                let groesse: CGFloat = 44
+                let r = NSRect(x: ort.x - groesse / 2 + CGFloat(i) * 3, y: ort.y - groesse / 2 - CGFloat(i) * 3, width: groesse, height: groesse)
+                item.setDraggingFrame(r, contents: teile.bild(u))
+                return item
+            }
+            teile.start()
+            let s = beginDraggingSession(with: items, event: unten, source: self)
+            s.draggingFormation = .stack
+            s.animatesToStartingPositionsOnCancelOrFail = true
+        }
+
+        override func mouseUp(with e: NSEvent) {
+            defer { unten = nil }
+            guard !gezogen else { return }
+            if e.clickCount >= 2 { teile?.doppelklick() } else { teile?.klick() }
+        }
+
+        func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation {
+            c == .outsideApplication ? [.copy, .move, .generic] : [.copy, .generic]
+        }
+
+        func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
+            teile?.ende(operation != [])
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            guard let teile else { return nil }
+            let m = NSMenu()
+            menueZiele = teile.menue.map { MenueZiel(tun: $0.1) }
+            for (i, eintrag) in teile.menue.enumerated() {
+                if i == teile.menue.count - 1 { m.addItem(.separator()) }
+                let item = NSMenuItem(title: eintrag.0, action: #selector(MenueZiel.los), keyEquivalent: "")
+                item.target = menueZiele[i]
+                m.addItem(item)
+            }
+            return m
+        }
+
+        final class MenueZiel: NSObject {
+            let tun: () -> Void
+            init(tun: @escaping () -> Void) { self.tun = tun }
+            @objc func los() { tun() }
+        }
+    }
 }
 
 /// Vorschau einer Datei (Quick Look, sonst das Symbol des Finders) oder Link-Kachel
