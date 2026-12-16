@@ -58,14 +58,15 @@ extension Ablage {
             return true
         case 51 where !wahl: // ⌫, ⌘⌫
             guard !wiederholt else { return true }
-            if befehl { inPapierkorb() } else { herausnehmen(auswahl) }
+            if Self.test { if befehl { inPapierkorb() } else { herausnehmen(auswahl) } }
+            else { DispatchQueue.main.async { if befehl { Ablage.shared.inPapierkorb() } else { Ablage.shared.herausnehmen(Ablage.shared.auswahl) } } }
             return true
         case 36 where !befehl, 76 where !befehl: // Enter
             // Erst nach dem Rückruf des Abgriffs: Ein Fenster darin hielte ihn an, macOS schaltete ihn ab
             if !wiederholt { DispatchQueue.main.async { Ablage.shared.umbenennen() } }
             return true
         case 49 where !befehl: // Leertaste
-            if !wiederholt { AblageVorschau.shared.umschalten() }
+            if !wiederholt { DispatchQueue.main.async { AblageVorschau.shared.umschalten() } }
             return true
         case 123, 124: // ← →
             auswahlBewegen(code == 123 ? -1 : 1, erweitern: umschalt)
@@ -74,24 +75,30 @@ extension Ablage {
             if befehl { if !wiederholt { stapelVerlassen() } } else { auswahlBewegen(-1, erweitern: umschalt) }
             return true
         case 125: // ↓, ⌘↓ öffnet
-            if befehl { if !wiederholt { oeffnenAuswahl() } } else { auswahlBewegen(1, erweitern: umschalt) }
+            if befehl { if !wiederholt { if Self.test { oeffnenAuswahl() } else { DispatchQueue.main.async { Ablage.shared.oeffnenAuswahl() } } } }
+            else { auswahlBewegen(1, erweitern: umschalt) }
             return true
         default: break
         }
         guard befehl, !wiederholt || zeichen == "z" else { return befehl && ["a", "c", "x", "v", "d", "n", "o", "r", "i"].contains(zeichen) }
+        let tun: (() -> Void)?
         switch zeichen {
-        case "a": alleWaehlen()
-        case "c": if wahl { pfadeKopieren() } else { kopieren() }
-        case "x": ausschneiden()
-        case "v": einsetzen()
-        case "d": duplizieren()
-        case "n" where umschalt: DispatchQueue.main.async { Ablage.shared.neuerOrdner() }
-        case "o": oeffnenAuswahl()
-        case "r": NSWorkspace.shared.activateFileViewerSelecting(gewaehlteObjekte.map(\.url).filter(\.isFileURL))
-        case "i": informationen()
-        case "z": if umschalt { wiederholen() } else { widerrufen() }
-        default: return false
+        case "a": tun = { Ablage.shared.alleWaehlen() }
+        case "c": tun = wahl ? { Ablage.shared.pfadeKopieren() } : { Ablage.shared.kopieren() }
+        case "x": tun = { Ablage.shared.ausschneiden() }
+        case "v": tun = { Ablage.shared.einsetzen() }
+        case "d": tun = { Ablage.shared.duplizieren() }
+        case "n" where umschalt: tun = { Ablage.shared.neuerOrdner() }
+        case "o": tun = { Ablage.shared.oeffnenAuswahl() }
+        case "r": tun = { NSWorkspace.shared.activateFileViewerSelecting(Ablage.shared.gewaehlteObjekte.map(\.url).filter(\.isFileURL)) }
+        case "i": tun = { Ablage.shared.informationen() }
+        case "z": tun = umschalt ? { Ablage.shared.wiederholen() } : { Ablage.shared.widerrufen() }
+        default: tun = nil
         }
+        guard let tun else { return false }
+        // Kopieren, Einsetzen, Duplizieren können dauern: erst nach dem Rückruf des Abgriffs, sonst stockt die
+        // Tastatur im ganzen System (der Selbsttest wartet nicht)
+        if Self.test { tun() } else { DispatchQueue.main.async { tun() } }
         return true
     }
 
@@ -200,7 +207,7 @@ extension Ablage {
     func kopieren() {
         let l = gewaehlteObjekte
         guard !l.isEmpty else { NSSound.beep(); return }
-        let pb = NSPasteboard.general
+        let pb = Self.zwischenablage
         pb.clearContents()
         pb.writeObjects(l.map { $0.url as NSURL })
         Haptics.tap()
@@ -209,7 +216,7 @@ extension Ablage {
     func pfadeKopieren() {
         let l = gewaehlteObjekte
         guard !l.isEmpty else { NSSound.beep(); return }
-        let pb = NSPasteboard.general
+        let pb = Self.zwischenablage
         pb.clearContents()
         pb.setString(l.map { $0.istLink ? $0.url.absoluteString : $0.url.path }.joined(separator: "\n"), forType: .string)
         Haptics.tap()
@@ -221,7 +228,7 @@ extension Ablage {
         let l = gewaehlteObjekte
         guard !l.isEmpty else { NSSound.beep(); return }
         let orte = herausnehmen(Set(l.map(\.id)))
-        let pb = NSPasteboard.general
+        let pb = Self.zwischenablage
         pb.clearContents()
         pb.writeObjects(orte.map { $0 as NSURL })
         Haptics.tap()
@@ -229,7 +236,7 @@ extension Ablage {
 
     /// ⌘V: Dateien, Links, Bilder oder Text aus der Zwischenablage in die Ablage (wie Hineinziehen)
     func einsetzen() {
-        let pb = NSPasteboard.general
+        let pb = Self.zwischenablage
         var neu: [Abgelegt] = []
         let dateien = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if !dateien.isEmpty {
@@ -255,13 +262,13 @@ extension Ablage {
     /// ⌘D: Kopien der gewählten Dateien in der Ablage („Name Kopie“)
     func duplizieren() {
         let fm = FileManager.default
-        try? fm.createDirectory(at: Self.ordner, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: Self.eigene, withIntermediateDirectories: true)
         var neu: [Abgelegt] = []
         for o in gewaehlteObjekte {
             guard o.url.isFileURL else { neu.append(.link(o.url)); continue }
             let stamm = o.url.deletingPathExtension().lastPathComponent, endung = o.url.pathExtension
             let name = stamm + " " + L("Kopie") + (endung.isEmpty ? "" : "." + endung)
-            let ziel = Self.freierName(Self.ordner.appendingPathComponent(name))
+            let ziel = Self.freierName(Self.eigene.appendingPathComponent(name))
             if (try? fm.copyItem(at: o.url, to: ziel)) != nil { neu.append(.datei(ziel)) }
         }
         guard !neu.isEmpty else { NSSound.beep(); return }
@@ -271,7 +278,7 @@ extension Ablage {
     /// ⇧⌘N: neuer Ordner in der Ablage, mit Kopien der gewählten Dateien; gleich danach umbenennen
     func neuerOrdner() {
         let fm = FileManager.default
-        let ordner = Self.freierName(Self.ordner.appendingPathComponent(L("Neuer Ordner")))
+        let ordner = Self.freierName(Self.eigene.appendingPathComponent(L("Neuer Ordner")))
         do { try fm.createDirectory(at: ordner, withIntermediateDirectories: true) } catch { NSSound.beep(); return }
         for o in gewaehlteObjekte where o.url.isFileURL {
             try? fm.copyItem(at: o.url, to: Self.freierName(ordner.appendingPathComponent(o.url.lastPathComponent)))
@@ -280,7 +287,7 @@ extension Ablage {
         if let o = objekte.last, o.url == ordner {
             auswahl = [o.id]
             auswahlAnker = o.id; auswahlFokus = o.id
-            DispatchQueue.main.async { Ablage.shared.umbenennen() }
+            if !Self.test { DispatchQueue.main.async { Ablage.shared.umbenennen() } }
         }
     }
 
@@ -315,19 +322,32 @@ extension Ablage {
             feld.currentEditor()?.selectedRange = NSRange(location: 0, length: (stamm as NSString).length)
         }
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        let name = Self.dateiname(feld.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard !name.isEmpty, name != alt else { return }
-        let ziel = o.url.deletingLastPathComponent().appendingPathComponent(name)
-        guard !FileManager.default.fileExists(atPath: ziel.path) else {
+        if let f = umbenennen(o.id, zu: feld.stringValue) {
             let w = NSAlert()
-            w.messageText = L("„%@“ gibt es dort schon.", name)
+            w.messageText = f
             w.runModal()
-            return
         }
-        do { try FileManager.default.moveItem(at: o.url, to: ziel) } catch { NSSound.beep(); return }
+    }
+
+    /// Datei eines Objekts umbenennen. nil = geklappt (oder nichts zu tun), sonst der Grund
+    @discardableResult
+    func umbenennen(_ id: UUID, zu roh: String) -> String? {
+        guard let o = objekte.first(where: { $0.id == id }), o.url.isFileURL else { return L("Links lassen sich nicht umbenennen.") }
+        // Leerer Name: nichts tun (dateiname machte sonst „Datei“ daraus)
+        let roh = roh.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !roh.isEmpty, roh != "." , roh != ".." else { return nil }
+        let name = Self.dateiname(roh)
+        guard name != o.url.lastPathComponent else { return nil }
+        let ziel = o.url.deletingLastPathComponent().appendingPathComponent(name)
+        // Nur Groß- und Kleinschreibung anders: gleiche Datei, darf umbenannt werden
+        let nurSchreibung = ziel.path.lowercased() == o.url.path.lowercased()
+        guard nurSchreibung || !FileManager.default.fileExists(atPath: ziel.path) else { return L("„%@“ gibt es dort schon.", name) }
+        do { try FileManager.default.moveItem(at: o.url, to: ziel) } catch { return error.localizedDescription }
+        if o.verschoben == true { Self.vergissOriginal(o.url); Self.merkeOriginal(ziel, o.original) }
         merken()
         setzeObjekte(objekte.map { var n = $0; if n.id == o.id { n.url = ziel }; return n })
         Diagnose.notiz("ablage", "Umbenannt")
+        return nil
     }
 
     // MARK: Widerrufen
@@ -359,7 +379,10 @@ extension Ablage {
                 .first { fm.fileExists(atPath: $0.path) }
             guard let quelle else { continue }
             try? fm.createDirectory(at: o.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if (try? fm.moveItem(at: quelle, to: o.url)) != nil { verlegt[o.url] = nil }
+            if (try? fm.moveItem(at: quelle, to: o.url)) != nil {
+                verlegt[o.url] = nil
+                if o.verschoben == true { Self.merkeOriginal(o.url, o.original) }
+            }
         }
         setzeObjekte(ziel.filter { $0.istLink || fm.fileExists(atPath: $0.url.path) })
         TrashState.shared.refresh()

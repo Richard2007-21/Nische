@@ -151,7 +151,7 @@ if let i = args.firstIndex(of: "--probe-send"), i + 1 < args.count {
 }
 // Dateien der Ablage prüfen (Original, Kopie, Widerrufen): NISCHE_ABLAGE_ORDNER=<leer> Nische --ablage-dateitest <Ordner>
 if let i = args.firstIndex(of: "--ablage-dateitest"), i + 1 < args.count, ProcessInfo.processInfo.environment["NISCHE_ABLAGE_ORDNER"] != nil {
-    MainActor.assumeIsolated { AblageTest.dateitest(args[i + 1]) }
+    MainActor.assumeIsolated { AblageSelbsttest.laufen(args[i + 1]) }
 }
 // Erweiterung der Ablage ohne Fenster ausprobieren: Nische --ablage-test <Plugin-Ordner> <Link|Pfad|Text> …
 if let i = args.firstIndex(of: "--ablage-test"), i + 2 < args.count {

@@ -225,11 +225,13 @@ final class Ablage: ObservableObject {
             aktionen = AblageAktion.standard
         }
         // Alte Kopien und Bilder, die keiner mehr braucht, gleich beim Start weg; dann jede Minute nachsehen
+        originaleRetten()
         aufraeumen(sofort: true)
         autoEntfernen()
         takt = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated {
                 Ablage.shared.autoEntfernen()
+                Ablage.shared.verwaisteEntfernen()
                 Ablage.shared.aufraeumen(sofort: false)
             }
         }
@@ -249,14 +251,15 @@ final class Ablage: ObservableObject {
         // dann weg; „Kopie“ legt eine Kopie hinein, das Original bleibt
         var urls: [(URL, URL?, Bool)] = []
         let kopie = Pref.string(Pref.ablageFinder) == "kopie"
-        let schonKopiert = Set(objekte.compactMap(\.original))
+        // Woher schon etwas in der Ablage liegt (auch aus diesem Ablegen): nicht zweimal kopieren
+        var schonKopiert = Set(objekte.filter { $0.verschoben != true }.compactMap(\.original))
         for a in neu {
             switch a {
             // Nur Dateien, die es gibt (ein Programm kann einen falschen Pfad liefern)
             case .datei(let u):
                 guard FileManager.default.fileExists(atPath: u.path) else { continue }
                 if ausFinder, !Self.imEigenenOrdner(u) {
-                    guard !schonKopiert.contains(u.standardizedFileURL) else { continue }
+                    guard schonKopiert.insert(u.standardizedFileURL).inserted else { continue }
                     if kopie {
                         if let k = Self.kopieren(u) { urls.append((k, u.standardizedFileURL, false)) }
                     } else if let v = Self.hineinVerschieben(u) {
@@ -277,7 +280,10 @@ final class Ablage: ObservableObject {
             .map { AblageObjekt(url: $0.0, original: $0.1, verschoben: $0.2 ? true : nil) }
         // Ab so vielen gemeinsam abgelegten Objekten ein Stapel (Einstellung „Stapel bilden“)
         let ab = Int(Pref.double(Pref.ablageStapel))
-        if ab >= 2, dazu.count >= ab {
+        if let st = offenerStapel, objekte.contains(where: { $0.stapel == st }), platz == nil {
+            // Im geöffneten Stapel abgelegt: kommt in diesen Stapel (sonst verschwände es aus dem Blick)
+            for i in dazu.indices { dazu[i].stapel = st }
+        } else if ab >= 2, dazu.count >= ab {
             let st = UUID()
             for i in dazu.indices { dazu[i].stapel = st }
         }
@@ -303,7 +309,7 @@ final class Ablage: ObservableObject {
     func einheiten() -> [(id: UUID, objekte: [AblageObjekt])] {
         if let st = offenerStapel {
             let l = objekte.filter { $0.stapel == st }
-            if !l.isEmpty { return l.map { ($0.id, [$0]) } }
+            if l.count >= 2 { return l.map { ($0.id, [$0]) } }
         }
         let stapelAn = Pref.double(Pref.ablageStapel) >= 2
         var gruppen: [UUID: [AblageObjekt]] = [:]
@@ -334,20 +340,42 @@ final class Ablage: ObservableObject {
     /// sondern entfernt, geleert oder nur in eine App kopiert), kehren an ihren alten Ort zurück: Nische löscht nie
     /// eine Datei des Nutzers.
     @discardableResult
-    func herausnehmen(_ ids: Set<UUID>) -> [URL] {
+    /// `spaeter`: Eine App hat die Datei eben bekommen und liest sie vielleicht noch (Hochladen, Teilen): verschobene
+    /// Originale erst nach zwei Minuten zurücklegen. Schlägt das Zurücklegen fehl, bleibt das Objekt in der Ablage.
+    func herausnehmen(_ ids: Set<UUID>, spaeter: Bool = false) -> [URL] {
         guard !ids.isEmpty else { return [] }
         merken()
         let weg = objekte.filter { ids.contains($0.id) }
         withAnimation(.spring(duration: 0.3, bounce: 0.1)) { objekte.removeAll { ids.contains($0.id) } }
         auswahl.subtract(ids)
-        if let st = offenerStapel, !objekte.contains(where: { $0.stapel == st }) { offenerStapel = nil }
-        sichern()
+        // Ein offener Stapel mit weniger als zwei Objekten ist keiner mehr: zurück zur ganzen Ablage
+        if let st = offenerStapel, objekte.filter({ $0.stapel == st }).count < 2 { offenerStapel = nil }
         // Wo die Dateien jetzt liegen (zurückgelegte Originale an ihrem alten Ort)
-        return weg.map { o in
-            guard o.verschoben == true, let neu = Self.zurueckLegen(o) else { return o.url }
-            verlegt[o.url] = neu
-            return neu
+        var orte: [URL] = [], fehlgeschlagen: [AblageObjekt] = []
+        for o in weg {
+            guard o.verschoben == true, FileManager.default.fileExists(atPath: o.url.path) else { orte.append(o.url); continue }
+            if spaeter {
+                orte.append(o.url)
+                DispatchQueue.main.asyncAfter(deadline: .now() + (Self.test ? 0.3 : 120)) {
+                    // Inzwischen wieder in der Ablage (Widerrufen)? Dann bleibt sie
+                    guard !Ablage.shared.objekte.contains(where: { $0.url == o.url }) else { return }
+                    if let neu = Self.zurueckLegen(o) { Ablage.shared.verlegt[o.url] = neu }
+                }
+            } else if let neu = Self.zurueckLegen(o) {
+                verlegt[o.url] = neu
+                orte.append(neu)
+            } else {
+                fehlgeschlagen.append(o)
+                orte.append(o.url)
+            }
         }
+        if !fehlgeschlagen.isEmpty {
+            // Nirgends hin zurückzulegen: lieber in der Ablage lassen als die Datei verstecken
+            objekte.append(contentsOf: fehlgeschlagen)
+            NSSound.beep()
+        }
+        sichern()
+        return orte
     }
 
     /// Stand für Widerrufen merken (höchstens 30)
@@ -361,9 +389,22 @@ final class Ablage: ObservableObject {
     func setzeObjekte(_ l: [AblageObjekt]) {
         withAnimation(.spring(duration: 0.3, bounce: 0.1)) { objekte = l }
         auswahl = auswahl.intersection(Set(l.map(\.id)))
-        if let st = offenerStapel, !l.contains(where: { $0.stapel == st }) { offenerStapel = nil }
+        if let st = offenerStapel, l.filter({ $0.stapel == st }).count < 2 { offenerStapel = nil }
         sichern()
     }
+
+    /// Zwischenablage für Kopieren, Ausschneiden, Einsetzen (der Selbsttest nimmt eine eigene, nie die des Nutzers)
+    static var zwischenablage = NSPasteboard.general
+    /// Selbsttest: keine Fenster (Umbenennen nach „Neuer Ordner“), Aufräumen auch ohne die echte App
+    static var test = false
+    /// Downloads (Ersatzort beim Zurücklegen); `NISCHE_DOWNLOADS` lenkt im Test um
+    nonisolated static var downloads: URL? {
+        ProcessInfo.processInfo.environment["NISCHE_DOWNLOADS"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+    }
+
+    /// Was Nische selbst anlegt (Kopien, Texte, Bilder aus dem Web, Duplikate, neue Ordner): nur hier räumt sie auf
+    nonisolated static var eigene: URL { ordner.appendingPathComponent("Eigene", isDirectory: true) }
 
     /// Ordner für verschobene Originale: wird nie aufgeräumt
     nonisolated static var originale: URL { ordner.appendingPathComponent("Originale", isDirectory: true) }
@@ -378,6 +419,7 @@ final class Ablage: ObservableObject {
         let ziel = freierName(originale.appendingPathComponent(u.lastPathComponent))
         do {
             try fm.moveItem(at: u, to: ziel)
+            merkeOriginal(ziel, u)
             Diagnose.notiz("ablage", "Original in die Ablage verschoben")
             return ziel
         } catch {
@@ -395,21 +437,54 @@ final class Ablage: ObservableObject {
         var ordner = o.original?.deletingLastPathComponent()
         var istOrdner: ObjCBool = false
         if ordner.map({ !fm.fileExists(atPath: $0.path, isDirectory: &istOrdner) || !istOrdner.boolValue }) ?? true {
-            ordner = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ordner = downloads
         }
         guard let ordner else { return nil }
         // Der jetzige Name (vielleicht umbenannt), ohne die Nummer, die nur die Ablage angehängt hat
         let name = o.original.map { $0.deletingPathExtension().lastPathComponent == o.url.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression) ? $0.lastPathComponent : o.url.lastPathComponent }
             ?? o.url.lastPathComponent
-        let ziel = freierName(ordner.appendingPathComponent(name))
-        do {
-            try fm.moveItem(at: o.url, to: ziel)
-            Diagnose.notiz("ablage", "Original zurückgelegt")
-            return ziel
-        } catch {
-            Diagnose.notiz("ablage", "Zurücklegen: \(error.localizedDescription)")
-            return nil
+        for ort in [ordner, downloads].compactMap({ $0 }) {
+            let ziel = freierName(ort.appendingPathComponent(name))
+            do {
+                try fm.moveItem(at: o.url, to: ziel)
+                vergissOriginal(o.url)
+                Diagnose.notiz("ablage", ort == ordner ? "Original zurückgelegt" : "Original in die Downloads gelegt")
+                return ziel
+            } catch {
+                // Alter Ort nicht beschreibbar: als Nächstes die Downloads
+                Diagnose.notiz("ablage", "Zurücklegen: \(error.localizedDescription)")
+            }
+        }
+        return nil
+    }
+
+    /// Woher die Dateien in `Originale` stammen (Pfad dort → alter Ort), gespeichert: So findet jede Datei auch nach
+    /// einem Absturz oder Beenden mitten im Warten wieder heim (`originaleRetten`)
+    private static let orteSchluessel = "ablageOriginalOrte"
+    static func merkeOriginal(_ inAblage: URL, _ alt: URL?) {
+        var m = UserDefaults.standard.dictionary(forKey: orteSchluessel) as? [String: String] ?? [:]
+        m[inAblage.standardizedFileURL.path] = alt?.standardizedFileURL.path
+        UserDefaults.standard.set(m, forKey: orteSchluessel)
+    }
+    static func vergissOriginal(_ inAblage: URL) {
+        var m = UserDefaults.standard.dictionary(forKey: orteSchluessel) as? [String: String] ?? [:]
+        m[inAblage.standardizedFileURL.path] = nil
+        UserDefaults.standard.set(m, forKey: orteSchluessel)
+    }
+
+    /// Beim Start: Dateien in `Originale`, zu denen kein Objekt mehr gehört, an ihren alten Ort (sonst Downloads)
+    func originaleRetten() {
+        guard Self.test || (Bundle.main.bundleIdentifier == "de.johann.nische" && ProcessInfo.processInfo.environment["NISCHE_ABLAGE_ORDNER"] == nil) else { return }
+        let fm = FileManager.default
+        guard let inhalt = try? fm.contentsOfDirectory(at: Self.originale, includingPropertiesForKeys: nil) else { return }
+        let gebraucht = Set(objekte.map { $0.url.standardizedFileURL.path })
+        let m = UserDefaults.standard.dictionary(forKey: Self.orteSchluessel) as? [String: String] ?? [:]
+        for u in inhalt where !gebraucht.contains(u.standardizedFileURL.path) && u.lastPathComponent != ".DS_Store" {
+            let alt = m[u.standardizedFileURL.path].map { URL(fileURLWithPath: $0) }
+            if Self.zurueckLegen(AblageObjekt(url: u, original: alt, verschoben: true)) != nil {
+                Diagnose.notiz("ablage", "Verwaistes Original zurückgelegt")
+            }
         }
     }
 
@@ -432,19 +507,23 @@ final class Ablage: ObservableObject {
         if ids.isSubset(of: auswahl) { auswahl.subtract(ids) } else { auswahl.formUnion(ids) }
     }
 
-    /// Ein Objekt oder Stapel wurde aus der Ablage gezogen und ist losgelassen (NotchController). `draussen`:
-    /// außerhalb der Notch losgelassen. Bei „Nach Herausziehen entfernen“ nimmt die Ablage es heraus.
-    func rausVorbei(_ id: UUID, draussen: Bool) {
-        // Ein Stapel weiß von macOS, ob das Ablegen geklappt hat
-        let geklappt = stapelErgebnis.removeValue(forKey: id) ?? true
-        let mit = rausMit
+    /// Herausziehen ist zu Ende (AppKit meldet es, auch nach der Rückkehr-Animation): `ids` die gezogenen Objekte,
+    /// `punkt` wo losgelassen (Bildschirm), `ergebnis` was das Ziel getan hat (leer = abgelehnt oder abgebrochen).
+    /// Bei „Nach Herausziehen entfernen“ und außerhalb der Notch nimmt die Ablage sie heraus.
+    func rausEnde(_ ids: Set<UUID>, punkt: NSPoint, ergebnis: NSDragOperation) {
         rausMit = []
-        guard geklappt, draussen, ["rausziehen", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)) else { return }
+        // Hat der Finder die Datei verschoben, gibt es sie hier nicht mehr: dann ist sie draußen
+        defer { verwaisteEntfernen() }
+        let draussen = !(istUeberNotch?(punkt) ?? false)
+        guard ergebnis != [], draussen, ["rausziehen", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)) else { return }
+        let noch = Set(objekte.filter { ids.contains($0.id) }.map(\.id))
+        guard !noch.isEmpty else { return }
         Diagnose.notiz("ablage", "Herausgezogen, nach dem Verwenden entfernt")
-        herausnehmen(Set(mitglieder(id).map(\.id)).union(mit))
+        // Noch da heißt: Das Ziel hat nur kopiert oder liest (App, Hochladen); Originale erst später zurücklegen
+        herausnehmen(noch, spaeter: true)
     }
-    /// Ergebnis beim Herausziehen eines Stapels (AppKit meldet es, bevor die Maus oben ist)
-    var stapelErgebnis: [UUID: Bool] = [:]
+    /// Setzt der NotchController: Liegt dieser Bildschirmpunkt über der Notch (dort Loslassen zählt nicht als Verwenden)?
+    var istUeberNotch: ((NSPoint) -> Bool)?
 
     /// „Automatisch entfernen“: was länger als eingestellt drinliegt, fällt heraus
     func autoEntfernen() {
@@ -464,8 +543,8 @@ final class Ablage: ObservableObject {
 
     /// „Kopie“: Datei oder Ordner in den eigenen Ordner kopieren (auf APFS ein Klon, also sofort und ohne Platz)
     private static func kopieren(_ u: URL) -> URL? {
-        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
-        let ziel = freierName(ordner.appendingPathComponent(u.lastPathComponent))
+        try? FileManager.default.createDirectory(at: eigene, withIntermediateDirectories: true)
+        let ziel = freierName(eigene.appendingPathComponent(u.lastPathComponent))
         do { try FileManager.default.copyItem(at: u, to: ziel); return ziel } catch {
             Diagnose.notiz("ablage", "Kopie: \(error.localizedDescription)")
             return nil
@@ -479,16 +558,20 @@ final class Ablage: ObservableObject {
     func aufraeumen(sofort: Bool) {
         // Nur die echte App räumt auf: Bildprüfung und Tests (eigenes Programm, andere Einstellungen) kennen die
         // Objekte der App nicht und hielten sonst alles für verwaist
-        guard Bundle.main.bundleIdentifier == "de.johann.nische", ProcessInfo.processInfo.environment["NISCHE_ABLAGE_ORDNER"] == nil else { return }
+        guard Self.test || (Bundle.main.bundleIdentifier == "de.johann.nische" && ProcessInfo.processInfo.environment["NISCHE_ABLAGE_ORDNER"] == nil) else { return }
         let fm = FileManager.default
-        guard let inhalt = try? fm.contentsOfDirectory(at: Self.ordner, includingPropertiesForKeys: nil) else { return }
+        // Nur der Unterordner „Eigene“ (Kopien, Texte, Bilder, Duplikate): Originale, Ordner der Erweiterungen und
+        // alles andere im Ordner der Ablage bleibt unberührt
+        guard let inhalt = try? fm.contentsOfDirectory(at: Self.eigene, includingPropertiesForKeys: nil) else { return }
         let gebraucht = Set(objekte.filter { $0.url.isFileURL }.map { $0.url.standardizedFileURL.path })
+        // Ausgeschnitten oder kopiert und noch nicht eingesetzt: bleibt
+        let inZwischenablage = Set((Self.zwischenablage.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+            .map { $0.standardizedFileURL.path })
         var noch: [String: Date] = [:]
-        let originalePfad = Self.originale.standardizedFileURL.path
         for u in inhalt {
             let p = u.standardizedFileURL.path
-            // Verschobene Originale gehören dem Nutzer: nie löschen
-            guard !gebraucht.contains(p), p != originalePfad else { continue }
+            guard !gebraucht.contains(p), !inZwischenablage.contains(p),
+                  !gebraucht.contains(where: { $0.hasPrefix(p + "/") }), !inZwischenablage.contains(where: { $0.hasPrefix(p + "/") }) else { continue }
             let seit = verwaistSeit[p] ?? Date()
             if sofort || Date().timeIntervalSince(seit) > 30 * 60 { try? fm.removeItem(at: u) } else { noch[p] = seit }
         }
@@ -568,10 +651,10 @@ final class Ablage: ObservableObject {
     private static func textSichern(_ text: String) -> URL? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: eigene, withIntermediateDirectories: true)
         let anfang = t.prefix(40).components(separatedBy: .newlines).first ?? "Text"
         let name = dateiname(String(anfang).isEmpty ? "Text" : String(anfang))
-        let u = freierName(ordner.appendingPathComponent(name + ".txt"))
+        let u = freierName(eigene.appendingPathComponent(name + ".txt"))
         do { try t.write(to: u, atomically: true, encoding: .utf8); return u } catch { return nil }
     }
 
@@ -583,10 +666,10 @@ final class Ablage: ObservableObject {
             if rep.hasAlpha, let d = rep.representation(using: .png, properties: [:]) { daten = d; endung = "png" }
             else if let d = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.92]) { daten = d; endung = "jpg" }
         }
-        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: eigene, withIntermediateDirectories: true)
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
-        let u = freierName(ordner.appendingPathComponent(L("Bild") + " " + f.string(from: Date()) + "." + endung))
+        let u = freierName(eigene.appendingPathComponent(L("Bild") + " " + f.string(from: Date()) + "." + endung))
         do { try daten.write(to: u); return u } catch { return nil }
     }
 
@@ -731,8 +814,25 @@ final class Ablage: ObservableObject {
         ausfuehren(aktion, gewaehlt.map { $0.istLink ? .link($0.url) : .datei($0.url) })
     }
 
-    func ausfuehren(_ aktion: AblageAktion, _ inhalt: [Abgelegt]) {
-        guard !inhalt.isEmpty else { return }
+    func ausfuehren(_ aktion: AblageAktion, _ eingang: [Abgelegt]) {
+        guard !eingang.isEmpty else { return }
+        var inhalt = eingang
+        // „Nach dem Verwenden: nach einer Aktion“: erst aus der Ablage nehmen, dann ausführen. So liegen verschobene
+        // Originale schon wieder an ihrem Ort, und AirDrop, Mail oder Kopieren bekommen diesen Ort (vorher zeigten
+        // sie auf die Ablage, aus der die Datei gleich danach verschwand). Papierkorb, Ordner und Erweiterungen nicht:
+        // Die ersten beiden nehmen es selbst heraus, Erweiterungen lesen die Datei erst später.
+        let vorher = ["aktion", "beides"].contains(Pref.string(Pref.ablageNachVerwenden))
+            && ![.papierkorb, .ordner, .erweiterung, .teilen].contains(aktion.art) && moeglich(aktion, eingang)
+        if vorher {
+            let urls = inhalt.compactMap { a -> URL? in
+                switch a { case .datei(let u), .link(let u): return u; case .text: return nil }
+            }
+            let orte = entfernenFuerAktion(urls)
+            inhalt = inhalt.map { a in
+                if case .datei(let u) = a, let neu = orte[u.standardizedFileURL] { return .datei(neu) }
+                return a
+            }
+        }
         let dateien = inhalt.compactMap { if case .datei(let u) = $0 { return u } else { return nil } }
         let links = inhalt.compactMap { if case .link(let u) = $0 { return u } else { return nil } }
         let texte = inhalt.compactMap { if case .text(let t) = $0 { return t } else { return nil } }
@@ -742,9 +842,15 @@ final class Ablage: ObservableObject {
         case .airdrop: dienst(.sendViaAirDrop, dateien + links)
         case .mail: dienst(.composeEmail, teilbar)
         case .nachrichten: dienst(.composeMessage, teilbar)
-        case .teilen: teilen(teilbar)
+        case .teilen:
+            let nachher = ["aktion", "beides"].contains(Pref.string(Pref.ablageNachVerwenden))
+            teilen(teilbar, nachWahl: nachher ? { [weak self] in
+                guard let self else { return }
+                let weg = Set(dateien.map(\.standardizedFileURL) + links)
+                self.herausnehmen(Set(self.objekte.filter { weg.contains($0.url.standardizedFileURL) }.map(\.id)), spaeter: true)
+            } : nil)
         case .zwischenablage:
-            let pb = NSPasteboard.general
+            let pb = Self.zwischenablage
             pb.clearContents()
             if !dateien.isEmpty || !links.isEmpty { pb.writeObjects((dateien + links).map { $0 as NSURL }) }
             else { pb.setString(texte.joined(separator: "\n"), forType: .string) }
@@ -770,9 +876,27 @@ final class Ablage: ObservableObject {
         }
         // „Nach dem Verwenden“: was aus der Ablage kam, nach der Aktion herausnehmen (Papierkorb und Verschieben
         // nehmen es ohnehin heraus)
-        if ["aktion", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)), aktion.art != .papierkorb, aktion.art != .erweiterung {
+        if ["aktion", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)), aktion.art == .ordner {
             entfernen(urls: dateien + links)
         }
+    }
+
+    /// Objekte zu diesen Orten herausnehmen; gibt zurück, wo ihre Dateien danach liegen (alter Ort → neuer Ort)
+    func entfernenFuerAktion(_ urls: [URL]) -> [URL: URL] {
+        let weg = Set(urls.map(\.standardizedFileURL))
+        let objs = objekte.filter { weg.contains($0.url.standardizedFileURL) }
+        guard !objs.isEmpty else { return [:] }
+        let orte = herausnehmen(Set(objs.map(\.id)))
+        return Dictionary(zip(objs.map { $0.url.standardizedFileURL }, orte), uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Objekte, deren Datei es nicht mehr gibt (der Finder hat sie herausgezogen und verschoben, sie wurde
+    /// gelöscht), still aus der Ablage nehmen
+    func verwaisteEntfernen() {
+        let weg = Set(objekte.filter { $0.url.isFileURL && !FileManager.default.fileExists(atPath: $0.url.path) }.map(\.id))
+        guard !weg.isEmpty else { return }
+        setzeObjekte(objekte.filter { !weg.contains($0.id) })
+        Diagnose.notiz("ablage", "\(weg.count) ohne Datei entfernt")
     }
 
     /// In einen angehefteten Ordner: verschieben wie der Finder (auf einem anderen Laufwerk kopieren,
@@ -803,6 +927,23 @@ final class Ablage: ObservableObject {
         Haptics.tap()
     }
 
+    /// Lässt sich die Aktion mit diesem Inhalt ausführen? (Sonst bleibt bei „nach einer Aktion“ alles liegen)
+    private func moeglich(_ aktion: AblageAktion, _ inhalt: [Abgelegt]) -> Bool {
+        let dateien = inhalt.compactMap { if case .datei(let u) = $0 { return u } else { return nil } }
+        let links = inhalt.compactMap { if case .link(let u) = $0 { return u } else { return nil } }
+        let texte = inhalt.compactMap { if case .text(let t) = $0 { return t } else { return nil } }
+        let teilbar: [Any] = dateien.map { $0 as NSURL } + links.map { $0 as NSURL } + texte.map { $0 as NSString }
+        switch aktion.art {
+        case .airdrop: return NSSharingService(named: .sendViaAirDrop)?.canPerform(withItems: dateien + links) ?? false
+        case .mail: return NSSharingService(named: .composeEmail)?.canPerform(withItems: teilbar) ?? false
+        case .nachrichten: return NSSharingService(named: .composeMessage)?.canPerform(withItems: teilbar) ?? false
+        case .app: return aktion.pfad.map { FileManager.default.fileExists(atPath: $0) } == true && !dateien.isEmpty
+        case .zwischenablage: return true
+        case .teilen: return anker?() != nil
+        default: return false
+        }
+    }
+
     private func dienst(_ name: NSSharingService.Name, _ items: [Any]) {
         guard let s = NSSharingService(named: name), s.canPerform(withItems: items) else { NSSound.beep(); return }
         // Nische ist eine App ohne Fenster: nach vorn holen, sonst bleibt das Fenster des Dienstes dahinter
@@ -810,11 +951,16 @@ final class Ablage: ObservableObject {
         s.perform(withItems: items)
     }
 
-    private func teilen(_ items: [Any]) {
-        guard let (view, rect) = anker?() else { return }
+    private func teilen(_ items: [Any], nachWahl: (() -> Void)? = nil) {
+        guard let (view, rect) = anker?() else { NSSound.beep(); return }
         NSApp.activate(ignoringOtherApps: true)
-        NSSharingServicePicker(items: items).show(relativeTo: rect, of: view, preferredEdge: .minY)
+        let p = NSSharingServicePicker(items: items)
+        // Erst wenn ein Dienst gewählt ist (nicht beim Abbrechen), gilt es als verwendet
+        teilenDelegat = TeilenDelegat(nachWahl: nachWahl)
+        p.delegate = teilenDelegat
+        p.show(relativeTo: rect, of: view, preferredEdge: .minY)
     }
+    private var teilenDelegat: TeilenDelegat?
 
     // MARK: Erweiterungen
 
@@ -939,5 +1085,15 @@ struct PluginAblage: Equatable {
             return endungen.isEmpty || endungen.contains(u.pathExtension.lowercased())
         case .text: return text || links != nil
         }
+    }
+}
+
+/// Teilen-Auswahl: meldet, ob ein Dienst gewählt wurde (nil = abgebrochen)
+final class TeilenDelegat: NSObject, NSSharingServicePickerDelegate {
+    let nachWahl: (() -> Void)?
+    init(nachWahl: (() -> Void)?) { self.nachWahl = nachWahl }
+    func sharingServicePicker(_ p: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        guard service != nil, let nachWahl else { return }
+        DispatchQueue.main.async { nachWahl() }
     }
 }

@@ -386,6 +386,7 @@ enum Uebersetzung {
         "Ton bei schwachem Akku": "Sound on low battery",
         "Ton beim Aufnehmen stumm": "Mute sound while recording",
         "Ton beim Sperren und Entsperren": "Sound on lock and unlock",
+        "Links lassen sich nicht umbenennen.": "Links can’t be renamed.",
         "Mehrere auswählen": "Select several",
         "⌘ Klick": "⌘ Click",
         "Bereich auswählen": "Select range",

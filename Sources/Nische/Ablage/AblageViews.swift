@@ -509,6 +509,8 @@ private struct ZiehFlaeche: NSViewRepresentable {
         var teile: ZiehFlaeche?
         private var unten: NSEvent?
         private var gezogen = false
+        /// Die gezogenen Objekte (beim Start festgehalten: ein neues Ziehen ändert sie nicht)
+        private var gezogeneIds = Set<UUID>()
         private var menueZiele: [MenueZiel] = []
 
         override func mouseDown(with e: NSEvent) { unten = e; gezogen = false }
@@ -522,7 +524,8 @@ private struct ZiehFlaeche: NSViewRepresentable {
             // Ist die Kachel ausgewählt, kommt die ganze Auswahl mit (wie im Finder), sonst nur sie
             let objekte = MainActor.assumeIsolated { Ablage.shared.ziehBeginn(teile.einheit) }
             guard !objekte.isEmpty else { return }
-            let items = objekte.prefix(30).enumerated().map { i, o -> NSDraggingItem in
+            gezogeneIds = Set(objekte.map(\.id))
+            let items = objekte.enumerated().map { i, o -> NSDraggingItem in
                 let item = NSDraggingItem(pasteboardWriter: o.url as NSURL)
                 let groesse: CGFloat = 44
                 let r = NSRect(x: ort.x - groesse / 2 + CGFloat(i) * 3, y: ort.y - groesse / 2 - CGFloat(i) * 3, width: groesse, height: groesse)
@@ -549,7 +552,8 @@ private struct ZiehFlaeche: NSViewRepresentable {
         }
 
         func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
-            if let teile { MainActor.assumeIsolated { Ablage.shared.stapelErgebnis[teile.einheit] = operation != [] } }
+            let ids = gezogeneIds
+            MainActor.assumeIsolated { Ablage.shared.rausEnde(ids, punkt: p, ergebnis: operation) }
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
@@ -752,9 +756,15 @@ private struct AktionKachel: View {
         if abs(weg.height) > 40 {
             l.remove(at: i)
         } else {
-            let ziel = min(l.count - 1, max(0, i + Int((weg.width / max(breite, 1)).rounded())))
-            guard ziel != i else { return }
-            l.insert(l.remove(at: i), at: ziel)
+            // Die Reihe zeigt nur sichtbare Aktionen (ohne fehlende Ordner, ausgeschaltete Erweiterungen): dort zählen
+            let sicht = ablage.sichtbareAktionen
+            guard let si = sicht.firstIndex(where: { $0.id == aktion.id }) else { return }
+            let sz = min(sicht.count - 1, max(0, si + Int((weg.width / max(breite, 1)).rounded())))
+            guard sz != si else { return }
+            let nachbar = sicht[sz].id
+            let a = l.remove(at: i)
+            guard let ni = l.firstIndex(where: { $0.id == nachbar }) else { return }
+            l.insert(a, at: sz > si ? ni + 1 : ni)
         }
         withAnimation(.spring(duration: 0.3, bounce: 0.2)) { ablage.setzeAktionen(l) }
         Haptics.tap()

@@ -41,6 +41,8 @@ final class NotchTasten {
 
     /// true = Taste gehört der Notch und wird geschluckt
     fileprivate func taste(_ e: CGEvent) -> Bool {
+        // Wartet ein Fenster von Nische (Umbenennen), gehören ihm alle Tasten
+        guard NSApp.modalWindow == nil else { return false }
         let code = e.getIntegerValueField(.keyboardEventKeycode)
         let f = e.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
         // Ablage offen und der Zeiger darüber: ihre Tastenkürzel (Vorbild: BarDrop, Richard 16.12.2026). Nicht,
@@ -49,10 +51,12 @@ final class NotchTasten {
            !f.contains(.maskControl), zeigerDarueber() {
             let zeichen = (NSEvent(cgEvent: e)?.charactersIgnoringModifiers ?? "").lowercased()
             if code == 43, f == .maskCommand {
-                // ⌘, öffnet die Einstellungen der Ablage
+                // ⌘, öffnet die Einstellungen der Ablage (nach dem Rückruf: ein Fenster darin hielte den Abgriff an)
                 if e.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                    AppDelegate.shared?.openSettings()
-                    SettingsNavigation.shared.pane = .ablage
+                    DispatchQueue.main.async {
+                        AppDelegate.shared?.openSettings()
+                        SettingsNavigation.shared.pane = .ablage
+                    }
                 }
                 return true
             }
