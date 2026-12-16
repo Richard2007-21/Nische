@@ -52,9 +52,10 @@ struct AblagePane: View {
                               selection: $stapel, options: [(0.0, L("Nie")), (2.0, L("Ab 2 Objekten")), (3.0, L("Ab 3 Objekten")), (5.0, L("Ab 5 Objekten"))], menu: true)
                 }
                 SettingsSection(L("Entfernen")) {
+                    // Kurze Werte: sonst bleibt dem Titel zu wenig Platz und er bricht mitten im Wort um („Verwende-n“)
                     PickerRow(L("Nach dem Verwenden"), info: L("Was mit einem Objekt passiert, nachdem du es aus der Ablage gezogen oder eine Aktion darauf angewendet hast. Die Datei selbst bleibt, sie verschwindet nur aus der Ablage."),
-                              selection: $nachVerwenden, options: [("behalten", L("Behalten")), ("rausziehen", L("Nach Herausziehen entfernen")),
-                                                                   ("aktion", L("Nach einer Aktion entfernen")), ("beides", L("Nach Herausziehen oder Aktion entfernen"))], menu: true)
+                              selection: $nachVerwenden, options: [("behalten", L("Behalten")), ("rausziehen", L("Nach Rausziehen entfernen")),
+                                                                   ("aktion", L("Nach Aktion entfernen")), ("beides", L("Nach beidem entfernen"))], menu: true)
                     PickerRow(L("Automatisch entfernen"), info: L("Objekte, die so lange in der Ablage liegen, verschwinden von selbst daraus. Die Dateien selbst bleiben."),
                               selection: $autoEntfernen, options: [(0.0, L("Nie")), (3600.0, L("Nach 1 Stunde")), (86400.0, L("Nach 1 Tag")), (604800.0, L("Nach 1 Woche"))], menu: true)
                 }
