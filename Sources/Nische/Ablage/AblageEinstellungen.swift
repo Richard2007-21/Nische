@@ -48,7 +48,7 @@ struct AblagePane: View {
                 }
                 // Stapel, Entfernen, Dateien und Automatisch hinzufügen (Vorbild: BarDrop, Richard 16.12.2026)
                 SettingsSection(L("Stapel")) {
-                    PickerRow(L("Stapel bilden"), info: L("Legst du mehrere Objekte auf einmal ab, liegen sie als ein Stapel in der Ablage. Ein Klick wählt alle aus, ein Doppelklick löst den Stapel auf, Herausziehen nimmt alle mit."),
+                    PickerRow(L("Stapel bilden"), info: L("Legst du mehrere Objekte auf einmal ab, liegen sie als ein Stapel in der Ablage. Ein Klick wählt alle aus, ein Doppelklick öffnet den Stapel, Herausziehen nimmt alle mit."),
                               selection: $stapel, options: [(0.0, L("Nie")), (2.0, L("Ab 2 Objekten")), (3.0, L("Ab 3 Objekten")), (5.0, L("Ab 5 Objekten"))], menu: true)
                 }
                 SettingsSection(L("Entfernen")) {
@@ -59,12 +59,23 @@ struct AblagePane: View {
                               selection: $autoEntfernen, options: [(0.0, L("Nie")), (3600.0, L("Nach 1 Stunde")), (86400.0, L("Nach 1 Tag")), (604800.0, L("Nach 1 Woche"))], menu: true)
                 }
                 SettingsSection(L("Dateien")) {
-                    PickerRow(L("Dateien aus dem Finder"), info: L("Original: Die Ablage merkt sich nur, wo die Datei liegt. Kopie: Die Ablage legt eine eigene Kopie an, das Original bleibt unberührt, auch wenn du die Kopie herausziehst oder verschiebst."),
+                    PickerRow(L("Dateien aus dem Finder"), info: L("Original: Die Datei wird in die Ablage verschoben und ist im Finder weg, bis du sie herausziehst. Entfernst du sie aus der Ablage, kommt sie an ihren alten Ort zurück. Kopie: Die Ablage legt eine Kopie an, das Original bleibt im Finder."),
                               selection: $finder, options: [("original", L("Original")), ("kopie", L("Kopie"))])
                     ToggleRow(L("Bilder aus dem Web als PNG/JPEG"), info: L("Bilder aus dem Browser (WebP, AVIF und andere) werden als PNG gesichert, wenn sie durchsichtige Stellen haben, sonst als JPEG. So öffnet sie jede App."), isOn: $webBilder)
                 }
                 SettingsSection(L("Automatisch hinzufügen")) {
                     ToggleRow(L("Neue Bildschirmfotos"), info: L("Jedes neue Bildschirmfoto landet von selbst in der Ablage."), isOn: $bildschirmfotos)
+                }
+                SettingsSection(L("Tastenkürzel"), note: L("Die Tasten wirken, solange die Ablage offen ist und der Zeiger über der Notch steht.")) {
+                    ForEach(AblageKuerzel.alle) { k in
+                        SettingsRow(k.titel) {
+                            Text(k.tasten)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 9).padding(.vertical, 3)
+                                .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.35)))
+                        }
+                    }
                 }
                 SettingsSection(L("Erweiterungen"), note: L("Erweiterungen sind Plugins mit einer Aktion für die Ablage. Man findet und verwaltet sie unter Plugins, eingeschaltet erscheinen sie hier und unten in der Ablage. Wie man eine schreibt, steht in Plugins.md (Abschnitt Ablage)."),
                                 trailing: {

@@ -1,0 +1,373 @@
+import AppKit
+import Quartz
+
+// Tastenkürzel der Ablage (Vorbild: BarDrop, Richard 16.12.2026). Die Notch wird nie zum aktiven Fenster: Die
+// Tasten kommen über den Abgriff in NotchTasten, solange die Ablage offen ist und der Zeiger über der Notch steht.
+// Dazu Enter zum Umbenennen, ⌘O zum Öffnen und die Leertaste für die Vorschau von Apple (Quick Look).
+
+/// Ein Tastenkürzel, wie es in den Einstellungen steht
+struct AblageKuerzel: Identifiable {
+    let titel: String
+    let tasten: String
+    var id: String { titel }
+
+    @MainActor static var alle: [AblageKuerzel] {
+        [
+            .init(titel: L("Vorschau"), tasten: L("Leertaste")),
+            .init(titel: L("Öffnen"), tasten: "⌘ O"),
+            .init(titel: L("Umbenennen"), tasten: "↩"),
+            .init(titel: L("Im Finder zeigen"), tasten: "⌘ R"),
+            .init(titel: L("Informationen"), tasten: "⌘ I"),
+            .init(titel: L("Alles auswählen"), tasten: "⌘ A"),
+            .init(titel: L("Auswahl bewegen"), tasten: "← → ↑ ↓"),
+            .init(titel: L("Auswahl erweitern"), tasten: "⇧ ←"),
+            .init(titel: L("Kopieren"), tasten: "⌘ C"),
+            .init(titel: L("Ausschneiden"), tasten: "⌘ X"),
+            .init(titel: L("Einsetzen"), tasten: "⌘ V"),
+            .init(titel: L("Pfad kopieren"), tasten: "⌥ ⌘ C"),
+            .init(titel: L("Duplizieren"), tasten: "⌘ D"),
+            .init(titel: L("Neuer Ordner"), tasten: "⇧ ⌘ N"),
+            .init(titel: L("Widerrufen"), tasten: "⌘ Z"),
+            .init(titel: L("Wiederholen"), tasten: "⇧ ⌘ Z"),
+            .init(titel: L("Entfernen"), tasten: "⌫"),
+            .init(titel: L("In den Papierkorb legen"), tasten: "⌘ ⌫"),
+            .init(titel: L("Stapel verlassen"), tasten: "⌘ ↑"),
+            .init(titel: L("Aktion verschieben oder entfernen"), tasten: L("⌘ Ziehen")),
+            .init(titel: L("Einstellungen"), tasten: "⌘ ,"),
+            .init(titel: L("Zurück oder schließen"), tasten: "esc"),
+        ]
+    }
+}
+
+extension Ablage {
+    /// Ausgewählte Objekte in der Reihenfolge der Ablage
+    var gewaehlteObjekte: [AblageObjekt] { objekte.filter { auswahl.contains($0.id) } }
+
+    /// Eine Taste, während die Ablage offen ist. true = gehört der Ablage (wird geschluckt).
+    /// `schliessen`: Notch zuklappen (esc ohne offenen Stapel)
+    func taste(code: Int64, zeichen: String, befehl: Bool, umschalt: Bool, wahl: Bool, wiederholt: Bool,
+               schliessen: () -> Void) -> Bool {
+        switch code {
+        case 53: // esc
+            guard !wiederholt else { return true }
+            if AblageVorschau.shared.offen { AblageVorschau.shared.schliessen() }
+            else if offenerStapel != nil { stapelVerlassen() }
+            else { schliessen() }
+            return true
+        case 51 where !wahl: // ⌫, ⌘⌫
+            guard !wiederholt else { return true }
+            if befehl { inPapierkorb() } else { herausnehmen(auswahl) }
+            return true
+        case 36 where !befehl, 76 where !befehl: // Enter
+            // Erst nach dem Rückruf des Abgriffs: Ein Fenster darin hielte ihn an, macOS schaltete ihn ab
+            if !wiederholt { DispatchQueue.main.async { Ablage.shared.umbenennen() } }
+            return true
+        case 49 where !befehl: // Leertaste
+            if !wiederholt { AblageVorschau.shared.umschalten() }
+            return true
+        case 123, 124: // ← →
+            auswahlBewegen(code == 123 ? -1 : 1, erweitern: umschalt)
+            return true
+        case 126: // ↑, ⌘↑
+            if befehl { if !wiederholt { stapelVerlassen() } } else { auswahlBewegen(-1, erweitern: umschalt) }
+            return true
+        case 125: // ↓, ⌘↓ öffnet
+            if befehl { if !wiederholt { oeffnenAuswahl() } } else { auswahlBewegen(1, erweitern: umschalt) }
+            return true
+        default: break
+        }
+        guard befehl, !wiederholt || zeichen == "z" else { return befehl && ["a", "c", "x", "v", "d", "n", "o", "r", "i"].contains(zeichen) }
+        switch zeichen {
+        case "a": alleWaehlen()
+        case "c": if wahl { pfadeKopieren() } else { kopieren() }
+        case "x": ausschneiden()
+        case "v": einsetzen()
+        case "d": duplizieren()
+        case "n" where umschalt: DispatchQueue.main.async { Ablage.shared.neuerOrdner() }
+        case "o": oeffnenAuswahl()
+        case "r": NSWorkspace.shared.activateFileViewerSelecting(gewaehlteObjekte.map(\.url).filter(\.isFileURL))
+        case "i": informationen()
+        case "z": if umschalt { wiederholen() } else { widerrufen() }
+        default: return false
+        }
+        return true
+    }
+
+    // MARK: Auswahl
+
+    func alleWaehlen() {
+        let ids = einheiten().flatMap { $0.objekte.map(\.id) }
+        auswahl = Set(ids)
+        auswahlAnker = einheiten().first?.id
+        auswahlFokus = einheiten().last?.id
+        AblageVorschau.shared.neuLaden()
+    }
+
+    /// Pfeiltasten: zur nächsten Einheit (Objekt oder Stapel); mit ⇧ vom Anker bis dorthin
+    func auswahlBewegen(_ r: Int, erweitern: Bool) {
+        let e = einheiten()
+        guard !e.isEmpty else { return }
+        // Wo steht die Auswahl? Fokus, sonst die letzte gewählte Einheit
+        let jetzt = auswahlFokus.flatMap { f in e.firstIndex { $0.id == f } }
+            ?? e.lastIndex { !Set($0.objekte.map(\.id)).isDisjoint(with: auswahl) }
+        let ziel = jetzt.map { min(e.count - 1, max(0, $0 + r)) } ?? (r > 0 ? 0 : e.count - 1)
+        if erweitern {
+            let anker = auswahlAnker.flatMap { a in e.firstIndex { $0.id == a } } ?? jetzt ?? ziel
+            auswahlAnker = e[anker].id
+            auswahl = Set(e[min(anker, ziel)...max(anker, ziel)].flatMap { $0.objekte.map(\.id) })
+        } else {
+            auswahlAnker = e[ziel].id
+            auswahl = Set(e[ziel].objekte.map(\.id))
+        }
+        auswahlFokus = e[ziel].id
+        AblageVorschau.shared.neuLaden()
+    }
+
+    func stapelOeffnen(_ st: UUID) {
+        offenerStapel = st
+        auswahl = []
+        auswahlAnker = nil; auswahlFokus = nil
+    }
+
+    func stapelVerlassen() {
+        guard let st = offenerStapel else { return }
+        offenerStapel = nil
+        auswahl = Set(objekte.filter { $0.stapel == st }.map(\.id))
+        auswahlAnker = st; auswahlFokus = st
+    }
+
+    // MARK: Befehle
+
+    /// ⌘O: öffnen; ist ein Stapel gewählt, ihn öffnen
+    func oeffnenAuswahl() {
+        let e = einheiten().filter { $0.objekte.count > 1 && Set($0.objekte.map(\.id)).isSubset(of: auswahl) }
+        if e.count == 1, gewaehlteObjekte.count == e[0].objekte.count { stapelOeffnen(e[0].id); return }
+        let l = gewaehlteObjekte
+        guard !l.isEmpty else { NSSound.beep(); return }
+        for o in l { NSWorkspace.shared.open(o.url) }
+    }
+
+    func inPapierkorb() {
+        let dateien = gewaehlteObjekte.map(\.url).filter(\.isFileURL)
+        guard !dateien.isEmpty else { NSSound.beep(); return }
+        ausfuehren(AblageAktion(art: .papierkorb), dateien.map { .datei($0) })
+    }
+
+    func kopieren() {
+        let l = gewaehlteObjekte
+        guard !l.isEmpty else { NSSound.beep(); return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects(l.map { $0.url as NSURL })
+        Haptics.tap()
+    }
+
+    func pfadeKopieren() {
+        let l = gewaehlteObjekte
+        guard !l.isEmpty else { NSSound.beep(); return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(l.map { $0.istLink ? $0.url.absoluteString : $0.url.path }.joined(separator: "\n"), forType: .string)
+        Haptics.tap()
+    }
+
+    /// ⌘X: in die Zwischenablage und aus der Ablage. Verschobene Originale liegen danach wieder an ihrem alten Ort;
+    /// die Zwischenablage zeigt auf diesen Ort, so fügt der Finder sie richtig ein.
+    func ausschneiden() {
+        let l = gewaehlteObjekte
+        guard !l.isEmpty else { NSSound.beep(); return }
+        let orte = herausnehmen(Set(l.map(\.id)))
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects(orte.map { $0 as NSURL })
+        Haptics.tap()
+    }
+
+    /// ⌘V: Dateien, Links, Bilder oder Text aus der Zwischenablage in die Ablage (wie Hineinziehen)
+    func einsetzen() {
+        let pb = NSPasteboard.general
+        var neu: [Abgelegt] = []
+        let dateien = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if !dateien.isEmpty {
+            neu = dateien.map { .datei($0) }
+        } else if let d = pb.data(forType: .png), let u = Self.bildSichern(d, endung: "png") {
+            neu = [.datei(u)]
+        } else if let d = pb.data(forType: .tiff), let u = Self.bildSichern(d, endung: "tiff") {
+            neu = [.datei(u)]
+        } else if let links = pb.readObjects(forClasses: [NSURL.self]) as? [URL], !links.isEmpty {
+            neu = links.map { .link($0) }
+        } else if let t = pb.string(forType: .string) {
+            let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !s.contains(where: \.isWhitespace), let u = URL(string: s), ["http", "https"].contains(u.scheme ?? "") {
+                neu = [.link(u)]
+            } else {
+                neu = [.text(t)]
+            }
+        }
+        guard !neu.isEmpty else { NSSound.beep(); return }
+        hinzufuegen(neu, ausFinder: true)
+    }
+
+    /// ⌘D: Kopien der gewählten Dateien in der Ablage („Name Kopie“)
+    func duplizieren() {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: Self.ordner, withIntermediateDirectories: true)
+        var neu: [Abgelegt] = []
+        for o in gewaehlteObjekte {
+            guard o.url.isFileURL else { neu.append(.link(o.url)); continue }
+            let stamm = o.url.deletingPathExtension().lastPathComponent, endung = o.url.pathExtension
+            let name = stamm + " " + L("Kopie") + (endung.isEmpty ? "" : "." + endung)
+            let ziel = Self.freierName(Self.ordner.appendingPathComponent(name))
+            if (try? fm.copyItem(at: o.url, to: ziel)) != nil { neu.append(.datei(ziel)) }
+        }
+        guard !neu.isEmpty else { NSSound.beep(); return }
+        hinzufuegen(neu)
+    }
+
+    /// ⇧⌘N: neuer Ordner in der Ablage, mit Kopien der gewählten Dateien; gleich danach umbenennen
+    func neuerOrdner() {
+        let fm = FileManager.default
+        let ordner = Self.freierName(Self.ordner.appendingPathComponent(L("Neuer Ordner")))
+        do { try fm.createDirectory(at: ordner, withIntermediateDirectories: true) } catch { NSSound.beep(); return }
+        for o in gewaehlteObjekte where o.url.isFileURL {
+            try? fm.copyItem(at: o.url, to: Self.freierName(ordner.appendingPathComponent(o.url.lastPathComponent)))
+        }
+        hinzufuegen([.datei(ordner)])
+        if let o = objekte.last, o.url == ordner {
+            auswahl = [o.id]
+            auswahlAnker = o.id; auswahlFokus = o.id
+            DispatchQueue.main.async { Ablage.shared.umbenennen() }
+        }
+    }
+
+    /// ⌘I: Informationen im Finder (Dienst „Finder/Show Info“)
+    func informationen() {
+        let dateien = gewaehlteObjekte.map(\.url).filter(\.isFileURL)
+        guard !dateien.isEmpty else { NSSound.beep(); return }
+        let pb = NSPasteboard(name: NSPasteboard.Name("de.johann.nische.info"))
+        pb.clearContents()
+        pb.writeObjects(dateien.map { $0 as NSURL })
+        if !NSPerformService("Finder/Show Info", pb) { NSSound.beep() }
+    }
+
+    /// Enter: genau ein Objekt umbenennen (die Datei selbst; Links nicht)
+    func umbenennen() {
+        guard gewaehlteObjekte.count == 1, let o = gewaehlteObjekte.first else { NSSound.beep(); return }
+        guard o.url.isFileURL else { NSSound.beep(); return }
+        let alt = o.url.lastPathComponent
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = L("Umbenennen")
+        a.informativeText = L("Neuer Name für „%@“", alt)
+        a.addButton(withTitle: L("Umbenennen"))
+        a.addButton(withTitle: L("Abbrechen"))
+        let feld = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        feld.stringValue = alt
+        a.accessoryView = feld
+        a.window.initialFirstResponder = feld
+        // Nur den Namen ohne Endung markieren, wie im Finder
+        DispatchQueue.main.async {
+            let stamm = (alt as NSString).deletingPathExtension
+            feld.currentEditor()?.selectedRange = NSRange(location: 0, length: (stamm as NSString).length)
+        }
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let name = Self.dateiname(feld.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !name.isEmpty, name != alt else { return }
+        let ziel = o.url.deletingLastPathComponent().appendingPathComponent(name)
+        guard !FileManager.default.fileExists(atPath: ziel.path) else {
+            let w = NSAlert()
+            w.messageText = L("„%@“ gibt es dort schon.", name)
+            w.runModal()
+            return
+        }
+        do { try FileManager.default.moveItem(at: o.url, to: ziel) } catch { NSSound.beep(); return }
+        merken()
+        setzeObjekte(objekte.map { var n = $0; if n.id == o.id { n.url = ziel }; return n })
+        Diagnose.notiz("ablage", "Umbenannt")
+    }
+
+    // MARK: Widerrufen
+
+    func widerrufen() {
+        guard let ziel = rueckgaengigListe.popLast() else { NSSound.beep(); return }
+        wiederholenListe.append(objekte)
+        anwenden(ziel)
+    }
+
+    func wiederholen() {
+        guard let ziel = wiederholenListe.popLast() else { NSSound.beep(); return }
+        rueckgaengigListe.append(objekte)
+        anwenden(ziel)
+    }
+
+    /// Einen gemerkten Stand herstellen: Dateien zurückholen (zurückgelegte Originale, Papierkorb, Umbenanntes),
+    /// Objekte, die wegfallen, wie beim Entfernen behandeln (verschobene Originale an ihren Ort)
+    private func anwenden(_ ziel: [AblageObjekt]) {
+        let fm = FileManager.default
+        let soll = Set(ziel.map(\.id))
+        for o in objekte where !soll.contains(o.id) && o.verschoben == true {
+            if let neu = Self.zurueckLegen(o) { verlegt[o.url] = neu }
+        }
+        for o in ziel where o.url.isFileURL && !fm.fileExists(atPath: o.url.path) {
+            // Umbenannt: dasselbe Objekt liegt gerade unter anderem Namen
+            let jetzt = objekte.first { $0.id == o.id }?.url
+            let quelle = [jetzt, verlegt[o.url], verlegt[o.url.standardizedFileURL]].compactMap { $0 }
+                .first { fm.fileExists(atPath: $0.path) }
+            guard let quelle else { continue }
+            try? fm.createDirectory(at: o.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if (try? fm.moveItem(at: quelle, to: o.url)) != nil { verlegt[o.url] = nil }
+        }
+        setzeObjekte(ziel.filter { $0.istLink || fm.fileExists(atPath: $0.url.path) })
+        TrashState.shared.refresh()
+    }
+}
+
+/// Vorschau von Apple (Quick Look) für die gewählten Objekte. Nische hat kein aktives Fenster, darum steht der
+/// AppDelegate in der Kette und übernimmt das Fenster (acceptsPreviewPanelControl).
+@MainActor
+final class AblageVorschau: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    static let shared = AblageVorschau()
+    private var urls: [URL] = []
+
+    var offen: Bool { QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible }
+
+    func umschalten() {
+        if offen { schliessen(); return }
+        urls = Ablage.shared.gewaehlteObjekte.map(\.url).filter(\.isFileURL)
+        guard !urls.isEmpty else { NSSound.beep(); return }
+        NSApp.activate(ignoringOtherApps: true)
+        let p = QLPreviewPanel.shared()!
+        p.makeKeyAndOrderFront(nil)
+        p.dataSource = self
+        p.delegate = self
+        p.reloadData()
+    }
+
+    func schliessen() { QLPreviewPanel.shared().orderOut(nil) }
+
+    /// Auswahl geändert: Die offene Vorschau zeigt die neue
+    func neuLaden() {
+        guard offen else { return }
+        let neu = Ablage.shared.gewaehlteObjekte.map(\.url).filter(\.isFileURL)
+        guard !neu.isEmpty, neu != urls else { return }
+        urls = neu
+        QLPreviewPanel.shared().reloadData()
+    }
+
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated { urls.count }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        MainActor.assumeIsolated { urls.indices.contains(index) ? urls[index] as NSURL : nil }
+    }
+}
+
+extension AppDelegate {
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = AblageVorschau.shared
+        panel.delegate = AblageVorschau.shared
+    }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {}
+}

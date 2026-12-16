@@ -43,6 +43,25 @@ final class NotchTasten {
     fileprivate func taste(_ e: CGEvent) -> Bool {
         let code = e.getIntegerValueField(.keyboardEventKeycode)
         let f = e.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        // Ablage offen und der Zeiger darüber: ihre Tastenkürzel (Vorbild: BarDrop, Richard 16.12.2026). Nicht,
+        // solange ein Fenster von Nische wartet (Umbenennen)
+        if let model, model.expanded, model.aktuelleSeite == .ablage, Pref.bool(Pref.ablageAn), NSApp.modalWindow == nil,
+           !f.contains(.maskControl), zeigerDarueber() {
+            let zeichen = (NSEvent(cgEvent: e)?.charactersIgnoringModifiers ?? "").lowercased()
+            if code == 43, f == .maskCommand {
+                // ⌘, öffnet die Einstellungen der Ablage
+                if e.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                    AppDelegate.shared?.openSettings()
+                    SettingsNavigation.shared.pane = .ablage
+                }
+                return true
+            }
+            if Ablage.shared.taste(code: code, zeichen: zeichen, befehl: f.contains(.maskCommand), umschalt: f.contains(.maskShift),
+                                   wahl: f.contains(.maskAlternate), wiederholt: e.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+                                   schliessen: { model.setExpanded(false) }) {
+                return true
+            }
+        }
         // Eigene Taste einer Funktion (Einstellungen → Funktionen), z. B. T öffnet den Timer
         // Erst den Zeiger prüfen (billig), dann die Taste; nur wenn die Notch offen ist oder unter dem Zeiger
         // anschwillt, sonst verschluckte Nische Buchstaben beim Tippen in anderen Apps (Fehleranalyse 09.12.2026)
