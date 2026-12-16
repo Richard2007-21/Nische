@@ -169,6 +169,8 @@ final class Ablage: ObservableObject {
     }
     /// Ein Objekt wird gerade aus der Ablage herausgezogen: Es steht blass da, bis das Ziehen endet
     @Published var rausGezogen: UUID?
+    /// Weitere ausgewählte Objekte, die beim Herausziehen mitkommen
+    @Published var rausMit = Set<UUID>()
     /// Setzt der NotchController: beim Herausziehen die Notch unter das Zeigerbild legen (sonst liegt die Datei
     /// unter der Notch, bis sie deren Rand verlässt) und am Ende wieder nach oben
     var beiRausziehen: () -> Void = {}
@@ -435,9 +437,11 @@ final class Ablage: ObservableObject {
     func rausVorbei(_ id: UUID, draussen: Bool) {
         // Ein Stapel weiß von macOS, ob das Ablegen geklappt hat
         let geklappt = stapelErgebnis.removeValue(forKey: id) ?? true
+        let mit = rausMit
+        rausMit = []
         guard geklappt, draussen, ["rausziehen", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)) else { return }
         Diagnose.notiz("ablage", "Herausgezogen, nach dem Verwenden entfernt")
-        entfernen(id)
+        herausnehmen(Set(mitglieder(id).map(\.id)).union(mit))
     }
     /// Ergebnis beim Herausziehen eines Stapels (AppKit meldet es, bevor die Maus oben ist)
     var stapelErgebnis: [UUID: Bool] = [:]

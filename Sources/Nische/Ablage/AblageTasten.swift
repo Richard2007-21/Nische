@@ -20,6 +20,8 @@ struct AblageKuerzel: Identifiable {
             .init(titel: L("Informationen"), tasten: "⌘ I"),
             .init(titel: L("Alles auswählen"), tasten: "⌘ A"),
             .init(titel: L("Auswahl bewegen"), tasten: "← → ↑ ↓"),
+            .init(titel: L("Mehrere auswählen"), tasten: L("⌘ Klick")),
+            .init(titel: L("Bereich auswählen"), tasten: L("⇧ Klick")),
             .init(titel: L("Auswahl erweitern"), tasten: "⇧ ←"),
             .init(titel: L("Kopieren"), tasten: "⌘ C"),
             .init(titel: L("Ausschneiden"), tasten: "⌘ X"),
@@ -121,6 +123,48 @@ extension Ablage {
         }
         auswahlFokus = e[ziel].id
         AblageVorschau.shared.neuLaden()
+    }
+
+    /// Klick auf ein Objekt oder einen Stapel (Richard 16.12.2026, wie im Finder): nur dieses auswählen; mit ⌘
+    /// dazunehmen oder herausnehmen, mit ⇧ alles vom letzten Klick bis hier
+    func klickAuf(_ einheit: UUID, _ tasten: NSEvent.ModifierFlags) {
+        let ids = Set(mitglieder(einheit).map(\.id))
+        guard !ids.isEmpty else { return }
+        if tasten.contains(.command) {
+            if ids.isSubset(of: auswahl) { auswahl.subtract(ids) } else { auswahl.formUnion(ids) }
+            auswahlAnker = einheit
+        } else if tasten.contains(.shift), let a = auswahlAnker {
+            let e = einheiten()
+            if let i = e.firstIndex(where: { $0.id == a }), let j = e.firstIndex(where: { $0.id == einheit }) {
+                auswahl = Set(e[min(i, j)...max(i, j)].flatMap { $0.objekte.map(\.id) })
+            } else {
+                auswahl = ids
+                auswahlAnker = einheit
+            }
+        } else {
+            auswahl = ids
+            auswahlAnker = einheit
+        }
+        auswahlFokus = einheit
+        AblageVorschau.shared.neuLaden()
+    }
+
+    /// Herausziehen beginnt an dieser Kachel: Ist sie ausgewählt, kommt die ganze Auswahl mit, sonst wird nur sie
+    /// ausgewählt und gezogen. Gibt die gezogenen Objekte zurück.
+    func ziehBeginn(_ einheit: UUID) -> [AblageObjekt] {
+        let eigene = mitglieder(einheit)
+        let ids = Set(eigene.map(\.id))
+        let gezogen: [AblageObjekt]
+        if !ids.isEmpty, ids.isSubset(of: auswahl), auswahl.count > ids.count {
+            gezogen = gewaehlteObjekte
+        } else {
+            auswahl = ids
+            auswahlAnker = einheit; auswahlFokus = einheit
+            gezogen = eigene
+        }
+        rausGezogen = einheit
+        rausMit = Set(gezogen.map(\.id)).subtracting(ids)
+        return gezogen
     }
 
     func stapelOeffnen(_ st: UUID) {

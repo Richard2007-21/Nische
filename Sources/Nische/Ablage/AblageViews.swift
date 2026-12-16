@@ -290,6 +290,11 @@ private struct ObjektReihe: View {
                     .padding(.horizontal, 6)
                     .frame(minWidth: g.size.width, alignment: anzahl <= passen ? .center : .leading)
                     .frame(height: g.size.height)
+                    // Klick ins Leere hebt die Auswahl auf (wie im Finder)
+                    .background(Color.white.opacity(0.001).onTapGesture {
+                        Ablage.shared.auswahl = []
+                        Ablage.shared.auswahlAnker = nil; Ablage.shared.auswahlFokus = nil
+                    })
                 }
                 .scrollDisabled(anzahl <= passen)
                 .onChange(of: Ablage.shared.auswahlFokus) { _, f in
@@ -383,7 +388,7 @@ private struct ObjektKachel: View {
         .contentShape(Rectangle())
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { ueber = h } }
         // Wird es gerade herausgezogen, steht es blass da
-        .opacity(ablage.rausGezogen == objekt.id ? 0.35 : 1)
+        .opacity(ablage.rausGezogen == objekt.id || ablage.rausMit.contains(objekt.id) ? 0.35 : 1)
         .help(objekt.istLink ? objekt.url.absoluteString : objekt.url.path)
     }
 
@@ -408,19 +413,8 @@ private struct ObjektKachel: View {
             NSPasteboard.general.writeObjects([o.url as NSURL])
         }))
         menue.append((L("Aus der Ablage entfernen"), { Ablage.shared.entfernen(o.id) }))
-        let bild: (URL) -> NSImage = { _ in ObjektBild.ziehBild(o) }
-        let start: () -> Void = {
-            ueber = false
-            Ablage.shared.rausGezogen = o.id
-            Ablage.shared.beiRausziehen()
-        }
-        return ZiehFlaeche(urls: [o.url], bild: bild, klick: {
-                               Ablage.shared.auswaehlen(o.id)
-                               Ablage.shared.auswahlAnker = o.id; Ablage.shared.auswahlFokus = o.id
-                               AblageVorschau.shared.neuLaden()
-                           },
-                           doppelklick: { NSWorkspace.shared.open(o.url) }, start: start,
-                           ende: { ok in Ablage.shared.stapelErgebnis[o.id] = ok }, menue: menue)
+        return ZiehFlaeche(einheit: o.id, doppelklick: { NSWorkspace.shared.open(o.url) },
+                           beimStart: { ueber = false }, menue: menue)
     }
 }
 
@@ -471,7 +465,7 @@ private struct StapelKachel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(ueber && !gewaehlt ? 0.07 : 0)))
-        .opacity(ablage.rausGezogen == stapel ? 0.35 : 1)
+        .opacity(ablage.rausGezogen == stapel || objekte.contains { ablage.rausMit.contains($0.id) } ? 0.35 : 1)
         // Mehrere Dateien auf einmal ziehen geht nur über AppKit: Die Fläche darüber nimmt Klick, Doppelklick,
         // Rechtsklick und Ziehen an
         .overlay {
@@ -493,21 +487,8 @@ private struct StapelKachel: View {
             (L("Stapel auflösen"), { Ablage.shared.aufloesen(st) }),
             (L("Aus der Ablage entfernen"), { Ablage.shared.entfernen(st) }),
         ]
-        let liste = objekte
-        let bild: (URL) -> NSImage = { u in
-            liste.first { $0.url == u }.map { ObjektBild.ziehBild($0) } ?? NSWorkspace.shared.icon(forFile: u.path)
-        }
-        let start: () -> Void = {
-            ueber = false
-            Ablage.shared.rausGezogen = st
-            Ablage.shared.beiRausziehen()
-        }
-        return ZiehFlaeche(urls: urls, bild: bild, klick: {
-                                    Ablage.shared.stapelWaehlen(st)
-                                    Ablage.shared.auswahlAnker = st; Ablage.shared.auswahlFokus = st
-                                 },
-                                 doppelklick: { Ablage.shared.stapelOeffnen(st) }, start: start,
-                                 ende: { ok in Ablage.shared.stapelErgebnis[st] = ok }, menue: menue)
+        return ZiehFlaeche(einheit: st, doppelklick: { Ablage.shared.stapelOeffnen(st) },
+                           beimStart: { ueber = false }, menue: menue)
     }
 }
 
@@ -515,12 +496,10 @@ private struct StapelKachel: View {
 /// sie wie aus einem Finder-Fenster) und meldet, ob das Ablegen geklappt hat. Nimmt auch Klick, Doppelklick und
 /// Rechtsklick an.
 private struct ZiehFlaeche: NSViewRepresentable {
-    let urls: [URL]
-    let bild: (URL) -> NSImage
-    let klick: () -> Void
+    /// Objekt oder Stapel unter der Fläche
+    let einheit: UUID
     let doppelklick: () -> Void
-    let start: () -> Void
-    let ende: (Bool) -> Void
+    let beimStart: () -> Void
     let menue: [(String, () -> Void)]
 
     func makeNSView(context: Context) -> Flaeche { Flaeche() }
@@ -540,15 +519,19 @@ private struct ZiehFlaeche: NSViewRepresentable {
             guard hypot(b.x - a.x, b.y - a.y) > 3 else { return }
             gezogen = true
             let ort = convert(a, from: nil)
-            let items = teile.urls.enumerated().map { i, u -> NSDraggingItem in
-                let item = NSDraggingItem(pasteboardWriter: u as NSURL)
+            // Ist die Kachel ausgewählt, kommt die ganze Auswahl mit (wie im Finder), sonst nur sie
+            let objekte = MainActor.assumeIsolated { Ablage.shared.ziehBeginn(teile.einheit) }
+            guard !objekte.isEmpty else { return }
+            let items = objekte.prefix(30).enumerated().map { i, o -> NSDraggingItem in
+                let item = NSDraggingItem(pasteboardWriter: o.url as NSURL)
                 let groesse: CGFloat = 44
                 let r = NSRect(x: ort.x - groesse / 2 + CGFloat(i) * 3, y: ort.y - groesse / 2 - CGFloat(i) * 3, width: groesse, height: groesse)
-                item.setDraggingFrame(r, contents: teile.bild(u))
+                item.setDraggingFrame(r, contents: MainActor.assumeIsolated { ObjektBild.ziehBild(o) })
                 return item
             }
-            teile.start()
-            let s = beginDraggingSession(with: items, event: unten, source: self)
+            teile.beimStart()
+            MainActor.assumeIsolated { Ablage.shared.beiRausziehen() }
+            let s = beginDraggingSession(with: Array(items), event: unten, source: self)
             s.draggingFormation = .stack
             s.animatesToStartingPositionsOnCancelOrFail = true
         }
@@ -556,7 +539,9 @@ private struct ZiehFlaeche: NSViewRepresentable {
         override func mouseUp(with e: NSEvent) {
             defer { unten = nil }
             guard !gezogen else { return }
-            if e.clickCount >= 2 { teile?.doppelklick() } else { teile?.klick() }
+            guard let teile else { return }
+            if e.clickCount >= 2 { teile.doppelklick() }
+            else { MainActor.assumeIsolated { Ablage.shared.klickAuf(teile.einheit, e.modifierFlags) } }
         }
 
         func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation {
@@ -564,7 +549,7 @@ private struct ZiehFlaeche: NSViewRepresentable {
         }
 
         func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
-            teile?.ende(operation != [])
+            if let teile { MainActor.assumeIsolated { Ablage.shared.stapelErgebnis[teile.einheit] = operation != [] } }
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
