@@ -130,6 +130,41 @@ enum AblageSelbsttest {
         a.hinzufuegen([.datei(d.appendingPathComponent("gibtsnicht.txt"))], ausFinder: true)
         pruefe(a.objekte.isEmpty, "fehlende Datei wird nicht aufgenommen")
 
+        // Aus einem temporären Ordner (Mail-Anhang, Vorschaubild): nie verschieben
+        let tmpOrd = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nische-selbsttest-\(UUID().uuidString)")
+        let tmpDatei = datei("anhang.txt", "A", in: tmpOrd)
+        neu()
+        a.hinzufuegen([.datei(tmpDatei)], ausFinder: true)
+        pruefe(da(tmpDatei) && a.objekte.count == 1 && Ablage.imEigenenOrdner(a.objekte[0].url) && a.objekte[0].verschoben == nil,
+               "aus einem temporären Ordner: kopiert statt verschoben")
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        pruefe(Ablage.nurKopieren(URL(fileURLWithPath: home + "/Library/Containers/com.apple.mail/Data/x.pdf")), "Mail-Anhang: nur kopieren")
+        pruefe(!Ablage.nurKopieren(URL(fileURLWithPath: home + "/Library/Mobile Documents/com~apple~CloudDocs/x.pdf")), "iCloud Drive: verschieben erlaubt")
+        pruefe(!Ablage.nurKopieren(URL(fileURLWithPath: home + "/Desktop/x.pdf")), "Schreibtisch: verschieben erlaubt")
+        a.leeren()
+        try? fm.removeItem(at: tmpOrd)
+
+        // Eigener Platz je Original: gleicher Name zweimal, Widerrufen erwischt nie das falsche
+        neu()
+        let ga = datei("A/x.txt", "A"), gb = datei("B/x.txt", "B")
+        a.hinzufuegen([.datei(ga)], ausFinder: true)
+        a.herausnehmen([a.objekte[0].id])
+        a.hinzufuegen([.datei(gb)], ausFinder: true)
+        a.widerrufen()
+        a.widerrufen()
+        pruefe(a.objekte.count == 1 && (try? String(contentsOf: a.objekte[0].url, encoding: .utf8)) == "A" && da(gb),
+               "zwei Originale mit gleichem Namen: Widerrufen holt das richtige, das andere bleibt an seinem Ort")
+        a.leeren()
+        pruefe((try? String(contentsOf: ga, encoding: .utf8)) == "A" && (try? String(contentsOf: gb, encoding: .utf8)) == "B", "beide an ihrem richtigen Ort")
+        // Wieder abgelegt aus Originale (⌘C, ⌘V): bleibt Original mit Herkunft
+        a.hinzufuegen([.datei(ga)], ausFinder: true)
+        let inOrig = a.objekte[0].url
+        a.setzeObjekte([])
+        a.hinzufuegen([.datei(inOrig)], ausFinder: true)
+        pruefe(a.objekte.first?.verschoben == true && a.objekte.first?.original == ga.standardizedFileURL, "aus Originale wieder abgelegt: Herkunft bleibt")
+        a.leeren()
+        pruefe(da(ga), "und kommt beim Entfernen heim")
+
         // MARK: Kopie
         abschnitt("Kopie")
         neu(); setze(Pref.ablageFinder, "kopie")

@@ -368,9 +368,12 @@ extension Ablage {
     /// Objekte, die wegfallen, wie beim Entfernen behandeln (verschobene Originale an ihren Ort)
     private func anwenden(_ ziel: [AblageObjekt]) {
         let fm = FileManager.default
+        var ziel = ziel
         let soll = Set(ziel.map(\.id))
-        for o in objekte where !soll.contains(o.id) && o.verschoben == true {
+        for o in objekte where !soll.contains(o.id) && o.verschoben == true && fm.fileExists(atPath: o.url.path) {
             if let neu = Self.zurueckLegen(o) { verlegt[o.url] = neu }
+            // Ließ sich nicht zurücklegen: bleibt in der Ablage statt versteckt in Originale
+            else { ziel.append(o) }
         }
         for o in ziel where o.url.isFileURL && !fm.fileExists(atPath: o.url.path) {
             // Umbenannt: dasselbe Objekt liegt gerade unter anderem Namen

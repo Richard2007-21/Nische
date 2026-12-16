@@ -144,7 +144,8 @@ final class NotchController {
         Ablage.shared.beiRausziehen = { [weak self] in self?.rausziehen() }
         Ablage.shared.istUeberNotch = { [weak self] p in
             guard let self else { return false }
-            return self.activeRect.insetBy(dx: -4, dy: -4).contains(p) || (self.ziehFang()?.contains(p) ?? false)
+            // Nur die Notch selbst (der größere Fangbereich reicht in Fenster und Menüleiste hinein)
+            return self.activeRect.insetBy(dx: -10, dy: -10).contains(p)
         }
         panel.contentView = hosting
         layout()
