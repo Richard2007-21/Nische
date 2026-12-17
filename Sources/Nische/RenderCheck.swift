@@ -48,6 +48,10 @@ enum RenderCheck {
         media.wischZug = 1; shot("4a-offen-wischen-weiter")
         media.wischZug = -0.5; shot("4a-offen-wischen-zurueck-halb")
         media.wischZug = 0
+        // Nach oben wischen zum Schließen: halb und ganz (Vergleich mit Alcove)
+        model.schliessZug = 0.5; shot("4b-offen-hochwischen-halb")
+        model.schliessZug = 1; shot("4b-offen-hochwischen-ganz")
+        model.schliessZug = 0
         // Apple Podcasts bei Quelle Apple Music: Tempo, 15 zurück, 30 vor
         media.apply([
             "title": "#274 Utopien gesucht", "artist": "Lanz + Precht", "bundleIdentifier": MediaApp.podcastsBundleID,

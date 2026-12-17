@@ -822,14 +822,16 @@ final class NotchController {
     }
 
     /// Offen nach oben wischen: Der Inhalt folgt dem Finger (unscharf, blass, kleiner), an der Schwelle vibriert es,
-    /// beim Loslassen schließt die Notch. Gemessen am Vorbild gut 1 s Fingerweg bis ganz verschwommen.
+    /// beim Loslassen schließt die Notch. Beim Vorbild ist der Endstand nach knapp einer halben Sekunde erreicht,
+    /// genau dort, wo die Vibration kommt, und bleibt dann stehen (Aufnahme vom 17.12.2026).
     /// Einmal an der Schwelle, bleibt das Schließen beschlossen, auch wenn der Finger zurückgeht (wie Alcove,
     /// Richard 17.12.2026, zwei Aufnahmen): Die Unschärfe bleibt mindestens auf dem Stand der Schwelle.
     private func schliessenZiehen(_ dy: CGFloat) {
         seitenDy = dy
         let schwelle: CGFloat = 60
-        var p = min(1, abs(dy) / 100)
-        if schliessZiel { p = max(p, schwelle / 100) }
+        var p = min(1, abs(dy) / schwelle)
+        // Beschlossen: ganz unscharf und flach stehen lassen, auch wenn der Finger zurückgeht
+        if schliessZiel { p = 1 }
         withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) { model.schliessZug = p }
         let erreicht = abs(dy) >= schwelle
         if erreicht, !schliessZiel { Haptics.tap() }

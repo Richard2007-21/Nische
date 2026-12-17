@@ -691,8 +691,9 @@ struct ExpandedView: View {
         }
         .scaleEffect(x: 1, y: model.seitenFaktor, anchor: .top)
         // Nach oben wischen: flacher wird er über `seitenFaktor` mit der Form, dazu unscharf und blass wie beim Vorbild
-        .blur(radius: 6 * model.schliessZug)
-        .opacity(1 - 0.6 * Double(model.schliessZug))
+        // Gemessen an Richards Alcove-Aufnahme (17.12.2026): ganz verschwommen, Spitzenhelligkeit gut ein Drittel
+        .blur(radius: NotchModel.schliessUnschaerfe * model.schliessZug)
+        .opacity(1 - NotchModel.schliessBlass * Double(model.schliessZug))
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

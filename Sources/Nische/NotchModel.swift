@@ -171,6 +171,9 @@ final class NotchModel: ObservableObject {
     /// an der Schwelle schließt die Notch beim Loslassen, sonst federt er zurück (Richard 14.12.2026, nach dem
     /// Vorbild-Video `Desktop/Ki/Nische-Animation/video0312`)
     @Published var schliessZug: CGFloat = 0
+    /// Ganz hochgewischt: so unscharf (pt) und so viel blasser wird der Inhalt
+    static let schliessUnschaerfe: CGFloat = 10
+    static let schliessBlass: Double = 0.55
     /// Erst gemessen (3,5 pt länger, 6,5 pt kürzer); Richard wollte es weiter dehnbar (09.12.2026):
     /// ganz gezogen bis 12 pt länger, nach oben bis 9 pt kürzer, Breite bleibt
     /// Nach oben wischen (`schliessZug`) drückt die Form dazu bis 22 pt flacher, Breite bleibt (gemessen am
