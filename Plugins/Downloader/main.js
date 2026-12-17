@@ -79,6 +79,7 @@ async function laden(url, vor) {
   if (!r.datei && ck.args.length && COOKIEFEHLER.test(r.fehler || "")) {
     cookieKaputt = r.fehler;
     nische.log("Cookies nicht lesbar: " + r.fehler);
+    if (String(nische.settings.cookies || "off") !== "file") browserKaputt = String(nische.settings.cookies);
     ck.args = [];
     r = await ytLauf(args.concat([quelle]), vor);
   }
@@ -120,9 +121,14 @@ var COOKIEFEHLER = /cookies database|binarycookies|keyring|could not .*cookie|fa
 
 /// Anmeldung für yt-dlp aus „Anmeldung aus dem Browser“. Eine cookies.txt wird erst in den eigenen Ordner
 /// kopiert, weil yt-dlp die Datei am Ende neu schreibt; das Original bleibt so, wie es ist.
+/// Browser, dessen Anmeldung schon einmal nicht lesbar war (z. B. nicht installiert): nicht bei jedem Download erneut
+/// versuchen. Vorher lief so jeder Download zweimal an (Fehleranalyse 17.12.2026: Chrome gewählt, aber nicht da).
+var browserKaputt = null;
+
 async function cookieArgs() {
   var wahl = String(nische.settings.cookies || "off");
   if (wahl === "off") return { args: [] };
+  if (wahl === browserKaputt) return { args: [], kaputt: wahl };
   if (wahl !== "file") return { args: ["--cookies-from-browser", wahl] };
   var pfad = String(nische.settings.cookiesFile || "").trim().replace(/^["']|["']$/g, "");
   if (!pfad) pfad = nische.downloadsDir + "/www.youtube.com_cookies.txt";

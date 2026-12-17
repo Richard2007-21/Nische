@@ -89,6 +89,9 @@ final class MediaAppScripts: @unchecked Sendable {
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
         if let error {
+            // -1728 („Can't get …“): Titel ohne Cover oder gerade kein Titel. Normal, kein Fehler (Fehleranalyse
+            // 17.12.2026: stand dutzendfach im Protokoll)
+            if (error[NSAppleScript.errorNumber] as? Int) == -1728 { return nil }
             Probe.logAnywhere("skript \(app.rawValue) fehler \(error[NSAppleScript.errorNumber] ?? "?") \(error[NSAppleScript.errorMessage] ?? "")")
             return nil
         }

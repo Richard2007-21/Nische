@@ -224,6 +224,14 @@ final class NotchModel: ObservableObject {
         PluginHost.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         NischeTimer.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         Stoppuhr.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        // Startet ein Timer (auch per Kurzbefehl oder Plugin), zeigt die gemeinsame Seite ihn statt der Stoppuhr
+        NischeTimer.shared.$zustand.map { $0 != .aus }.removeDuplicates().dropFirst().filter { $0 }.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.stoppuhrModus = false
+                self.pomodoroModus = NischeTimer.shared.pomodoro != nil
+            }
+        }.store(in: &bag)
         // Nur, wenn sich ändert, was zu zeigen ist (nicht bei jedem Fortschritt)
         DownloadWaechter.shared.$kennung.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         Ablage.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
@@ -1127,8 +1135,11 @@ final class NotchModel: ObservableObject {
             schliessZug = 0
             oeffnungsPaar = paarInKlein()
             // Läuft ein Timer, zeigt die gemeinsame Seite ihn (Timer oder Pomodoro)
+            // (Nicht, wenn per Taste S, T oder P gewählt: dann gilt die Taste)
             let t = NischeTimer.shared
-            if t.aktiv { pomodoroModus = t.pomodoro != nil; stoppuhrModus = false }
+            let perTaste = erzwungen == .timer || erzwungen == .pomodoro
+            if perTaste {}
+            else if t.aktiv { pomodoroModus = t.pomodoro != nil; stoppuhrModus = false }
             else if Stoppuhr.shared.laeuft, stoppuhrMoeglich { stoppuhrModus = true; pomodoroModus = false }
             openSource = sourceForOpening()
             // Zeigte die kleine Anzeige zwei Funktionen: je nachdem, wo man öffnet, die linke, die rechte oder die

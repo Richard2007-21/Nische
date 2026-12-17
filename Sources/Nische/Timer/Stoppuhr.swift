@@ -17,6 +17,8 @@ final class Stoppuhr: ObservableObject {
     @Published private(set) var runden: [TimeInterval] = []
     /// Neu bei jedem Start ab null: so zeigt sich eine neue Messung wieder, auch wenn die vorige weggewischt war
     private(set) var kennung = UUID()
+    /// Meldet sich beim Erreichen von 1:00:00, damit die kleine Anzeige breiter wird
+    private var stundenWecker: DispatchWorkItem?
 
     var laeuft: Bool { startZeit != nil }
     /// Läuft oder steht mit einer Zeit da
@@ -31,12 +33,23 @@ final class Stoppuhr: ObservableObject {
         guard startZeit == nil else { return }
         if !benutzt { kennung = UUID() }
         startZeit = Date()
+        stundenWecken()
+    }
+
+    private func stundenWecken() {
+        stundenWecker?.cancel(); stundenWecker = nil
+        let rest = 3600 - zeit()
+        guard laeuft, rest > 0 else { return }
+        let w = DispatchWorkItem { [weak self] in self?.objectWillChange.send() }
+        stundenWecker = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest + 0.05, execute: w)
     }
 
     func stoppen() {
         guard let s = startZeit else { return }
         vorher += Date().timeIntervalSince(s)
         startZeit = nil
+        stundenWecker?.cancel(); stundenWecker = nil
     }
 
     func runde() {
@@ -46,6 +59,7 @@ final class Stoppuhr: ObservableObject {
 
     func zuruecksetzen() {
         startZeit = nil; vorher = 0; runden = []
+        stundenWecker?.cancel(); stundenWecker = nil
     }
 
     /// Für die Bilder (--render-timer): fester Stand

@@ -4,14 +4,16 @@ import MapKit
 import SwiftUI
 
 /// Töne des Kalenders: Töne einer installierten App, falls vorhanden (nur lesen, nie kopieren,
-/// wie bei den AirPods-Videos), sonst ähnliche Töne des Systems.
+/// wie bei den AirPods-Videos), sonst Nisches eigene Töne (Resources/Toene), zuletzt ähnliche Töne des Systems.
 @MainActor
 enum KalenderTon {
     private static var laeuft: NSSound?
 
     private static func spielen(_ name: String, ersatz: String) {
-        let u = URL(fileURLWithPath: "/Applications/Alcove.app/Contents/Resources/\(name).caf")
-        let ton = FileManager.default.fileExists(atPath: u.path) ? NSSound(contentsOf: u, byReference: true) : nil
+        // Erst die Töne der installierten App, dann Nisches eigene (Resources/Toene), zuletzt ein Ton von macOS
+        let orte = ["/Applications/Alcove.app/Contents/Resources/\(name).caf", SperrTon.eigener(name)].compactMap { $0 }
+        let ton = orte.lazy.filter { FileManager.default.fileExists(atPath: $0) }
+            .compactMap { NSSound(contentsOf: URL(fileURLWithPath: $0), byReference: true) }.first
         laeuft?.stop()
         laeuft = ton ?? NSSound(named: ersatz)
         laeuft?.play()

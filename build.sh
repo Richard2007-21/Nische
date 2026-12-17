@@ -37,6 +37,9 @@ cp $V/bin/mediaremote-adapter.pl $APP/Contents/Resources/MediaRemoteAdapter/
 
 # App-Symbol (gezeichnet mit Resources/logo.py)
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
+# Eigene Töne (Sperren, Entsperren, Kalender), selbst erzeugt mit Resources/Toene/toene.py
+mkdir -p $APP/Contents/Resources/Toene
+cp Resources/Toene/*.caf $APP/Contents/Resources/Toene/
 # Katalog der Sprachmodelle für das Diktat
 cp Resources/diktat-katalog.json $APP/Contents/Resources/diktat-katalog.json
 # Zeichen der KI-Anbieter (Simple Icons, CC0): fest in der App, nicht aus den Apps auf dem Mac

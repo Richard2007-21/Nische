@@ -57,7 +57,12 @@ struct Bildtakt<Inhalt: View>: View {
                 if wache.schlaeft { uhr.letzte = Date(); haenger = 0; continue }
                 if Date().timeIntervalSince(uhr.letzte) > grenze {
                     haenger += 1
-                    Probe.log("Bildtakt stand still (\(haenger)), \(haenger >= 2 ? "Zeitgeber übernimmt" : "neu aufgebaut")")
+                    // In den ersten Sekunden nach dem Start hakt der Takt oft einmal und fängt sich durch den Neuaufbau:
+                    // das nicht ins Protokoll schreiben (Fehleranalyse 17.12.2026: viele Fehlalarme direkt nach dem Start)
+                    let frisch = Date().timeIntervalSince(NSRunningApplication.current.launchDate ?? .distantPast) < 10
+                    if haenger >= 2 || !frisch {
+                        Probe.log("Bildtakt stand still (\(haenger)), \(haenger >= 2 ? "Zeitgeber übernimmt" : "neu aufgebaut")")
+                    }
                     if haenger >= 2 { ersatz = true; break }
                     neu += 1
                     uhr.letzte = Date()

@@ -2,13 +2,19 @@ import AppKit
 import SwiftUI
 
 /// Töne zum Sperren und Entsperren (Richard 11.12.2026). Töne einer installierten App, falls vorhanden
-/// (nur lesen, nichts kopiert), sonst die Schloss-Töne von macOS.
+/// (nur lesen, nichts kopiert), sonst Nisches eigene Töne (Resources/Toene, selbst erzeugt mit toene.py nach den
+/// gemessenen Tonhöhen und Längen, Richard 17.12.2026: „GitHub-Version wie meine“), zuletzt die Schloss-Töne von macOS.
 enum SperrTon {
+    /// Eigener Ton aus der App (Resources/Toene/<name>.caf)
+    static func eigener(_ name: String) -> String? {
+        Bundle.main.resourceURL?.appendingPathComponent("Toene/\(name).caf").path
+    }
+
     private static var laeuft: NSSound?
 
     private static func spielen(_ name: String, ersatz: String) {
-        let orte = ["/Applications/Alcove.app/Contents/Resources/\(name).caf",
-                    "/System/Library/Frameworks/SecurityInterface.framework/Versions/A/Resources/\(ersatz).aif"]
+        let orte = ["/Applications/Alcove.app/Contents/Resources/\(name).caf", eigener(name),
+                    "/System/Library/Frameworks/SecurityInterface.framework/Versions/A/Resources/\(ersatz).aif"].compactMap { $0 }
         let ton = orte.lazy.filter { FileManager.default.fileExists(atPath: $0) }
             .compactMap { NSSound(contentsOf: URL(fileURLWithPath: $0), byReference: true) }.first
         laeuft?.stop()

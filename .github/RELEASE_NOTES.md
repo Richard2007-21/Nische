@@ -12,6 +12,10 @@ Beim ersten Start warnt macOS, weil die App nicht von Apple notarisiert ist: Mel
 * **Mit ⌘ oder ⌥ öffnen** zeigt direkt eine gewählte Funktion, Sperr- und Entsperrton einzeln einstellbar.
 * **KI-Anzeige:** eigene Limits für Codex, Fertig-Zeichen in der Liste, Arbeitszeit und Farben nach Auslastung.
 * **Englisch** vollständig, Sprache in Allgemein wählbar.
+* **Stoppuhr** im Stil der Uhr-App, mit eigener Taste und auf Wunsch mit Runden. Timer und Pomodoro teilen sich eine Seite.
+* **Tastaturlicht** mit ⌘ und den Helligkeitstasten, mit eigener Anzeige in Weiß, Akzentfarbe oder Leuchten.
+* **Bild-Links werden Bilder:** gezogene oder eingesetzte Links auf Bilder landen als PNG/JPEG in der Ablage. Auch Aufnahmen und Dateien, die eine App erst beim Ablegen liefert, kommen jetzt an.
+* **Eigene Töne** für Sperren, Entsperren und Kalender sind jetzt in jeder Installation dabei.
 
 **Neu in 0.2**
 

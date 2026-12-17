@@ -860,26 +860,58 @@ final class Ablage: ObservableObject {
         let zwischen = FileManager.default.temporaryDirectory.appendingPathComponent("Ablage-" + UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: zwischen, withIntermediateDirectories: true)
         let warteschlange = OperationQueue()
-        let gruppe = DispatchGroup()
-        let sperre = NSLock()
-        var gesammelt: [URL] = [], fehler: [String] = []
-        for e in empfaenger {
-            Diagnose.notiz("ablage", "Versprochen: \(e.fileTypes.joined(separator: ", ")) \(e.fileNames.joined(separator: ", "))")
-            for _ in 0..<max(1, e.fileNames.count) { gruppe.enter() }
-            e.receivePromisedFiles(atDestination: zwischen, options: [:], operationQueue: warteschlange) { u, f in
-                sperre.lock()
-                if let f { fehler.append(f.localizedDescription) } else { gesammelt.append(u) }
-                sperre.unlock()
-                gruppe.leave()
+        // Aus dem Browser gezogene Bilder kommen auch als Versprechen: dann wie Web-Bilder umwandeln (PNG/JPEG)
+        let vomWeb = (pb.types ?? []).contains(.URL)
+        // Ein Empfänger kann mehrere Dateien liefern (ältere Apps) oder nie antworten.
+        // Darum: zählen, wer sich schon gemeldet hat, und spätestens nach 60 s abschließen.
+        let s = VersprechenStand()
+        let abschliessen: @Sendable () -> Void = {
+            guard let (urls, f) = s.abschliessen() else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    for x in f { Diagnose.notiz("ablage", "Versprochene Datei fehlt: \(x)") }
+                    let umwandeln = ["webp", "avif", "heic", "heif", "tif", "tiff", "bmp"]
+                    let r = urls.compactMap { u -> URL? in
+                        let e = u.pathExtension.lowercased()
+                        if vomWeb, Pref.bool(Pref.ablageWebBilder), umwandeln.contains(e),
+                           let d = try? Data(contentsOf: u), let b = bildSichern(d, endung: e) { return b }
+                        return inEigene(u)
+                    }.map { Abgelegt.datei($0) }
+                    try? FileManager.default.removeItem(at: zwischen)
+                    fertig(r)
+                }
             }
         }
-        gruppe.notify(queue: .main) {
-            sperre.lock(); let urls = gesammelt, f = fehler; sperre.unlock()
-            for x in f { Diagnose.notiz("ablage", "Versprochene Datei fehlt: \(x)") }
-            let r = urls.compactMap { inEigene($0) }.map { Abgelegt.datei($0) }
-            MainActor.assumeIsolated { fertig(r) }
+        for (i, e) in empfaenger.enumerated() {
+            Diagnose.notiz("ablage", "Versprochen: \(e.fileTypes.joined(separator: ", ")) \(e.fileNames.joined(separator: ", "))")
+            e.receivePromisedFiles(atDestination: zwischen, options: [:], operationQueue: warteschlange) { u, f in
+                let alle = s.melde(i, u, f, von: empfaenger.count)
+                // Kurz warten, falls derselbe Empfänger noch weitere Dateien nachreicht
+                if alle { DispatchQueue.global().asyncAfter(deadline: .now() + 0.4, execute: abschliessen) }
+            }
         }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: abschliessen)
         return true
+    }
+
+    /// Was beim Abholen versprochener Dateien schon angekommen ist (von mehreren Threads aus, darum mit Sperre)
+    private final class VersprechenStand: @unchecked Sendable {
+        private let sperre = NSLock()
+        private var gesammelt: [URL] = [], fehler: [String] = [], gemeldet = Set<Int>(), fertig = false
+        /// Eine Datei (oder ein Fehler) kam an; wahr, wenn sich jetzt alle Empfänger gemeldet haben
+        func melde(_ i: Int, _ u: URL, _ f: Error?, von anzahl: Int) -> Bool {
+            sperre.lock(); defer { sperre.unlock() }
+            if let f { fehler.append(f.localizedDescription) } else { gesammelt.append(u) }
+            gemeldet.insert(i)
+            return gemeldet.count == anzahl
+        }
+        /// Nur beim ersten Aufruf das Gesammelte, danach nil
+        func abschliessen() -> ([URL], [String])? {
+            sperre.lock(); defer { sperre.unlock() }
+            if fertig { return nil }
+            fertig = true
+            return (gesammelt, fehler)
+        }
     }
 
     /// Datei aus einem Zwischenordner in den eigenen Ordner der Ablage verschieben (freier Name)
@@ -930,18 +962,18 @@ final class Ablage: ObservableObject {
     static func linksZuBildern(_ l: [Abgelegt]) async -> [Abgelegt] {
         guard Pref.bool(Pref.ablageWebBilder) else { return l }
         var r = l
-        for i in r.indices {
-            if case .link(let u) = r[i], let b = await bildAusLink(u) { r[i] = .datei(b) }
+        let geladen = await withTaskGroup(of: (Int, (Data, String, String)?).self) { g in
+            for (i, a) in l.enumerated() { if case .link(let u) = a { g.addTask { (i, await bildLaden(u)) } } }
+            var e: [Int: (Data, String, String)] = [:]
+            for await (i, b) in g { if let b { e[i] = b } }
+            return e
+        }
+        for (i, b) in geladen {
+            guard let datei = bildSichern(b.0, endung: b.1) else { continue }
+            Diagnose.notiz("ablage", "Link wurde Bild: \(b.2) → \(datei.pathExtension)")
+            r[i] = .datei(datei)
         }
         return r
-    }
-
-    /// Lädt das Bild hinter dem Link, wenn der Server eins liefert (Content-Type image/…); sonst nil
-    static func bildAusLink(_ u: URL) async -> URL? {
-        guard let (d, endung, info) = await bildLaden(u) else { return nil }
-        let datei = bildSichern(d, endung: endung)
-        Diagnose.notiz("ablage", "Link wurde Bild: \(info) → \(datei?.pathExtension ?? "-")")
-        return datei
     }
 
     /// Herunterladen abseits des Hauptthreads (Bytes einzeln lesen ruckelte sonst die Notch)
@@ -956,6 +988,19 @@ final class Ablage: ObservableObject {
         req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
                      forHTTPHeaderField: "User-Agent")
         req.setValue("image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5", forHTTPHeaderField: "Accept")
+        // Sieht der Link nicht nach Bild aus, erst nur fragen (HEAD): so wird kein Einmal-Link (Anmelden, Passwort,
+        // Abmelden) schon durch das Ablegen verbraucht, und Seiten werden nicht geladen (Fehleranalyse 17.12.2026)
+        let bildEndungen = ["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "gif", "tif", "tiff", "bmp", "svg"]
+        if ziel == u, !bildEndungen.contains(ziel.pathExtension.lowercased()) {
+            var kopf = req
+            kopf.httpMethod = "HEAD"
+            kopf.timeoutInterval = 5
+            guard let (_, a) = try? await URLSession.shared.data(for: kopf), let h = a as? HTTPURLResponse,
+                  (200..<300).contains(h.statusCode), h.mimeType?.lowercased().hasPrefix("image/") == true else {
+                Diagnose.notiz("ablage", "Link ist kein Bild: \(ziel.host ?? "")")
+                return nil
+            }
+        }
         // Erst die Antwort ansehen: keine Seite herunterladen, nur Bilder
         guard let (bytes, antwort) = try? await URLSession.shared.bytes(for: req),
               let http = antwort as? HTTPURLResponse, (200..<300).contains(http.statusCode),
@@ -994,6 +1039,7 @@ final class Ablage: ObservableObject {
                 let zwischen = FileManager.default.temporaryDirectory.appendingPathComponent("Ablage-" + UUID().uuidString, isDirectory: true)
                 try? FileManager.default.createDirectory(at: zwischen, withIntermediateDirectories: true)
                 let kopie = zwischen.appendingPathComponent(u.lastPathComponent)
+                defer { try? FileManager.default.removeItem(at: zwischen) }
                 guard (try? FileManager.default.copyItem(at: u, to: kopie)) != nil else { k.resume(returning: nil); return }
                 k.resume(returning: inEigene(kopie, name: name))
             }
