@@ -442,6 +442,7 @@ enum Uebersetzung {
         "Nie": "Never",
         "Ton beim Entsperren": "Sound on unlock",
         "Ton beim Sperren": "Sound on lock",
+        "Auf den Seiten Timer und Pomodoro wechselt Nach-unten-Wischen nie die Seite, dort stellst du die Zeit. Die Notch dehnt sich trotzdem mit, ohne Vibration. Zur nächsten Seite kommst du dort mit Tab oder der Taste einer Funktion.": "On the Timer and Pomodoro pages, swiping down never changes the page, because that is where you set the time. The notch still stretches, without vibration. To get to the next page there, use Tab or a feature's key.",
         "Farbe der Website": "Website colour",
         "Lädst du etwas von TikTok, YouTube, Instagram, Spotify oder Apple Music, auch über Download-Seiten wie ssstik oder y2mate, färben sich Symbol und Ring in deren Farbe: TikTok türkis, YouTube rot, Instagram lila, Spotify grün, Apple Music weiß. Sonst gilt die Farbe darüber.": "When you download from TikTok, YouTube, Instagram, Spotify or Apple Music, also through download sites like ssstik or y2mate, the icon and ring take on their colour: TikTok turquoise, YouTube red, Instagram purple, Spotify green, Apple Music white. Otherwise the colour above applies.",
         "Mit gedrückter Taste öffnen": "Open with a key held",

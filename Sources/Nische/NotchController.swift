@@ -841,21 +841,27 @@ final class NotchController {
         // Die Vibration kommt erst nach gut 70 pt Fingerweg, danach lässt sie sich noch weiter ziehen.
         // Die träge Feder lässt einen schnellen Wisch nur wenig dehnen, gewechselt wird trotzdem (schnellerWisch)
         let schwelle: CGFloat = 72
+        // Timer und Pomodoro (Richard 17.12.2026): Runterwischen wechselt dort nie die Seite, fest und nicht
+        // einstellbar. Die Notch dehnt sich trotzdem genauso mit, nur ohne Vibration, und federt beim Loslassen zurück
+        let fest = Self.seitenFest(model.aktuelleSeite)
         var p = 1 - exp(-abs(dy) / 110)
-        if !moeglich { p *= 0.3 }
+        if !moeglich, !fest { p *= 0.3 }
         withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) { model.seitenZug = CGFloat(richtung) * p }
-        let erreicht = moeglich && abs(dy) >= schwelle
+        let erreicht = moeglich && !fest && abs(dy) >= schwelle
         if erreicht, seitenZiel == 0 { Haptics.tap() }
         seitenZiel = erreicht ? richtung : 0
         return true
     }
+
+    /// Seiten, auf denen Runterwischen die Seite nicht wechselt (Timer und Pomodoro, Richard 17.12.2026)
+    static func seitenFest(_ q: NotchModel.OpenSource) -> Bool { q == .timer || q == .pomodoro }
 
     /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem auslösen.
     /// −1 = nach oben (schließen, in jedem Modus), 1 = nach unten (nächste Seite, nur im vertikalen Modus).
     private func schnellerWisch() -> Int? {
         guard achse == .vertikal, abs(seitenDy) >= 18, Date().timeIntervalSince(gestenStart) < 0.3 else { return nil }
         if seitenDy < 0 { return -1 }
-        guard Pref.string(Pref.seitenWechsel) == "vertikal", model.seiten.count > 1 else { return nil }
+        guard Pref.string(Pref.seitenWechsel) == "vertikal", model.seiten.count > 1, !Self.seitenFest(model.aktuelleSeite) else { return nil }
         return 1
     }
 

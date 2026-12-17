@@ -726,7 +726,8 @@ private struct GeneralPane: View {
             }
 
             SettingsSection(L("Gesten")) {
-                PickerRow(L("Seiten wechseln"), selection: $seitenWechsel,
+                PickerRow(L("Seiten wechseln"), info: L("Auf den Seiten Timer und Pomodoro wechselt Nach-unten-Wischen nie die Seite, dort stellst du die Zeit. Die Notch dehnt sich trotzdem mit, ohne Vibration. Zur nächsten Seite kommst du dort mit Tab oder der Taste einer Funktion."),
+                          selection: $seitenWechsel,
                           options: [("vertikal", L("Nach unten wischen")), ("horizontal", L("Zur Seite wischen")), ("aus", L("Aus"))], menu: true)
             }
         }
