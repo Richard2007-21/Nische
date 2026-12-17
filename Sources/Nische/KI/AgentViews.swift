@@ -550,9 +550,11 @@ private struct AgentRow: View {
                 Arbeitszeit(seit: chat.seit, farbe: ton ?? Color.white.opacity(0.75), groesse: 12)
             }
             // Je Chat die drei Punkte in seinem Stand
-            PunkteStandView(stand: unseen || chat.zustand == .arbeitet || chat.zustand == .frage ? AgentMonitor.stand(chat) : .ruhe, hoehe: 13)
+            // Fertig (auch Fehler, Limit) zeigt immer sein Zeichen, auch schon gesehen: die Punkte laufen zu einem
+            // Kreis zusammen (Richard 17.12.2026); gesehen etwas blasser
+            PunkteStandView(stand: unseen || chat.zustand != .ruhe ? AgentMonitor.stand(chat) : .ruhe, hoehe: 13)
                 .colorMultiply(ton ?? .white)
-                .opacity(chat.zustand == .arbeitet || chat.zustand == .frage || unseen ? 1 : 0.5)
+                .opacity(chat.zustand == .arbeitet || chat.zustand == .frage || unseen ? 1 : 0.7)
         }
         .padding(.horizontal, 8)
         .frame(height: 40)
