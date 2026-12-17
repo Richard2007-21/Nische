@@ -314,9 +314,9 @@ struct FunktionenPane: View {
             }
             // Mit gedrückter Taste in die Notch (Richard 17.12.2026): z. B. ⌘ öffnet gleich die Ablage
             SettingsSection(L("Mit gedrückter Taste öffnen")) {
-                PickerRow(L("⌘ Befehlstaste"), info: L("Hältst du ⌘ gedrückt, während du in die Notch fährst oder darauf klickst, öffnet sie gleich diese Funktion. „Normal“: wie ohne Taste."),
+                PickerRow(L("⌘ Befehlstaste"), info: L("Hältst du ⌘ gedrückt, während du in die Notch fährst oder darauf klickst, öffnet sie gleich diese Funktion. „Nichts“: wie ohne Taste."),
                           selection: $mitBefehl, options: tastenOptionen, menu: true)
-                PickerRow(L("⌥ Wahltaste"), info: L("Hältst du ⌥ gedrückt, während du in die Notch fährst oder darauf klickst, öffnet sie gleich diese Funktion. „Normal“: wie ohne Taste."),
+                PickerRow(L("⌥ Wahltaste"), info: L("Hältst du ⌥ gedrückt, während du in die Notch fährst oder darauf klickst, öffnet sie gleich diese Funktion. „Nichts“: wie ohne Taste."),
                           selection: $mitWahl, options: tastenOptionen, menu: true)
             }
         }
@@ -330,9 +330,9 @@ struct FunktionenPane: View {
         .onReceive(plugins.$plugins.receive(on: RunLoop.main)) { _ in liste = Funktionen.geordnet() }
     }
 
-    /// „Normal“ und alle Funktionen, die nicht aus sind
+    /// „Nichts“ (Richard 17.12.2026, vorher „Normal“) und alle Funktionen, die nicht aus sind
     private var tastenOptionen: [(String, String)] {
-        [("", L("Normal"))] + liste.filter { $0.modus != .aus }.map { ($0.id, Funktionen.name($0.id)) }
+        [("", L("Nichts"))] + liste.filter { $0.modus != .aus }.map { ($0.id, Funktionen.name($0.id)) }
     }
 
     private func zeile(_ e: FunktionEintrag) -> some View {

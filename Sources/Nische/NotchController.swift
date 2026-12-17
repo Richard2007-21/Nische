@@ -701,6 +701,15 @@ final class NotchController {
             return
         }
 
+        // Timer und Pomodoro (Richard 17.12.2026): senkrecht wischen tut dort nichts, fest und nicht einstellbar,
+        // in jedem Modus. Kein Dehnen, kein Schließen, kein Seitenwechsel
+        if vertical, model.expanded, achse != nil, [.timer, .pomodoro].contains(model.aktuelleSeite) {
+            if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
+            if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
+            seitenZiel = 0; schliessZiel = false; seitenDy = 0
+            return
+        }
+
         // Offen nach oben wischen schließt immer (wie beim Vorbild), die Seiten wechselt nur Wischen nach unten
         // (Richard 14.12.2026)
         if vertical, model.expanded, achse != nil {
