@@ -773,6 +773,7 @@ private struct DisplayPane: View {
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.brightnessStyle) var style = "white"
     @AppStorage(Pref.tastaturLichtMitBefehl) var tastatur = true
+    @AppStorage(Pref.tastaturStil) var tastaturStil = "white"
 
     var body: some View {
         SettingsPage {
@@ -784,7 +785,13 @@ private struct DisplayPane: View {
                     BarStylePicker(style: $style)
                     ToggleRow(L("Prozent"), isOn: $percentage)
                     ToggleRow(L("Name ausblenden"), isOn: $hideLabel)
+                }
+            }
+            if enabled {
+                // Tastaturlicht mit eigenem Balken (Richard 17.12.2026): Weiß, Akzent oder Leuchten
+                SettingsSection(L("Tastatur")) {
                     ToggleRow(L("Tastaturlicht mit ⌘"), info: L("Hältst du ⌘ gedrückt, stellen die Helligkeitstasten die Beleuchtung der Tastatur ein statt die des Displays."), isOn: $tastatur)
+                    if tastatur { BarStylePicker(style: $tastaturStil) }
                 }
             }
         }

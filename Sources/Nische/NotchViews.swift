@@ -478,7 +478,8 @@ struct HUDCompactView: View {
                         .foregroundStyle(Palette.secondary)
                         .frame(width: 24, alignment: .trailing)
                 }
-                LevelBar(level: shownLevel, style: Pref.string(state.kind == .volume ? Pref.volumeStyle : Pref.brightnessStyle))
+                LevelBar(level: shownLevel, style: Pref.string(state.kind == .volume ? Pref.volumeStyle
+                                                                 : state.kind == .tastatur ? Pref.tastaturStil : Pref.brightnessStyle))
                     .frame(width: (prozent ? 44 : 68) + (stretch > 0 ? s * 0.1 : 0), height: 5)
             }
             .padding(.trailing, 11)
