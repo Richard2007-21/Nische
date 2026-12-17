@@ -75,9 +75,68 @@ async function laden(url, vor) {
       args.push("-f", "bv*+ba/b", "-S", res);
     }
   }
-  if (s.cookies && s.cookies !== "off") args.push("--cookies-from-browser", s.cookies);
-  args.push(quelle);
+  var ck = await cookieArgs(), cookieKaputt = ck.kaputt;
+  var r = await ytLauf(ck.args.concat(args, [quelle]), vor);
+  // Anmeldung nicht lesbar (Browser fehlt, Schlüsselbund abgelehnt …): ohne sie weiter versuchen
+  if (!r.datei && ck.args.length && COOKIEFEHLER.test(r.fehler || "")) {
+    cookieKaputt = r.fehler;
+    nische.log("Cookies nicht lesbar: " + r.fehler);
+    ck.args = [];
+    r = await ytLauf(args.concat([quelle]), vor);
+  }
+  // YouTube hält yt-dlp manchmal für einen Bot („Sign in to confirm you're not a bot“). Dann klappt es
+  // meist noch über andere YouTube-Zugänge (eingebetteter Player, Handy-Seite, VR-App).
+  var youtube = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(host) || quelle.indexOf("ytsearch") === 0;
+  if (!r.datei && youtube && BOT.test(r.fehler || "")) {
+    nische.log("YouTube blockt, neuer Versuch über andere Zugänge");
+    nische.progress(-1, vor + t("Neuer Versuch …", "Retrying …"));
+    var r2 = await ytLauf(ck.args.concat(args, ["--extractor-args", "youtube:player_client=web_embedded,mweb,android_vr,tv", quelle]), vor);
+    if (r2.datei || !BOT.test(r2.fehler || "")) r = r2;
+  }
+  var datei = r.datei, letzterFehler = r.fehler;
 
+  if (r.code === 0 && datei) return fertig(datei, ziel);
+
+  // Seite, die yt-dlp nicht kennt: als einfache Datei laden (PDF, ZIP, Bild …)
+  if (!ton && quelle === url && (!letzterFehler || /Unsupported URL|no video|No media found/i.test(letzterFehler))) {
+    var direkt = await dateiLaden(url, ziel, vor);
+    if (direkt) return fertig(direkt, ziel);
+  }
+  if (cookieKaputt) {
+    throw new Error(s.cookies === "file"
+      ? t("cookies.txt nicht gefunden: Pfad in den Einstellungen prüfen", "cookies.txt not found: check the path in the settings")
+      : t("Anmeldung aus dem Browser nicht lesbar: dort „Datei cookies.txt“ wählen", "Can't read the browser sign-in: choose “cookies.txt file” there"));
+  }
+  if (BOT.test(letzterFehler || "")) {
+    throw new Error(s.cookies && s.cookies !== "off"
+      ? t("YouTube blockt: Anmeldung abgelaufen, cookies.txt neu exportieren", "YouTube is blocking: sign-in expired, export cookies.txt again")
+      : t("YouTube blockt: bei „Anmeldung aus dem Browser“ „Datei cookies.txt“ wählen", "YouTube is blocking: choose “cookies.txt file” under “Sign in from browser”"));
+  }
+  throw new Error(kurz(letzterFehler) || t("Download fehlgeschlagen", "Download failed"));
+}
+
+/// Meldung von YouTube, wenn es yt-dlp für einen Bot hält oder eine Anmeldung will
+var BOT = /Sign in|login required|confirm you.re not a bot|cookies/i;
+/// yt-dlp kann die Anmeldung aus dem Browser nicht lesen (vor BOT prüfen, das passt auch auf „cookies“)
+var COOKIEFEHLER = /cookies database|binarycookies|keyring|could not .*cookie|failed to .*cookie|unable to .*cookie|Operation not permitted/i;
+
+/// Anmeldung für yt-dlp aus „Anmeldung aus dem Browser“. Eine cookies.txt wird erst in den eigenen Ordner
+/// kopiert, weil yt-dlp die Datei am Ende neu schreibt; das Original bleibt so, wie es ist.
+async function cookieArgs() {
+  var wahl = String(nische.settings.cookies || "off");
+  if (wahl === "off") return { args: [] };
+  if (wahl !== "file") return { args: ["--cookies-from-browser", wahl] };
+  var pfad = String(nische.settings.cookiesFile || "").trim().replace(/^["']|["']$/g, "");
+  if (!pfad) pfad = nische.downloadsDir + "/www.youtube.com_cookies.txt";
+  if (pfad.charAt(0) === "~") pfad = nische.homeDir + pfad.slice(1);
+  var kopie = nische.tempDir + "/cookies.txt";
+  var c = await nische.run("cp", ["-f", pfad, kopie], { timeout: 20 });
+  if (c.code !== 0) { nische.log("cookies.txt fehlt: " + pfad); return { args: [], kaputt: pfad }; }
+  return { args: ["--cookies", kopie] };
+}
+
+/// Ein Lauf von yt-dlp: Code, fertige Datei und letzte Fehlermeldung
+async function ytLauf(args, vor) {
   var datei = null, letzterFehler = null;
   var r = await nische.run("yt-dlp", args, {
     timeout: 3 * 3600,
@@ -99,15 +158,7 @@ async function laden(url, vor) {
       if (e) letzterFehler = e[1];
     }
   });
-
-  if (r.code === 0 && datei) return fertig(datei, ziel);
-
-  // Seite, die yt-dlp nicht kennt: als einfache Datei laden (PDF, ZIP, Bild …)
-  if (!ton && quelle === url && (!letzterFehler || /Unsupported URL|no video|No media found/i.test(letzterFehler))) {
-    var direkt = await dateiLaden(url, ziel, vor);
-    if (direkt) return fertig(direkt, ziel);
-  }
-  throw new Error(kurz(letzterFehler) || t("Download fehlgeschlagen", "Download failed"));
+  return { code: r.code, datei: r.code === 0 ? datei : null, fehler: letzterFehler };
 }
 
 function fertig(datei, ziel) {
@@ -128,7 +179,7 @@ function kurz(f) {
     [/Unsupported URL/i, t("Diese Seite wird nicht unterstützt", "This site isn't supported")],
     [/HTTP Error 404|not found/i, t("Nicht gefunden (404)", "Not found (404)")],
     [/HTTP Error 403|Forbidden/i, t("Zugriff verweigert (403)", "Access denied (403)")],
-    [/Sign in|login required|confirm you.re not a bot|cookies/i, t("Anmeldung nötig: Einstellung „Anmeldung aus dem Browser“", "Sign-in needed: setting “Sign in from browser”")],
+    [BOT, t("Anmeldung nötig: bei „Anmeldung aus dem Browser“ „Datei cookies.txt“ wählen", "Sign-in needed: choose “cookies.txt file” under “Sign in from browser”")],
     [/Private video|private/i, t("Privates Video", "Private video")],
     [/Video unavailable|not available/i, t("Nicht verfügbar", "Not available")],
     [/live event|is live/i, t("Live-Videos gehen nicht", "Live videos aren't supported")]

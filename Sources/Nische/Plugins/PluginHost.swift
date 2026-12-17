@@ -252,7 +252,9 @@ final class PluginHost: ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 Ablage.shared.auftragEnde(id)
                 Ablage.shared.fortschrittEnde(id)
-                guard let fehler, let host = gilt(l) else { return }
+                guard let host = gilt(l) else { return }
+                // Hat es geklappt, gilt ein alter Fehler nicht mehr (sonst steht er rot in den Einstellungen)
+                guard let fehler else { host.merke(fehler: nil, id); return }
                 host.merke(fehler: fehler, id)
                 host.beiHinweis(e.manifest.symbol, String(fehler.prefix(80)))
             } }
@@ -528,6 +530,7 @@ final class PluginLaeufer: @unchecked Sendable {
                     ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory() + "/Downloads",
                     forKeyedSubscript: "downloadsDir" as NSString)
         n.setObject(eigener.path, forKeyedSubscript: "tempDir" as NSString)
+        n.setObject(NSHomeDirectory(), forKeyedSubscript: "homeDir" as NSString)
         n.setObject(einstellungen, forKeyedSubscript: "settings" as NSString)
         n.setObject(Sprache.englisch ? "en" : "de", forKeyedSubscript: "language" as NSString)
         n.setObject(PluginManifest.appVersion, forKeyedSubscript: "appVersion" as NSString)

@@ -6,7 +6,7 @@
     "de": "Link in die Ablage ziehen: lädt Videos, Musik und Dateien von YouTube, Instagram, TikTok, Vimeo, X und über tausend weiteren Seiten.",
     "en": "Drop a link on it: downloads videos, music and files from YouTube, Instagram, TikTok, Vimeo, X and over a thousand other sites."
   },
-  "version": "1.1",
+  "version": "1.2",
   "author": "Nische",
   "icon": { "symbol": "arrow.down.circle.fill", "color": "#0A84FF" },
   "actionTitle": { "de": "Download", "en": "Download" },
@@ -109,15 +109,21 @@
     {
       "key": "cookies", "type": "choice", "default": "off",
       "title": { "de": "Anmeldung aus dem Browser", "en": "Sign in from browser" },
-      "info": { "de": "YouTube sperrt Downloads manchmal als Bot, Instagram zeigt vieles nur angemeldet. Dann nimmt der Downloader deine Anmeldung aus diesem Browser. Chrome, Brave und Edge fragen einmal nach dem Schlüsselbund, Safari braucht Festplattenvollzugriff für Nische.", "en": "YouTube sometimes blocks downloads as a bot, Instagram shows a lot only when signed in. Then the downloader uses your login from this browser." },
+      "info": { "de": "YouTube sperrt Downloads manchmal als Bot, Instagram zeigt vieles nur angemeldet. Dann nimmt der Downloader deine Anmeldung aus diesem Browser (dort angemeldet sein). Chrome, Brave und Edge fragen einmal nach dem Schlüsselbund, Safari braucht Festplattenvollzugriff für Nische. Andere Browser (Helium, Arc …): mit einer Erweiterung wie „Get cookies.txt LOCALLY“ auf youtube.com eine cookies.txt exportieren und „Datei cookies.txt“ wählen.", "en": "YouTube sometimes blocks downloads as a bot, Instagram shows a lot only when signed in. Then the downloader uses your login from this browser (be signed in there). Chrome, Brave and Edge ask once for the keychain, Safari needs Full Disk Access for Nische. Other browsers (Helium, Arc …): export a cookies.txt on youtube.com with an extension like “Get cookies.txt LOCALLY” and choose “cookies.txt file”." },
       "options": [
         { "value": "off", "title": { "de": "Aus", "en": "Off" } },
         { "value": "safari", "title": "Safari" },
         { "value": "chrome", "title": "Chrome" },
         { "value": "firefox", "title": "Firefox" },
         { "value": "brave", "title": "Brave" },
-        { "value": "edge", "title": "Edge" }
+        { "value": "edge", "title": "Edge" },
+        { "value": "file", "title": { "de": "Datei cookies.txt", "en": "cookies.txt file" } }
       ]
+    },
+    {
+      "key": "cookiesFile", "type": "text", "default": "",
+      "title": { "de": "Pfad zur cookies.txt", "en": "cookies.txt path" },
+      "info": { "de": "Nur für „Datei cookies.txt“. Ganzer Pfad, z. B. ~/Downloads/cookies.txt (Netscape-Format). Leer: ~/Downloads/www.youtube.com_cookies.txt. Die Datei bleibt unverändert.", "en": "Only for “cookies.txt file”. Full path, e.g. ~/Downloads/cookies.txt (Netscape format). Empty: ~/Downloads/www.youtube.com_cookies.txt. The file stays unchanged." }
     }
   ]
 }
