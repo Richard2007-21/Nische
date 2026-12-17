@@ -41,6 +41,8 @@ struct AblageSeite: View {
     var aktionenFest: [AblageAktion]?
     @State private var ueberFlaeche = false
     @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
+    @AppStorage(Pref.ablageZaehler) private var zaehlerZeigen = false
+    @AppStorage(Pref.ablageLeerenKnopf) private var leerenZeigen = false
 
     var body: some View {
         let aktionen = aktionenFest ?? ablage.sichtbareAktionen
@@ -92,7 +94,7 @@ struct AblageSeite: View {
                     .buttonStyle(.plain)
                     .help(L("Stapel verlassen"))
                     .transition(.scale.combined(with: .opacity))
-                } else {
+                } else if zaehlerZeigen {
                     AblageZaehler(anzahl: ablage.anzahl)
                 }
             }
@@ -102,7 +104,7 @@ struct AblageSeite: View {
         }
         .overlay(alignment: .topTrailing) {
             let ohr = max(0, (345 - notch.width) / 2)
-            LeerenKnopf(sichtbar: ablage.anzahl > 0) { ablage.leeren() }
+            LeerenKnopf(sichtbar: leerenZeigen && ablage.anzahl > 0) { ablage.leeren() }
                 .frame(width: ohr, height: notch.height)
                 .offset(x: 4)
         }
@@ -116,12 +118,15 @@ struct AblageSeite: View {
         return ZStack {
             // Beim Ziehen ist die Fläche immer blau umrandet, damit klar ist, wo es hineingeht; darüber kräftiger
             let zieht = ablage.ziehen || ueberFlaeche
+            // Zieht man etwas hinein, nur das Feld mit dem Hinweis, ohne die Objekte, die schon drin liegen
+            // (Richard 17.12.2026); die eigene herausgezogene Datei bleibt dagegen in ihrer Reihe sichtbar
+            let nurFeld = leer || (zieht && ablage.rausGezogen == nil)
             form.fill(ueberFlaeche ? ablageBlau.opacity(0.2) : zieht ? ablageBlau.opacity(0.07)
                       : Color(white: leer ? 0.035 : 0.06))
             if leer, ablage.ablegenLaeuft {
                 // Eben abgelegt, wird noch gelesen: ruhig leer, gleich erscheint das Objekt
                 Color.clear
-            } else if leer {
+            } else if nurFeld {
                 form.strokeBorder(zieht ? ablageBlau.opacity(ueberFlaeche ? 1 : 0.7) : Color(white: 0.24),
                                   style: StrokeStyle(lineWidth: ueberFlaeche ? 2 : 1.4, dash: ueberFlaeche ? [] : [5, 4]))
                 HStack(spacing: 8) {
@@ -349,6 +354,16 @@ private struct PlatzhalterKachel: View {
     }
 }
 
+/// Grauer Kasten hinter dem Symbol eines ausgewählten Objekts, wie im Finder
+private struct AuswahlKasten: View {
+    let an: Bool
+    var body: some View {
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(Color.white.opacity(an ? 0.17 : 0))
+            .padding(-4)
+    }
+}
+
 private struct ObjektKachel: View {
     let objekt: AblageObjekt
     let gewaehlt: Bool
@@ -375,20 +390,15 @@ private struct ObjektKachel: View {
                     ObjektBild(objekt: objekt, groesse: 36)
                 }
             }
-                .overlay {
-                    if gewaehlt {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(ablageBlau, lineWidth: 2)
-                            .padding(-3)
-                    }
-                }
+                // Ausgewählt wie im Finder (Richard 17.12.2026): grauer Kasten hinter dem Symbol, der Name blau
+                .background { AuswahlKasten(an: gewaehlt) }
             Text(lauf.flatMap { $0.fertig ? L("Fertig") : $0.text.isEmpty ? nil : $0.text } ?? objekt.name)
                 .font(.system(size: 9.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(gewaehlt ? aufAblageFarbe : Color(white: 0.78))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .padding(.horizontal, 3)
-                .background(Capsule().fill(gewaehlt ? ablageBlau : .clear))
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(gewaehlt ? ablageBlau : .clear))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(ueber && !gewaehlt ? 0.07 : 0)))
@@ -470,19 +480,13 @@ private struct StapelKachel: View {
                     .background(Capsule().fill(ablageBlau))
                     .offset(x: 6, y: -4)
             }
-            .overlay {
-                if gewaehlt {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(ablageBlau, lineWidth: 2)
-                        .padding(-3)
-                }
-            }
+            .background { AuswahlKasten(an: gewaehlt) }
             Text(L("%@ Objekte", objekte.count))
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(gewaehlt ? aufAblageFarbe : Color(white: 0.78))
                 .lineLimit(1)
-                .padding(.horizontal, 3)
-                .background(Capsule().fill(gewaehlt ? ablageBlau : .clear))
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(gewaehlt ? ablageBlau : .clear))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(ueber && !gewaehlt ? 0.07 : 0)))
@@ -889,6 +893,16 @@ struct AblageZiel: DropDelegate {
         // Nur Einträge, die wirklich Dateien sind: Bei einem Link liefert macOS hier einen leeren Eintrag, dann
         // landete gar nichts in der Ablage (Fehler bis 13.12.2026)
         let dateien = info.itemProviders(for: [.fileURL]).filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        // Sprachmemos & Co. versprechen die Datei nur: über AppKit abholen, die Datei landet in der Ablage
+        let pb = NSPasteboard(name: .drag)
+        let ersatz = info.itemProviders(for: Ablage.typen)
+        if dateien.isEmpty, Ablage.nurVersprochen(pb), Ablage.versprocheneLaden(pb, fertig: { inhalt in
+            // Kam nichts an, wenigstens den Inhalt versuchen, den SwiftUI anbietet
+            if !inhalt.isEmpty { ablegen(inhalt); return }
+            Task { @MainActor in ablegen(await Ablage.laden(ersatz)) }
+        }) {
+            return true
+        }
         let p = dateien.isEmpty ? info.itemProviders(for: Ablage.typen) : dateien
         guard !p.isEmpty else { return false }
         Task { @MainActor in

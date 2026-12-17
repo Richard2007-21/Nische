@@ -584,7 +584,10 @@ final class NotchController {
             let pb = NSPasteboard(name: .drag)
             guard pb.changeCount != ziehStand else { return }
             let typen = Set(pb.types ?? [])
-            let passend: Set<NSPasteboard.PasteboardType> = [.fileURL, .URL, .string, .png, .tiff, NSPasteboard.PasteboardType("public.url")]
+            // Auch Dateiversprechen: Sprachmemos (und andere Apps) legen keine Datei, sondern versprechen sie erst
+            // beim Loslassen. Ohne sie ging die Notch beim Ziehen eines Memos gar nicht auf (Richard 17.12.2026)
+            let passend = Set<NSPasteboard.PasteboardType>([.fileURL, .URL, .string, .png, .tiff, NSPasteboard.PasteboardType("public.url")])
+                .union(Ablage.versprechen)
             guard !typen.isDisjoint(with: passend) else { return }
             ziehtEtwas = true
             Ablage.shared.ziehen = true

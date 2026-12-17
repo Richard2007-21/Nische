@@ -587,6 +587,20 @@ enum AblageSelbsttest {
         let fd = datei("fuerprovider.txt")
         ergebnis = lade([NSItemProvider(contentsOf: fd)!])
         if case .datei(let u)? = ergebnis.first { pruefe(u.standardizedFileURL == fd.standardizedFileURL, "Datei bleibt Datei") } else { pruefe(false, "Datei bleibt Datei") }
+        // Wie Sprachmemos: nur der Inhalt als Datei (ohne Pfad), mit Namensvorschlag ohne Endung
+        let memoQuelle = datei("memo-quelle.m4a", "AUDIO")
+        let memo = NSItemProvider()
+        memo.suggestedName = "Ritterstraße 78"
+        memo.registerFileRepresentation(forTypeIdentifier: "com.apple.m4a-audio", fileOptions: [], visibility: .all) { k in
+            k(memoQuelle, false, nil); return nil
+        }
+        ergebnis = lade([memo])
+        if case .datei(let u)? = ergebnis.first {
+            pruefe(u.lastPathComponent == "Ritterstraße 78.m4a" && Ablage.imEigenenOrdner(u), "Memo (nur Inhalt): als Datei mit Namen und Endung in der Ablage")
+            pruefe((try? String(contentsOf: u, encoding: .utf8)) == "AUDIO" && da(memoQuelle), "Memo: Inhalt kopiert, Quelle unverändert")
+            try? fm.removeItem(at: u)
+        } else { pruefe(false, "Memo (nur Inhalt): als Datei in der Ablage") }
+        pruefe(Ablage.versprechen.contains(NSPasteboard.PasteboardType("com.apple.NSFilePromiseItemMetaData")), "Dateiversprechen öffnen die Ablage beim Ziehen")
 
         abschnitt("Text und Speichern")
         neu()

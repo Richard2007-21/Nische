@@ -143,6 +143,9 @@ enum Pref {
     /// Ablage: Namen unter den Aktionen ("alle", "ordner" = nur Ordner und Apps, "keine"); die Größe bleibt fest
     static let ablageNamen = "ablageNamen"
     static let ablageFarbe = "ablageFarbe" // akzent, weiss: Rahmen, Hinweise und Auswahl in der Ablage
+    /// Offene Ablage oben neben der Kamera: links Symbol mit Anzahl, rechts X zum Leeren (Richard 17.12.2026: wahlweise)
+    static let ablageZaehler = "ablageZaehler"
+    static let ablageLeerenKnopf = "ablageLeerenKnopf"
     /// Ablage wie im Vorbild BarDrop (Richard 16.12.2026): ab so vielen gemeinsam abgelegten Objekten ein Stapel (0 = nie)
     static let ablageStapel = "ablageStapel"
     /// Nach dem Verwenden aus der Ablage nehmen: behalten, rausziehen, aktion, beides
@@ -293,6 +296,8 @@ enum Pref {
             zwischenablageAnzeige: true,
             ablageNamen: "alle",
             ablageFarbe: "akzent",
+            ablageZaehler: false,
+            ablageLeerenKnopf: false,
             ablageStapel: 2,
             ablageNachVerwenden: "rausziehen",
             ablageAutoEntfernen: 0.0,

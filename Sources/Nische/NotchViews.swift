@@ -686,7 +686,7 @@ struct ExpandedView: View {
         ZStack(alignment: .top) {
             inhalt(seite)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .id(seite)
+                .id(seite == .pomodoro ? NotchModel.OpenSource.timer : seite)
                 .transition(vertikal ? Self.unschaerfe(model.seitenRichtung) : .push(from: von))
         }
         .scaleEffect(x: 1, y: model.seitenFaktor, anchor: .top)

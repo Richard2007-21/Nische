@@ -1244,7 +1244,7 @@ private struct TimerPane: View {
                     ToggleRow(L("Nur Minuten"), info: L("In der kleinen Notch steht die Restzeit von Timer und Pomodoro ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m. Geöffnet siehst du weiter die Sekunden."), isOn: $timerMinuten)
                 }
                 SettingsSection(L("Pomodoro")) {
-                    ToggleRow(L("Pomodoro-Timer"), info: L("Eine eigene Seite „Pomodoro“ in der geöffneten Notch, zusätzlich zum Timer. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
+                    ToggleRow(L("Pomodoro-Timer"), info: L("Pomodoro teilt sich die Seite mit dem Timer: Der runde Knopf neben „Timer starten“ wechselt hin, derselbe Knopf in Orange wieder zurück. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
                 }
                 SettingsSection(L("Klingeln")) {
                     PickerRow(L("Ton"),

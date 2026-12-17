@@ -811,7 +811,29 @@ final class NotchModel: ObservableObject {
         case paar }
     /// Während auf dem Timer-Lineal gezogen wird: Notch nicht schließen, auch wenn der Zeiger sie verlässt
     var festhalten = false
-    @Published private(set) var openSource = OpenSource.rest
+    @Published private(set) var openSource = OpenSource.rest {
+        didSet {
+            if openSource == .pomodoro { pomodoroModus = true } else if openSource == .timer { pomodoroModus = false }
+        }
+    }
+    /// Timer und Pomodoro teilen sich eine Seite (Richard 17.12.2026, sie „doppelten sich“): Ein runder Knopf neben
+    /// dem Timer wechselt zum Pomodoro und wieder zurück. Gemerkt wird, was zuletzt gezeigt war.
+    @Published private(set) var pomodoroModus = UserDefaults.standard.bool(forKey: "timerSeitePomodoro") {
+        didSet { UserDefaults.standard.set(pomodoroModus, forKey: "timerSeitePomodoro") }
+    }
+    /// Gibt es beide (Pomodoro eingeschaltet, keins auf „Aus“)? Nur dann steht der Knopf da.
+    var timerUndPomodoro: Bool { moeglich(.timer) && moeglich(.pomodoro) && !aus("timer") && !aus("pomodoro") && Funktionen.an("timer") && Funktionen.an("pomodoro") }
+
+    /// Knopf neben dem Timer: zwischen Timer und Pomodoro wechseln (dieselbe Seite, ohne Wischen)
+    func timerModusWechseln() {
+        guard timerUndPomodoro else { return }
+        let ziel: OpenSource = pomodoroModus ? .timer : .pomodoro
+        withAnimation(.spring(duration: 0.35, bounce: 0.1)) {
+            pomodoroModus = ziel == .pomodoro
+            if [.timer, .pomodoro].contains(aktuelleSeite) || [.timer, .pomodoro].contains(openSource) { openSource = ziel }
+        }
+        Haptics.tap()
+    }
     /// Richtung des letzten Seitenwechsels (1 = weiter, −1 = zurück), für die Schiebe-Animation
     @Published private(set) var seitenRichtung = 1
 
@@ -903,6 +925,11 @@ final class NotchModel: ObservableObject {
         for e in liste where e.modus != .aus {
             guard let q = Funktionen.quelle(e.id), moeglich(q) else { continue }
             if e.modus == .immer || funktionAktiv(q) || q == erzwungen { s.append(q) }
+        }
+        // Timer und Pomodoro: nur eine Seite, an der Stelle der ersten; welche, wählt der Knopf neben dem Timer
+        if timerUndPomodoro, let i = s.firstIndex(where: { $0 == .timer || $0 == .pomodoro }) {
+            s.removeAll { $0 == .timer || $0 == .pomodoro }
+            s.insert(pomodoroModus ? .pomodoro : .timer, at: min(i, s.count))
         }
         // Aktivitäten von außen (extern.<id>) stehen nicht in der Liste: zeigen, solange sie laufen
         for k in PluginHost.shared.aktivitaeten.filter({ $0.value.expanded != nil }).keys.sorted()
@@ -1065,6 +1092,9 @@ final class NotchModel: ObservableObject {
         if on {
             schliessZug = 0
             oeffnungsPaar = paarInKlein()
+            // Läuft ein Timer, zeigt die gemeinsame Seite ihn (Timer oder Pomodoro)
+            let t = NischeTimer.shared
+            if t.aktiv { pomodoroModus = t.pomodoro != nil }
             openSource = sourceForOpening()
             // Zeigte die kleine Anzeige zwei Funktionen: je nachdem, wo man öffnet, die linke, die rechte oder die
             // geteilte Seite (Allgemein → Bei zwei Funktionen zugleich). Zeigte sie eine, öffnet genau diese.

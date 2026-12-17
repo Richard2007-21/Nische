@@ -770,7 +770,7 @@ final class Ablage: ObservableObject {
     }
 
     /// „Name.txt“, sonst „Name 2.txt“, „Name 3.txt“ …
-    static func freierName(_ u: URL) -> URL {
+    nonisolated static func freierName(_ u: URL) -> URL {
         let fm = FileManager.default
         guard fm.fileExists(atPath: u.path) else { return u }
         let ordner = u.deletingLastPathComponent(), endung = u.pathExtension
@@ -839,7 +839,59 @@ final class Ablage: ObservableObject {
 
     // MARK: Laden, was abgelegt wird
 
-    static let typen: [UTType] = [.fileURL, .url, .image, .plainText, .utf8PlainText]
+    static let typen: [UTType] = [.fileURL, .url, .image, .plainText, .utf8PlainText, .data]
+
+    /// Typen, mit denen eine App eine Datei nur verspricht (z. B. Sprachmemos): Die Datei entsteht erst beim Ablegen
+    static let versprechen = Set(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+        + [NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-url")])
+
+    /// Gibt es beim Ziehen nur versprochene Dateien (keinen Dateipfad)?
+    static func nurVersprochen(_ pb: NSPasteboard) -> Bool {
+        let t = Set(pb.types ?? [])
+        return !t.isDisjoint(with: versprechen) && !t.contains(.fileURL)
+    }
+
+    /// Versprochene Dateien in den eigenen Ordner der Ablage holen (Sprachmemos & Co.). Muss noch während des
+    /// Ablegens beginnen; erst in einen neuen Zwischenordner, dann mit freiem Namen hinüber, damit nichts Vorhandenes
+    /// überschrieben wird. Falsch, wenn es nichts Versprochenes gab.
+    static func versprocheneLaden(_ pb: NSPasteboard, fertig: @escaping @MainActor ([Abgelegt]) -> Void) -> Bool {
+        let empfaenger = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
+        guard !empfaenger.isEmpty else { return false }
+        let zwischen = FileManager.default.temporaryDirectory.appendingPathComponent("Ablage-" + UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: zwischen, withIntermediateDirectories: true)
+        let warteschlange = OperationQueue()
+        let gruppe = DispatchGroup()
+        let sperre = NSLock()
+        var gesammelt: [URL] = [], fehler: [String] = []
+        for e in empfaenger {
+            Diagnose.notiz("ablage", "Versprochen: \(e.fileTypes.joined(separator: ", ")) \(e.fileNames.joined(separator: ", "))")
+            for _ in 0..<max(1, e.fileNames.count) { gruppe.enter() }
+            e.receivePromisedFiles(atDestination: zwischen, options: [:], operationQueue: warteschlange) { u, f in
+                sperre.lock()
+                if let f { fehler.append(f.localizedDescription) } else { gesammelt.append(u) }
+                sperre.unlock()
+                gruppe.leave()
+            }
+        }
+        gruppe.notify(queue: .main) {
+            sperre.lock(); let urls = gesammelt, f = fehler; sperre.unlock()
+            for x in f { Diagnose.notiz("ablage", "Versprochene Datei fehlt: \(x)") }
+            let r = urls.compactMap { inEigene($0) }.map { Abgelegt.datei($0) }
+            MainActor.assumeIsolated { fertig(r) }
+        }
+        return true
+    }
+
+    /// Datei aus einem Zwischenordner in den eigenen Ordner der Ablage verschieben (freier Name)
+    nonisolated static func inEigene(_ u: URL, name: String? = nil) -> URL? {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: eigene, withIntermediateDirectories: true)
+        let ziel = freierName(eigene.appendingPathComponent(name ?? u.lastPathComponent))
+        do { try fm.moveItem(at: u, to: ziel) } catch {
+            do { try fm.copyItem(at: u, to: ziel) } catch { return nil }
+        }
+        return ziel
+    }
 
     /// Liest Dateien, Links, Bilder und Texte aus dem, was gezogen wurde
     static func laden(_ provider: [NSItemProvider]) async -> [Abgelegt] {
@@ -864,9 +916,32 @@ final class Ablage: ObservableObject {
                 } else {
                     r.append(.text(t))
                 }
+            } else if let u = await dateiDarstellung(p) {
+                // Datei, die eine App nur als Inhalt liefert (z. B. ein Memo aus Sprachmemos)
+                r.append(.datei(u))
             }
         }
         return r
+    }
+
+    /// Den Inhalt als Datei laden und in den eigenen Ordner der Ablage kopieren (die Datei von macOS ist nur geliehen)
+    private static func dateiDarstellung(_ p: NSItemProvider) async -> URL? {
+        guard let typ = p.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .data) ?? false }) else { return nil }
+        let endung = UTType(typ)?.preferredFilenameExtension
+        let vorschlag = p.suggestedName.map(dateiname)
+        return await withCheckedContinuation { (k: CheckedContinuation<URL?, Never>) in
+            _ = p.loadFileRepresentation(forTypeIdentifier: typ) { u, _ in
+                guard let u else { k.resume(returning: nil); return }
+                var name = vorschlag ?? u.lastPathComponent
+                if let endung, (name as NSString).pathExtension.isEmpty { name += "." + endung }
+                // Kopieren, solange die geliehene Datei noch da ist
+                let zwischen = FileManager.default.temporaryDirectory.appendingPathComponent("Ablage-" + UUID().uuidString, isDirectory: true)
+                try? FileManager.default.createDirectory(at: zwischen, withIntermediateDirectories: true)
+                let kopie = zwischen.appendingPathComponent(u.lastPathComponent)
+                guard (try? FileManager.default.copyItem(at: u, to: kopie)) != nil else { k.resume(returning: nil); return }
+                k.resume(returning: inEigene(kopie, name: name))
+            }
+        }
     }
 
     private static func url(_ p: NSItemProvider) async -> URL? {
