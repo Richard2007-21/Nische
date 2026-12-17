@@ -328,6 +328,7 @@ private struct PlatzhalterKachel: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
                 DownloadRing(anteil: lauf?.anteil ?? 0, fertig: lauf?.fertig == true, unbestimmt: lauf?.anteil == nil, strich: 2.2,
+                             stopp: true,
                              quelle: DownloadQuelle.erkennen(platz.url.absoluteString) ?? lauf?.quelle)
                     .frame(width: 22, height: 22)
             }
@@ -341,7 +342,10 @@ private struct PlatzhalterKachel: View {
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .help(platz.url.absoluteString)
+        .contentShape(Rectangle())
+        // Klick bricht den Download ab (Richard 17.12.2026)
+        .onTapGesture { if lauf?.fertig != true { PluginHost.shared.abbrechen(platz.plugin) } }
+        .help(L("Klicken bricht den Download ab"))
     }
 }
 
@@ -361,6 +365,7 @@ private struct ObjektKachel: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
                         DownloadRing(anteil: lauf.anteil ?? 0, fertig: lauf.fertig, unbestimmt: lauf.anteil == nil, strich: 2.2,
+                                     stopp: true,
                                      quelle: lauf.quelle ?? DownloadQuelle.erkennen(objekt.url.absoluteString))
                             .frame(width: 22, height: 22)
                     }

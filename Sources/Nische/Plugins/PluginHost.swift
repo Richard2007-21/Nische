@@ -253,6 +253,8 @@ final class PluginHost: ObservableObject {
                 Ablage.shared.auftragEnde(id)
                 Ablage.shared.fortschrittEnde(id)
                 guard let host = gilt(l) else { return }
+                // Abgebrochen: still zu Ende, kein Fehler
+                if fehler == PluginLaeufer.abgebrochen { Diagnose.notiz("ablage", "\(id): abgebrochen"); return }
                 // Hat es geklappt, gilt ein alter Fehler nicht mehr (sonst steht er rot in den Einstellungen)
                 guard let fehler else { host.merke(fehler: nil, id); return }
                 host.merke(fehler: fehler, id)
@@ -267,6 +269,12 @@ final class PluginHost: ObservableObject {
         laeufer[id]?.stoppen()
         laeufer[id] = nil
         setze(id, nil)
+    }
+
+    /// Laufenden Auftrag einer Erweiterung abbrechen (Stopp im Ring der Ablage)
+    func abbrechen(_ id: String) {
+        Diagnose.notiz("ablage", "\(id): abbrechen")
+        laeufer[id]?.abbrechen()
     }
 
     private func merke(fehler: String?, _ id: String) {
@@ -403,6 +411,28 @@ final class PluginLaeufer: @unchecked Sendable {
     private var timer: [Int: DispatchSourceTimer] = [:]
     private var naechster = 1
     private var beendet = false
+    /// Laufende Programme (yt-dlp, curl …) und Abbruch durch den Nutzer; nur unter `prozessSperre`
+    private let prozessSperre = NSLock()
+    private var prozesse: [Process] = []
+    private var abbruch = false
+    private var offeneAuftraege = 0
+    /// Ergebnis eines abgebrochenen Auftrags: keine Fehlermeldung
+    static let abgebrochen = "\u{1}abgebrochen"
+
+    /// Abbrechen (Richard 17.12.2026: beim Download muss es immer gehen): Alle laufenden Programme bekommen erst
+    /// ⌃C (yt-dlp räumt dann auf), nach 1,5 s notfalls das harte Ende; neue starten nicht mehr, bis der Auftrag
+    /// zu Ende ist.
+    func abbrechen() {
+        prozessSperre.lock()
+        guard offeneAuftraege > 0 else { prozessSperre.unlock(); return }
+        abbruch = true
+        let laufend = prozesse
+        prozessSperre.unlock()
+        for p in laufend where p.isRunning {
+            p.interrupt()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { if p.isRunning { p.terminate() } }
+        }
+    }
 
     var beiAktivitaet: (@Sendable (Any?) -> Void) = { _ in }
     var beiPeek: (@Sendable (String?, String?, String, Double) -> Void) = { _, _, _, _ in }
@@ -443,6 +473,7 @@ final class PluginLaeufer: @unchecked Sendable {
                 self.beiAblegenFertig(L("Plugin läuft nicht"))
                 return
             }
+            self.prozessSperre.lock(); self.offeneAuftraege += 1; self.prozessSperre.unlock()
             f.call(withArguments: [items])
         }
     }
@@ -501,7 +532,13 @@ final class PluginLaeufer: @unchecked Sendable {
         }
         let ablageDazu: @convention(block) (String) -> Void = { [weak self] pfad in self?.beiAblageDatei(pfad) }
         let ablegenFertig: @convention(block) (JSValue) -> Void = { [weak self] e in
-            self?.beiAblegenFertig(e.isNull || e.isUndefined ? nil : e.toString())
+            guard let self else { return }
+            self.prozessSperre.lock()
+            let warAbbruch = self.abbruch
+            self.offeneAuftraege = max(0, self.offeneAuftraege - 1)
+            if self.offeneAuftraege == 0 { self.abbruch = false }
+            self.prozessSperre.unlock()
+            self.beiAblegenFertig(warAbbruch ? Self.abgebrochen : e.isNull || e.isUndefined ? nil : e.toString())
         }
         let notify: @convention(block) (String) -> Void = { [weak self] s in self?.beiHinweis(String(s.prefix(80))) }
         let clip: @convention(block) (String) -> Void = { [weak self] s in
@@ -702,16 +739,27 @@ final class PluginLaeufer: @unchecked Sendable {
                     }
                 }
             }
+            self.prozessSperre.lock()
+            let schonAbgebrochen = self.abbruch
+            self.prozessSperre.unlock()
+            if schonAbgebrochen {
+                aus.fileHandleForReading.readabilityHandler = nil
+                fehler.fileHandleForReading.readabilityHandler = nil
+                self.antworte(cb, L("Abgebrochen"), nil)
+                return
+            }
             do { try p.run() } catch {
                 aus.fileHandleForReading.readabilityHandler = nil
                 fehler.fileHandleForReading.readabilityHandler = nil
                 self.antworte(cb, error.localizedDescription, nil)
                 return
             }
+            self.prozessSperre.lock(); self.prozesse.append(p); self.prozessSperre.unlock()
             // Läuft es länger als erlaubt, wird es beendet
             let ende = DispatchWorkItem { if p.isRunning { p.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + sekunden, execute: ende)
             p.waitUntilExit()
+            self.prozessSperre.lock(); self.prozesse.removeAll { $0 === p }; self.prozessSperre.unlock()
             // Etwas Zeit für den Rest der Ausgabe (ein Kindprozess kann die Rohre noch offen halten)
             _ = gruppe.wait(timeout: .now() + 5)
             ende.cancel()

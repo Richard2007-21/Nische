@@ -137,6 +137,12 @@ extension Ablage {
     func klickAuf(_ einheit: UUID, _ tasten: NSEvent.ModifierFlags) {
         let ids = Set(mitglieder(einheit).map(\.id))
         guard !ids.isEmpty else { return }
+        // Lädt der Downloader dieses Objekt gerade: Klick auf den Ring (mit Stopp) bricht ab
+        let urls = Set(mitglieder(einheit).map(\.url))
+        if let plugin = inArbeit.first(where: { !$0.value.isDisjoint(with: urls) })?.key, fortschritt[plugin]?.fertig != true {
+            PluginHost.shared.abbrechen(plugin)
+            return
+        }
         if tasten.contains(.command) {
             if ids.isSubset(of: auswahl) { auswahl.subtract(ids) } else { auswahl.formUnion(ids) }
             auswahlAnker = einheit

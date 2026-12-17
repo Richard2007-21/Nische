@@ -59,7 +59,8 @@ async function laden(url, vor) {
 
   nische.progress(-1, vor + t("Startet …", "Starting …"));
   var args = ["--newline", "--progress", "--no-simulate", "--no-mtime", "--no-playlist", "--no-colors",
-              "-P", ziel, "-o", "%(title).120B.%(ext)s",
+              // Halbe Teile im eigenen Ordner: Wird abgebrochen, bleibt in Downloads nichts liegen
+              "-P", ziel, "-P", "temp:" + nische.tempDir + "/teile", "-o", "%(title).120B.%(ext)s",
               "--progress-template", "download:NISCHE|%(progress._percent_str)s",
               "--print", "after_move:DATEI|%(filepath)s"];
   if (ton) {

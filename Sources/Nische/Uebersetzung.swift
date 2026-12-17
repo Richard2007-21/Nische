@@ -31,6 +31,7 @@ enum Uebersetzung {
         "'gestern' HH:mm": "'yesterday' HH:mm",
         "Abbrechen": "Cancel",
         "Abgebrochen": "Canceled",
+        "Klicken bricht den Download ab": "Click to cancel the download",
         "Adresse ungültig": "Invalid address",
         "Akku": "Battery",
         "Akku schwach": "Low Battery",
