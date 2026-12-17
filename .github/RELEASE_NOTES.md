@@ -2,6 +2,17 @@
 
 Beim ersten Start warnt macOS, weil die App nicht von Apple notarisiert ist: Meldung schließen, dann **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. Das ist nur einmal nötig. Danach hält sich Nische selbst aktuell.
 
+**Neu in 0.3**
+
+* **Ablage in der Notch:** Dateien, Links und Text hineinziehen oder mit ⌘V einsetzen, Stapel bilden, Ordner und Apps als Aktionen anheften, mit ⌘ verschieben oder herausziehen. Original oder Kopie, Quick Look, Umbenennen und Widerrufen.
+* **Downloader:** Links von YouTube, TikTok, Instagram, Vimeo, Spotify und Apple Music laden sofort, auch wenn der Link in einem geteilten Text steckt. Der Ring trägt die Farbe der Website, wird am Ende zum weißen Haken und lässt sich jederzeit per Klick abbrechen. Sperrt YouTube als Bot, versucht er es selbst noch einmal; dazu Anmeldung über eine cookies.txt.
+* **Downloads in der Farbe der Website** und wählbar in Weiß oder Akzentfarbe.
+* **Pomodoro** als eigene Seite, **Nur Minuten** für die kleine Anzeige, zwei Funktionen klein zugleich (etwa Timer und Musik) und eine geteilte offene Seite.
+* **Wischen:** Hochwischen schließt die Notch mit Unschärfe und Vibration, Seiten wechseln wahlweise senkrecht oder zur Seite.
+* **Mit ⌘ oder ⌥ öffnen** zeigt direkt eine gewählte Funktion, Sperr- und Entsperrton einzeln einstellbar.
+* **KI-Anzeige:** eigene Limits für Codex, Fertig-Zeichen in der Liste, Arbeitszeit und Farben nach Auslastung.
+* **Englisch** vollständig, Sprache in Allgemein wählbar.
+
 **Neu in 0.2**
 
 * **Updates aus der DMG.** Nische sucht selbst auf GitHub nach neuen Versionen und installiert sie, wenn der Mac gerade nicht benutzt wird (abschaltbar in Einstellungen → Über Nische).
