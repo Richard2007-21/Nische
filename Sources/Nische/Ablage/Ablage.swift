@@ -274,7 +274,8 @@ final class Ablage: ObservableObject {
 
     /// `ausFinder`: von außen hineingezogen (bei „Kopie“ wird kopiert); Ergebnisse von Erweiterungen und
     /// Bildschirmfotos nicht
-    func hinzufuegen(_ neu: [Abgelegt], statt platz: UUID? = nil, ausFinder: Bool = false) {
+    /// `hinweis`: kurz klein in der Notch zeigen (Vorschau und Anzahl); nicht bei fertigen Downloads einer Erweiterung
+    func hinzufuegen(_ neu: [Abgelegt], statt platz: UUID? = nil, ausFinder: Bool = false, hinweis: Bool = true) {
         defer { ablegenLaeuft = false }
         // Dateien aus dem Finder (Richard 16.12.2026): „Original“ verschiebt sie in die Ablage, im Finder sind sie
         // dann weg; „Kopie“ legt eine Kopie hinein, das Original bleibt
@@ -333,7 +334,7 @@ final class Ablage: ObservableObject {
         }
         sichern()
         Diagnose.notiz("ablage", "\(dazu.count) abgelegt, jetzt \(objekte.count)")
-        zeigeHinweis()
+        if hinweis { zeigeHinweis() }
     }
 
     /// Nur für die Bildprüfung: Objekte setzen, ohne sie zu speichern
@@ -1093,9 +1094,11 @@ final class Ablage: ObservableObject {
         if var l = auftraege[plugin], let i = l.firstIndex(where: { !$0.isEmpty }) {
             let weg = l[i].removeFirst()
             auftraege[plugin] = l
-            hinzufuegen([.datei(u)], statt: weg)
+            // Kein Hinweis mit Vorschau und „1“ danach: Fertig zeigt schon der Haken, und man hat den Link ja selbst
+            // hineingelegt (Richard 17.12.2026)
+            hinzufuegen([.datei(u)], statt: weg, hinweis: false)
         } else {
-            hinzufuegen([.datei(u)])
+            hinzufuegen([.datei(u)], hinweis: false)
         }
     }
 
