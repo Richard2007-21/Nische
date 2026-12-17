@@ -310,8 +310,6 @@ final class TrashState: ObservableObject {
 struct AblageAktionSymbol: View {
     let aktion: AblageAktion
     var size: CGFloat = 34
-    /// Andere Farbe für eine Erweiterung (Downloader lädt von YouTube: rot, Richard 17.12.2026)
-    var farbe: Color? = nil
     @ObservedObject private var trash = TrashState.shared
     @ObservedObject private var appearance = IconAppearance.shared
     @Environment(\.colorfulIcons) private var colorful
@@ -347,7 +345,7 @@ struct AblageAktionSymbol: View {
 
     /// Teilen und Zwischenablage im Blau von AirDrop, Erweiterungen in ihrer eigenen Farbe
     private var kachelFarben: [Color] {
-        if aktion.art == .erweiterung { return SettingsTheme.iconColors(farbe ?? aktion.erweiterung?.manifest.farbe ?? SettingsPane.plugins.tint) }
+        if aktion.art == .erweiterung { return SettingsTheme.iconColors(aktion.erweiterung?.manifest.farbe ?? SettingsPane.plugins.tint) }
         return AirDropColors.shared.gradient
     }
 }

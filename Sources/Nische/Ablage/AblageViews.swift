@@ -685,7 +685,8 @@ private struct AktionKachel: View {
     var body: some View {
         let lauf = aktion.art == .erweiterung ? aktion.pfad.flatMap { ablage.fortschritt[$0] } : nil
         VStack(spacing: 3) {
-            AblageAktionSymbol(aktion: aktion, size: 34, farbe: DownloadQuelle.farbeWennAn(lauf?.quelle))
+            // Die Aktion bleibt in ihrer eigenen Farbe, auch beim Laden (Richard 17.12.2026)
+            AblageAktionSymbol(aktion: aktion, size: 34)
                 .overlay {
                     if ersetzen {
                         ZStack {
