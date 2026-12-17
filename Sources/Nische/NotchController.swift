@@ -713,6 +713,8 @@ final class NotchController {
             if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
             schliessZiel = false
             if wechsel == "vertikal", seitenWechselVertikal(dy) { return }
+            // Zur Seite wischen eingestellt: nach unten dehnt die Notch trotzdem mit, ohne Vibration und Wechsel
+            if wechsel == "horizontal", seitenWechselVertikal(dy, wechseln: false) { return }
         }
 
         // Offen auf der Musik-Seite zur Seite wischen (Vorbild): Der Knopf in Wischrichtung rückt mit dem Finger
@@ -788,14 +790,15 @@ final class NotchController {
         }
     }
 
-    /// Steht die Timer-Seite zum Stellen offen (und bei „horizontal“ der Zeiger auf dem Lineal)?
+    /// Steht die Timer-Seite zum Stellen offen und der Zeiger auf dem Lineal? Nur bei Seiten wechseln „Zur Seite
+    /// wischen“: Bei „Nach unten wischen“ stellt Wischen das Lineal nie, fest und nicht einstellbar (Richard
+    /// 17.12.2026); mit der Maus ziehen geht immer.
     private func linealWischbar(_ wechsel: String) -> Bool {
         guard model.expanded, [.timer, .pomodoro].contains(model.aktuelleSeite) else { return false }
         // Nur wenn diese Seite das Lineal zeigt: Läuft ein normaler Timer, lässt sich der Pomodoro trotzdem stellen
         let p = model.aktuelleSeite == .pomodoro, t = NischeTimer.shared
         guard !(t.aktiv && (t.pomodoro != nil) == p), LinealWisch.bewegen[p] != nil else { return false }
-        if wechsel != "horizontal" { return true }
-        guard let r = LinealWisch.rahmen[p] else { return false }
+        guard wechsel == "horizontal", let r = LinealWisch.rahmen[p] else { return false }
         // Zeiger in Fensterkoordinaten (unten links) → SwiftUI (oben links). Vom Zeiger aus gerechnet, nicht vom
         // Ereignis: nachgestellte Gesten (Probelauf) haben kein Fenster
         let w = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
@@ -823,8 +826,9 @@ final class NotchController {
     }
 
     /// Offen nach unten wischen: Die Notch dehnt sich mit, an der Schwelle vibriert es, beim Loslassen wird
-    /// gewechselt (false = nicht behandelt).
-    private func seitenWechselVertikal(_ dy: CGFloat) -> Bool {
+    /// gewechselt (false = nicht behandelt). `wechseln: false` (Seiten wechseln „Zur Seite wischen“): die Notch
+    /// dehnt sich genauso mit, aber ohne Vibration und ohne Wechsel (Richard 17.12.2026)
+    private func seitenWechselVertikal(_ dy: CGFloat, wechseln: Bool = true) -> Bool {
         let seiten = model.seiten
         let i = seiten.firstIndex(of: model.aktuelleSeite) ?? 0
         let richtung = dy > 0 ? 1 : -1
@@ -841,9 +845,7 @@ final class NotchController {
         // Die Vibration kommt erst nach gut 70 pt Fingerweg, danach lässt sie sich noch weiter ziehen.
         // Die träge Feder lässt einen schnellen Wisch nur wenig dehnen, gewechselt wird trotzdem (schnellerWisch)
         let schwelle: CGFloat = 72
-        // Timer und Pomodoro (Richard 17.12.2026): Runterwischen wechselt dort nie die Seite, fest und nicht
-        // einstellbar. Die Notch dehnt sich trotzdem genauso mit, nur ohne Vibration, und federt beim Loslassen zurück
-        let fest = Self.seitenFest(model.aktuelleSeite)
+        let fest = !wechseln
         var p = 1 - exp(-abs(dy) / 110)
         if !moeglich, !fest { p *= 0.3 }
         withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.86)) { model.seitenZug = CGFloat(richtung) * p }
@@ -853,15 +855,12 @@ final class NotchController {
         return true
     }
 
-    /// Seiten, auf denen Runterwischen die Seite nicht wechselt (Timer und Pomodoro, Richard 17.12.2026)
-    static func seitenFest(_ q: NotchModel.OpenSource) -> Bool { q == .timer || q == .pomodoro }
-
     /// Kurzer, schneller Wisch (unter 0,3 s, mindestens 18 pt) ohne die Schwelle: trotzdem auslösen.
     /// −1 = nach oben (schließen, in jedem Modus), 1 = nach unten (nächste Seite, nur im vertikalen Modus).
     private func schnellerWisch() -> Int? {
         guard achse == .vertikal, abs(seitenDy) >= 18, Date().timeIntervalSince(gestenStart) < 0.3 else { return nil }
         if seitenDy < 0 { return -1 }
-        guard Pref.string(Pref.seitenWechsel) == "vertikal", model.seiten.count > 1, !Self.seitenFest(model.aktuelleSeite) else { return nil }
+        guard Pref.string(Pref.seitenWechsel) == "vertikal", model.seiten.count > 1 else { return nil }
         return 1
     }
 
