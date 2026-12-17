@@ -41,8 +41,7 @@ struct AblageSeite: View {
     var aktionenFest: [AblageAktion]?
     @State private var ueberFlaeche = false
     @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
-    @AppStorage(Pref.ablageZaehler) private var zaehlerZeigen = false
-    @AppStorage(Pref.ablageLeerenKnopf) private var leerenZeigen = false
+    @AppStorage(Pref.ablageKnoepfe) private var knoepfe = false
 
     var body: some View {
         let aktionen = aktionenFest ?? ablage.sichtbareAktionen
@@ -94,7 +93,7 @@ struct AblageSeite: View {
                     .buttonStyle(.plain)
                     .help(L("Stapel verlassen"))
                     .transition(.scale.combined(with: .opacity))
-                } else if zaehlerZeigen {
+                } else if knoepfe {
                     AblageZaehler(anzahl: ablage.anzahl)
                 }
             }
@@ -104,7 +103,7 @@ struct AblageSeite: View {
         }
         .overlay(alignment: .topTrailing) {
             let ohr = max(0, (345 - notch.width) / 2)
-            LeerenKnopf(sichtbar: leerenZeigen && ablage.anzahl > 0) { ablage.leeren() }
+            LeerenKnopf(sichtbar: knoepfe && ablage.anzahl > 0) { ablage.leeren() }
                 .frame(width: ohr, height: notch.height)
                 .offset(x: 4)
         }

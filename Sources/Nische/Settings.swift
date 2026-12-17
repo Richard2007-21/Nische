@@ -143,9 +143,9 @@ enum Pref {
     /// Ablage: Namen unter den Aktionen ("alle", "ordner" = nur Ordner und Apps, "keine"); die Größe bleibt fest
     static let ablageNamen = "ablageNamen"
     static let ablageFarbe = "ablageFarbe" // akzent, weiss: Rahmen, Hinweise und Auswahl in der Ablage
-    /// Offene Ablage oben neben der Kamera: links Symbol mit Anzahl, rechts X zum Leeren (Richard 17.12.2026: wahlweise)
-    static let ablageZaehler = "ablageZaehler"
-    static let ablageLeerenKnopf = "ablageLeerenKnopf"
+    /// Offene Ablage oben neben der Kamera: links Symbol mit Anzahl, rechts X zum Leeren. Ein Schalter für beide
+    /// (Richard 17.12.2026: nicht einzeln, „einfach Buttons anzeigen oder nicht“)
+    static let ablageKnoepfe = "ablageKnoepfe"
     /// Ablage wie im Vorbild BarDrop (Richard 16.12.2026): ab so vielen gemeinsam abgelegten Objekten ein Stapel (0 = nie)
     static let ablageStapel = "ablageStapel"
     /// Nach dem Verwenden aus der Ablage nehmen: behalten, rausziehen, aktion, beides
@@ -211,6 +211,12 @@ enum Pref {
     static func registerDefaults() {
         // Vor dem Anmelden der Voreinstellungen fragen: danach liefert `object(forKey:)` immer einen Wert
         let wellenfarbeFehlt = UserDefaults.standard.object(forKey: waveformColor) == nil
+        // Zwei Schalter der Ablage (Anzahl, Leeren) wurden einer: War einer an, bleiben die Knöpfe an
+        let alt = UserDefaults.standard
+        if alt.object(forKey: "ablageZaehler") != nil || alt.object(forKey: "ablageLeerenKnopf") != nil {
+            if alt.bool(forKey: "ablageZaehler") || alt.bool(forKey: "ablageLeerenKnopf") { alt.set(true, forKey: ablageKnoepfe) }
+            alt.removeObject(forKey: "ablageZaehler"); alt.removeObject(forKey: "ablageLeerenKnopf")
+        }
         UserDefaults.standard.register(defaults: [
             autoUpdate: true,
             expandOnHover: true,
@@ -296,8 +302,7 @@ enum Pref {
             zwischenablageAnzeige: true,
             ablageNamen: "alle",
             ablageFarbe: "akzent",
-            ablageZaehler: false,
-            ablageLeerenKnopf: false,
+            ablageKnoepfe: false,
             ablageStapel: 2,
             ablageNachVerwenden: "rausziehen",
             ablageAutoEntfernen: 0.0,

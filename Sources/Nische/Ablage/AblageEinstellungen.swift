@@ -8,8 +8,7 @@ struct AblagePane: View {
     @AppStorage(Pref.ablageDauerhaft) var dauerhaft = false
     @AppStorage(Pref.ablageNamen) var namen = "alle"
     @AppStorage(Pref.ablageFarbe) var farbe = "akzent"
-    @AppStorage(Pref.ablageZaehler) var zaehler = false
-    @AppStorage(Pref.ablageLeerenKnopf) var leerenKnopf = false
+    @AppStorage(Pref.ablageKnoepfe) var knoepfe = false
     @AppStorage(Pref.ablageStapel) var stapel = 2.0
     @AppStorage(Pref.ablageNachVerwenden) var nachVerwenden = "rausziehen"
     @AppStorage(Pref.ablageAutoEntfernen) var autoEntfernen = 0.0
@@ -43,8 +42,7 @@ struct AblagePane: View {
                               selection: $namen, options: [("alle", L("Alle")), ("ordner", L("Nur Ordner")), ("keine", L("Keine"))])
                     PickerRow(L("Farbe"), info: L("Farbe des Rahmens und der Hinweise, wenn du etwas in die Ablage ziehst, und der Auswahl."),
                               selection: $farbe, options: [("akzent", L("Akzentfarbe")), ("weiss", L("Weiß"))])
-                    ToggleRow(L("Anzahl oben links"), info: L("In der offenen Ablage links neben der Kamera: Ablage-Symbol mit der Zahl der Objekte darin."), isOn: $zaehler)
-                    ToggleRow(L("Leeren oben rechts"), info: L("In der offenen Ablage rechts neben der Kamera: ein X, das die Ablage leert. Die Dateien selbst bleiben, wo sie sind."), isOn: $leerenKnopf)
+                    ToggleRow(L("Knöpfe oben"), info: L("In der offenen Ablage neben der Kamera: links das Ablage-Symbol mit der Zahl der Objekte, rechts ein X, das die Ablage leert. Die Dateien selbst bleiben, wo sie sind."), isOn: $knoepfe)
                 }
                 SettingsSection(L("Anzeige in der Notch")) {
                     ToggleRow(L("Nach dem Ablegen zeigen"), info: L("Kurz nach dem Ablegen erscheint klein in der Notch links eine Vorschau und rechts, wie viele Objekte in der Ablage liegen."), isOn: $hinweis)
