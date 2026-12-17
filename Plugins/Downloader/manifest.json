@@ -6,7 +6,7 @@
     "de": "Link in die Ablage ziehen: lädt Videos, Musik und Dateien von YouTube, Instagram, TikTok, Vimeo, X und über tausend weiteren Seiten.",
     "en": "Drop a link on it: downloads videos, music and files from YouTube, Instagram, TikTok, Vimeo, X and over a thousand other sites."
   },
-  "version": "1.2",
+  "version": "1.3",
   "author": "Nische",
   "icon": { "symbol": "arrow.down.circle.fill", "color": "#0A84FF" },
   "actionTitle": { "de": "Download", "en": "Download" },

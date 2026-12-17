@@ -5,8 +5,6 @@
 var DE = nische.language !== "en";
 function t(de, en) { return DE ? de : en; }
 
-function name(pfad) { return String(pfad).split("/").pop(); }
-
 nische.onDrop = async function (items) {
   var links = [];
   items.forEach(function (i) {
@@ -31,8 +29,7 @@ nische.onDrop = async function (items) {
     }
   }
   if (!geladen.length) throw new Error(fehler || t("Download fehlgeschlagen", "Download failed"));
-  nische.notify(geladen.length === 1 ? t("Geladen: ", "Downloaded: ") + name(geladen[0])
-                                     : geladen.length + t(" Dateien geladen", " files downloaded"));
+  // Keine Meldung mit dem Titel (zu lang): Fertig zeigt der Ring, er wird weiß mit Haken (Richard 17.12.2026)
 };
 
 /// Ein Link: Musikdienst → Suche auf YouTube Music, sonst yt-dlp, sonst curl
