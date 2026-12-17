@@ -126,7 +126,10 @@ struct TimerStellenView: View {
     private func ziehGeste(breite: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($gedrueckt) { _, s, _ in s = true }
-            .onChanged { g in bewegen(g.translation.width, breite: breite) }
+            .onChanged { g in
+                if start == nil { Probe.log("Lineal per Maus: Ziehen beginnt") }
+                bewegen(g.translation.width, breite: breite)
+            }
             .onEnded { g in
                 // Etwas Schwung wie auf dem iPhone, dann auf den nächsten Schritt einrasten
                 let px = Self.pxProSek(breite, zoom > 0.5 ? 1 : 0)

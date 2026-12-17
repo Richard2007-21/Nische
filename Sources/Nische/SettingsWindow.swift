@@ -726,7 +726,7 @@ private struct GeneralPane: View {
             }
 
             SettingsSection(L("Gesten")) {
-                PickerRow(L("Seiten wechseln"), info: L("Nach unten wischen: Wischen stellt das Lineal von Timer und Pomodoro nicht, dort ziehst du es mit der Maus. Zur Seite wischen: Mit dem Zeiger auf dem Lineal stellt Wischen die Zeit, nach unten wischen dehnt die Notch nur, ohne Vibration und ohne Seitenwechsel. Auf Timer und Pomodoro tut senkrechtes Wischen nie etwas."),
+                PickerRow(L("Seiten wechseln"), info: L("Nach unten wischen: Wischen stellt das Lineal von Timer und Pomodoro nicht, dort ziehst du es mit der Maus. Zur Seite wischen: Mit dem Zeiger auf dem Lineal stellt Wischen die Zeit, nach unten wischen dehnt die Notch nur, ohne Vibration und ohne Seitenwechsel. Dort tut senkrechtes Wischen auf Timer und Pomodoro nichts."),
                           selection: $seitenWechsel,
                           options: [("vertikal", L("Nach unten wischen")), ("horizontal", L("Zur Seite wischen")), ("aus", L("Aus"))], menu: true)
             }

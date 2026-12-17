@@ -695,15 +695,26 @@ final class NotchController {
         // Ablage mit mehr Objekten als Platz: zur Seite wischen blättert durch die Objekte (SwiftUI scrollt selbst)
         if ablageBlaettert, achse == .horizontal { return }
 
-        if linealSeite == nil, achse == .horizontal, linealWischbar(wechsel) { linealSeite = model.aktuelleSeite == .pomodoro }
+        // Nur eine klar seitliche Geste stellt das Lineal: mindestens doppelt so weit zur Seite wie hoch/runter
+        // (Richard 17.12.2026: senkrechtes Scrollen verstellte den Timer)
+        if linealSeite == nil, achse == .horizontal, abs(scrollAccum.width) >= 2 * abs(scrollAccum.height), linealWischbar(wechsel) {
+            linealSeite = model.aktuelleSeite == .pomodoro
+            Probe.log("Lineal per Wischen: Beginn dx=\(Int(scrollAccum.width)) dy=\(Int(scrollAccum.height)) modus=\(wechsel)")
+        }
         if let s = linealSeite {
+            // Wird die Geste senkrecht, stellt sie das Lineal nicht weiter, und der Rest der Geste tut nichts
+            if abs(scrollAccum.height) > abs(scrollAccum.width) {
+                Probe.log("Lineal per Wischen: abgebrochen, Geste senkrecht dx=\(Int(scrollAccum.width)) dy=\(Int(scrollAccum.height))")
+                LinealWisch.ende[s]?(); linealSeite = nil; scrollLocked = true
+                return
+            }
             LinealWisch.bewegen[s]?(dx)
             return
         }
 
-        // Timer und Pomodoro (Richard 17.12.2026): senkrecht wischen tut dort nichts, fest und nicht einstellbar,
-        // in jedem Modus. Kein Dehnen, kein Schließen, kein Seitenwechsel
-        if vertical, model.expanded, achse != nil, [.timer, .pomodoro].contains(model.aktuelleSeite) {
+        // Timer und Pomodoro bei „Zur Seite wischen“ (Richard 17.12.2026): senkrecht wischen tut dort nichts, fest.
+        // Kein Dehnen, kein Schließen. Bei „Nach unten wischen“ geht es dort wie überall (Seitenwechsel)
+        if vertical, model.expanded, achse != nil, wechsel == "horizontal", [.timer, .pomodoro].contains(model.aktuelleSeite) {
             if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
             if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
             seitenZiel = 0; schliessZiel = false; seitenDy = 0
