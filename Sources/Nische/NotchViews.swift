@@ -436,13 +436,12 @@ struct HUDCompactView: View {
                             .offset(x: -1.25, y: -0.5)
                             .animation(.spring(response: 0.26, dampingFraction: 1), value: shownLevel)
                     } else if state.kind == .tastatur {
-                        // Tastaturlicht: ganz weiß wie die Sonne
-                        Image(systemName: symbol)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .contentTransition(.symbolEffect(.replace))
-                            .offset(x: -1, y: -1.5)
-                            .animation(.easeInOut(duration: 0.25), value: symbol)
+                        // Tastaturlicht: dieselbe Bewegung wie die Sonne, die Strahlen wachsen stufenlos mit dem Wert
+                        TastaturLichtSymbol(level: shownLevel)
+                            .fill(.white)
+                            .frame(width: 14, height: 14)
+                            .offset(x: -1.25, y: -2)
+                            .animation(.spring(response: 0.26, dampingFraction: 1), value: shownLevel)
                     } else if symbol.hasPrefix("speaker") {
                         LautsprecherSymbol(wellen: symbol.contains("wave.2") ? 2 : symbol.contains("wave.1") ? 1 : 0,
                                            stumm: symbol.hasPrefix("speaker.slash"))
@@ -594,6 +593,36 @@ struct SonnenSymbol: Shape {
         let kern = 3.1 * k
         p.addEllipse(in: CGRect(x: c.x - kern, y: c.y - kern, width: kern * 2, height: kern * 2))
         return p
+    }
+}
+
+/// Tastaturlicht wie auf den Tasten älterer MacBooks: unten ein Strich, darüber fünf Strahlen im Halbkreis. Die
+/// Strahlen wachsen wie bei der Sonne stufenlos mit dem Wert (gleiche Maße und Bewegung).
+struct TastaturLichtSymbol: Shape {
+    var level: Double
+
+    var animatableData: Double {
+        get { level }
+        set { level = newValue }
+    }
+
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 14
+        let c = CGPoint(x: r.midX, y: r.midY + 3 * k)
+        let dicke = 1.5 * k
+        let innen = 4.25 * k + dicke / 2
+        let aussen = innen + 1.25 * k * max(0, min(1, level))
+        var linien = Path()
+        for i in 0...4 {
+            let a = Double.pi + Double(i) * .pi / 4
+            let d = CGPoint(x: cos(a), y: sin(a))
+            linien.move(to: CGPoint(x: c.x + d.x * innen, y: c.y + d.y * innen))
+            linien.addLine(to: CGPoint(x: c.x + d.x * aussen + d.x * 0.001, y: c.y + d.y * aussen + d.y * 0.001))
+        }
+        // Der Strich der Taste
+        linien.move(to: CGPoint(x: c.x - 2.6 * k, y: c.y))
+        linien.addLine(to: CGPoint(x: c.x + 2.6 * k, y: c.y))
+        return linien.strokedPath(StrokeStyle(lineWidth: dicke, lineCap: .round))
     }
 }
 
