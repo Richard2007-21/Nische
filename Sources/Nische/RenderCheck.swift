@@ -42,6 +42,8 @@ enum RenderCheck {
         model.hud = HUDState(kind: .volume, level: 0.8, muted: false); model.forceShown(.hud); shot("2b-hud-laut")
         model.hud = HUDState(kind: .volume, level: 1.0, muted: false); model.forceShown(.hud); shot("2c-hud-voll")
         model.hud = HUDState(kind: .brightness, level: 0.3, muted: false); model.forceShown(.hud); shot("3-hud-helligkeit")
+        model.hud = HUDState(kind: .tastatur, level: 0.3, muted: false); model.forceShown(.hud); shot("3b-hud-tastatur-dunkel")
+        model.hud = HUDState(kind: .tastatur, level: 0.8, muted: false); model.forceShown(.hud); shot("3c-hud-tastatur-hell")
         model.hud = nil
         model.forceShown(.expanded); shot("4-offen-musik")
         // Zur Seite wischen: Zielknopf rückt mit, die anderen grau (Vorbild)

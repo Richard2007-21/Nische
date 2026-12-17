@@ -166,6 +166,8 @@ enum Pref {
     // HUDs
     static let enableVolume = "enableVolume"
     static let enableBrightness = "enableBrightness"
+    /// ⌘ + Helligkeitstasten stellen die Tastaturbeleuchtung (Richard 17.12.2026)
+    static let tastaturLichtMitBefehl = "tastaturLichtMitBefehl"
     static let hudShowPercentage = "hudShowPercentage"
     /// Tempo der Animationen der Notch (Allgemein): "smooth" (weich, langsamer) oder "fast" (schnell); ein altes "instant" zählt als "fast"
     static let animationTempo = "animationTempo"
@@ -317,6 +319,7 @@ enum Pref {
             ablageBildschirmfotos: false,
             enableVolume: true,
             enableBrightness: true,
+            tastaturLichtMitBefehl: true,
             hudShowPercentage: false,
             animationTempo: "fast",
             aiEnabled: true,

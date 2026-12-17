@@ -772,6 +772,7 @@ private struct DisplayPane: View {
     @AppStorage(Pref.hudShowPercentage) var percentage = false
     @AppStorage(Pref.hudHideLabel) var hideLabel = false
     @AppStorage(Pref.brightnessStyle) var style = "white"
+    @AppStorage(Pref.tastaturLichtMitBefehl) var tastatur = true
 
     var body: some View {
         SettingsPage {
@@ -783,6 +784,7 @@ private struct DisplayPane: View {
                     BarStylePicker(style: $style)
                     ToggleRow(L("Prozent"), isOn: $percentage)
                     ToggleRow(L("Name ausblenden"), isOn: $hideLabel)
+                    ToggleRow(L("Tastaturlicht mit ⌘"), info: L("Hältst du ⌘ gedrückt, stellen die Helligkeitstasten die Beleuchtung der Tastatur ein statt die des Displays."), isOn: $tastatur)
                 }
             }
         }

@@ -435,6 +435,14 @@ struct HUDCompactView: View {
                             .frame(width: 14, height: 14)
                             .offset(x: -1.25, y: -0.5)
                             .animation(.spring(response: 0.26, dampingFraction: 1), value: shownLevel)
+                    } else if state.kind == .tastatur {
+                        // Tastaturlicht: ganz weiß wie die Sonne
+                        Image(systemName: symbol)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .contentTransition(.symbolEffect(.replace))
+                            .offset(x: -1, y: -1.5)
+                            .animation(.easeInOut(duration: 0.25), value: symbol)
                     } else if symbol.hasPrefix("speaker") {
                         LautsprecherSymbol(wellen: symbol.contains("wave.2") ? 2 : symbol.contains("wave.1") ? 1 : 0,
                                            stumm: symbol.hasPrefix("speaker.slash"))
@@ -453,7 +461,7 @@ struct HUDCompactView: View {
                 }
                 .frame(width: 22.5)
                 if !Pref.bool(Pref.hudHideLabel) {
-                    Text(state.kind == .volume ? L("Ton") : L("Display"))
+                    Text(state.kind == .volume ? L("Ton") : state.kind == .tastatur ? L("Tastatur") : L("Display"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                 }
@@ -495,6 +503,8 @@ struct HUDCompactView: View {
     private var symbol: String {
         switch state.kind {
         case .brightness: return state.level < 0.47 ? "sun.min.fill" : "sun.max.fill"
+        // Wie auf den Tasten älterer MacBooks
+        case .tastatur: return state.level < 0.47 ? "light.min" : "light.max"
         case .volume:
             if state.muted || state.level <= 0 { return "speaker.slash.fill" }
             if Pref.string(Pref.soundIcon) == "device" {

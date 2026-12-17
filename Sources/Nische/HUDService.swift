@@ -3,7 +3,8 @@ import CoreAudio
 import AudioToolbox
 import ApplicationServices
 
-enum HUDKind: Equatable { case volume, brightness }
+/// `tastatur`: Beleuchtung der Tastatur (⌘ + Helligkeitstasten, Richard 17.12.2026)
+enum HUDKind: Equatable { case volume, brightness, tastatur }
 
 struct HUDState: Equatable {
     var kind: HUDKind
@@ -101,6 +102,44 @@ enum SystemBrightness {
     }
 }
 
+// MARK: - Tastaturbeleuchtung (CoreBrightness, privat)
+
+/// Beleuchtung der eingebauten Tastatur über `KeyboardBrightnessClient` (wie die Tasten F5/F6 älterer MacBooks)
+@MainActor
+enum SystemTastaturLicht {
+    private typealias Get = @convention(c) (AnyObject, Selector, UInt64) -> Float
+    private typealias Set = @convention(c) (AnyObject, Selector, Float, UInt64) -> Bool
+    private static let klient: NSObject? = {
+        _ = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY)
+        return (NSClassFromString("KeyboardBrightnessClient") as? NSObject.Type)?.init()
+    }()
+    /// Kennung der eingebauten Tastatur (erste mit Beleuchtung)
+    private static let tastatur: UInt64? = {
+        guard let k = klient, k.responds(to: Selector(("copyKeyboardBacklightIDs"))),
+              let ids = k.perform(Selector(("copyKeyboardBacklightIDs")))?.takeRetainedValue() as? [NSNumber] else { return nil }
+        return ids.first?.uint64Value
+    }()
+    private static let getSel = Selector(("brightnessForKeyboard:"))
+    private static let setSel = Selector(("setBrightness:forKeyboard:"))
+
+    static var isAvailable: Bool {
+        guard let k = klient, tastatur != nil else { return false }
+        return k.responds(to: getSel) && k.responds(to: setSel)
+    }
+
+    static var brightness: Double {
+        get {
+            guard let k = klient, let id = tastatur, let imp = k.method(for: getSel) else { return 0 }
+            let b = unsafeBitCast(imp, to: Get.self)(k, getSel, id)
+            return b.isFinite ? Double(b) : 0
+        }
+        set {
+            guard let k = klient, let id = tastatur, let imp = k.method(for: setSel) else { return }
+            _ = unsafeBitCast(imp, to: Set.self)(k, setSel, Float(min(max(newValue, 0), 1)), id)
+        }
+    }
+}
+
 // MARK: - Tasten abfangen und eigene Anzeige zeigen
 
 /// Fängt Lautstärke- und Helligkeitstasten ab (braucht Bedienungshilfen),
@@ -115,6 +154,8 @@ final class HUDService {
     private var source: CFRunLoopSource?
     private var brightnessTarget: Double?
     private var brightnessTimer: Timer?
+    private var tastaturZiel: Double?
+    private var tastaturTimer: Timer?
     private var trustTimer: Timer?
     /// Tasten, deren Drücken wir abgefangen haben. Nur deren Loslassen wird ebenfalls abgefangen;
     /// sonst bleibt bei macOS eine Taste „gedrückt“ und die Lautstärke läuft bis zum Anschlag.
@@ -159,18 +200,19 @@ final class HUDService {
     /// true = Ereignis wird verschluckt.
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         let fine = event.flags.contains(.maskShift) && event.flags.contains(.maskAlternate)
+        let befehl = event.flags.contains(.maskCommand)
         if type.rawValue == 14 {
             guard let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else { return false }
             let code = (ns.data1 & 0xFFFF_0000) >> 16
             let down = ((ns.data1 & 0xFF00) >> 8) == 0xA
             switch code {
-            case 0, 1, 7, 2, 3: return key(code, down: down, fine: fine)
+            case 0, 1, 7, 2, 3: return key(code, down: down, fine: fine, befehl: befehl)
             default: return false
             }
         }
         // Neuere Apple-Tastaturen schicken Helligkeit als normale Taste (144/145).
         let key = event.getIntegerValueField(.keyboardEventKeycode)
-        if key == 144 || key == 145 { return self.key(Int(key), down: type != .keyUp, fine: fine) }
+        if key == 144 || key == 145 { return self.key(Int(key), down: type != .keyUp, fine: fine, befehl: befehl) }
         return false
     }
 
@@ -178,7 +220,7 @@ final class HUDService {
     /// (NX_KEYTYPE_…); 144/145 heller/dunkler auf neueren Tastaturen. true = Ereignis wird verschluckt.
     /// Der Probelauf ruft das direkt auf (ohne Bedienungshilfen).
     @discardableResult
-    func key(_ code: Int, down: Bool, fine: Bool = false) -> Bool {
+    func key(_ code: Int, down: Bool, fine: Bool = false, befehl: Bool = false) -> Bool {
         if !down {
             guard swallowedDown.remove(code) != nil else { return false }
             onRelease?(lastAtLimit)
@@ -189,6 +231,11 @@ final class HUDService {
             guard Pref.bool(Pref.enableVolume), SystemVolume.isControllable else { return false }
             volumeKey(code, fine: fine)
         default:
+            // Mit ⌘: Tastaturbeleuchtung statt Display (Richard 17.12.2026)
+            if befehl, Pref.bool(Pref.enableBrightness), Pref.bool(Pref.tastaturLichtMitBefehl), SystemTastaturLicht.isAvailable {
+                tastaturKey(up: code == 2 || code == 144, fine: fine)
+                break
+            }
             guard Pref.bool(Pref.enableBrightness), SystemBrightness.isAvailable else { return false }
             brightnessKey(up: code == 2 || code == 144, fine: fine)
         }
@@ -224,6 +271,26 @@ final class HUDService {
         lastAtLimit = atLimit
         onChange?(HUDState(kind: .brightness, level: target, muted: false), atLimit)
         animateBrightness(to: target)
+    }
+
+    private func tastaturKey(up: Bool, fine: Bool) {
+        let step = fine ? Self.fineStep : Self.step
+        let current = tastaturZiel ?? SystemTastaturLicht.brightness
+        let target = min(1, max(0, (current / step).rounded() * step + (up ? step : -step)))
+        tastaturZiel = target
+        let atLimit = (up && current >= 0.999) || (!up && current <= 0.001)
+        lastAtLimit = atLimit
+        onChange?(HUDState(kind: .tastatur, level: target, muted: false), atLimit)
+        tastaturTimer?.invalidate()
+        let start = SystemTastaturLicht.brightness, began = Date(), duration = 0.12
+        tastaturTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard t.isValid else { return }
+                let p = min(1, Date().timeIntervalSince(began) / duration)
+                SystemTastaturLicht.brightness = start + (target - start) * (1 - pow(1 - p, 3))
+                if p >= 1 { t.invalidate(); self?.tastaturZiel = nil }
+            }
+        }
     }
 
     private func animateBrightness(to target: Double) {
