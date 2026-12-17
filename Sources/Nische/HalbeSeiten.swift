@@ -314,7 +314,7 @@ private struct HalbDownload: View {
         let laufend = dl.eintraege.filter { !$0.fertig }
         let e = laufend.first ?? dl.eintraege.first
         VStack(alignment: haelfte.aussen, spacing: 0) {
-            DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 3.2)
+            DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 3.2, quelle: dl.gesamtQuelle)
                 .frame(width: ecke * 0.8, height: ecke * 0.8)
                 .frame(width: ecke, height: ecke, alignment: haelfte == .links ? .leading : .trailing)
                 .padding(.bottom, 12)

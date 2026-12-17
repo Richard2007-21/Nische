@@ -188,8 +188,18 @@ final class Ablage: ObservableObject {
         var anteil: Double?
         var text: String
         var auftraege: Int
+        /// Website des Links, den die Erweiterung bearbeitet (Downloader: YouTube rot, TikTok türkis …)
+        var quelle: DownloadQuelle? = nil
     }
     @Published private(set) var fortschritt: [String: Fortschritt] = [:]
+    /// Objekte (Link oder Datei), die eine Erweiterung gerade bearbeitet: In ihrer Kachel steht der Ladering,
+    /// nicht auf dem Symbol der Aktion (Richard 17.12.2026)
+    @Published private(set) var inArbeit: [String: Set<URL>] = [:]
+
+    /// Fortschritt der Erweiterung, die dieses Objekt gerade bearbeitet
+    func lauf(fuer url: URL) -> Fortschritt? {
+        inArbeit.first { $0.value.contains(url) }.flatMap { fortschritt[$0.key] }
+    }
 
     /// Ein Link, den eine Erweiterung gerade lädt: steht als Kachel mit Ring in der Ablage, bis die Datei da ist
     struct Platzhalter: Identifiable, Equatable {
@@ -1067,10 +1077,13 @@ final class Ablage: ObservableObject {
         withAnimation(.easeOut(duration: 0.25)) { platzhalter.removeAll { weg.contains($0.id) } }
     }
 
-    func fortschrittBeginn(_ plugin: String) {
+    func fortschrittBeginn(_ plugin: String, inhalt: [String] = [], objekte: [URL] = []) {
+        if !objekte.isEmpty { inArbeit[plugin, default: []].formUnion(objekte) }
         var f = fortschritt[plugin] ?? Fortschritt(anteil: nil, text: "", auftraege: 0)
         f.auftraege += 1
         f.anteil = nil
+        // Farbe nach der Website des Links (Richard 17.12.2026: auch bei der Downloader-Erweiterung)
+        if let q = inhalt.lazy.compactMap(DownloadQuelle.erkennen).first { f.quelle = q }
         fortschritt[plugin] = f
     }
 
@@ -1085,6 +1098,7 @@ final class Ablage: ObservableObject {
         guard var f = fortschritt[plugin] else { return }
         f.auftraege -= 1
         fortschritt[plugin] = f.auftraege > 0 ? f : nil
+        if f.auftraege <= 0 { inArbeit[plugin] = nil }
     }
 
     /// Läuft gerade irgendeine Erweiterung? (für die kleine Anzeige in der Notch)

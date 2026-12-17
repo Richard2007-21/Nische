@@ -96,6 +96,23 @@ enum DownloadQuelle: String, CaseIterable {
         }
     }
 
+    /// Eine Farbe (für Kacheln, die einen Verlauf aus mehreren Farben selbst bilden); Instagram lila-pink
+    var farbe: Color {
+        switch self {
+        case .tiktok: Color(red: 0.145, green: 0.957, blue: 0.933)
+        case .youtube: Color(red: 1, green: 0.0, blue: 0.2)
+        case .instagram: Color(red: 0.76, green: 0.21, blue: 0.62)
+        case .spotify: Color(red: 0.118, green: 0.843, blue: 0.376)
+        case .appleMusic: .white
+        }
+    }
+
+    /// Farbe der Website, wenn „Farbe der Website“ an ist
+    static func farbeWennAn(_ q: DownloadQuelle?) -> Color? {
+        guard let q, Pref.bool(Pref.downloadQuelleFarbe) else { return nil }
+        return q.farbe
+    }
+
     /// Pfeil im Abzeichen: auf hellen Farben schwarz, auf dunklen weiß
     var hell: Bool { self == .tiktok || self == .spotify || self == .appleMusic }
 

@@ -320,7 +320,11 @@ final class PluginHost: ObservableObject {
         }
         let items = Self.skriptObjekte(passend)
         Diagnose.notiz("ablage", "Erweiterung \(id): \(items.count) Objekte")
-        Ablage.shared.fortschrittBeginn(id)
+        Ablage.shared.fortschrittBeginn(id, inhalt: passend.map { a -> String in
+            switch a { case .link(let u): u.absoluteString; case .text(let t): t; case .datei(let u): u.lastPathComponent }
+        }, objekte: passend.compactMap { a -> URL? in
+            switch a { case .link(let u), .datei(let u): u; case .text: nil }
+        })
         Ablage.shared.auftragBeginn(id, links: platzhalter ? passend.compactMap { if case .link(let u) = $0 { u } else { nil } } : [])
         l.ablegen(items)
     }

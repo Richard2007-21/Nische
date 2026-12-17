@@ -327,7 +327,8 @@ private struct PlatzhalterKachel: View {
         VStack(spacing: 4) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
-                DownloadRing(anteil: lauf?.anteil ?? 0, unbestimmt: lauf?.anteil == nil, strich: 2.2)
+                DownloadRing(anteil: lauf?.anteil ?? 0, unbestimmt: lauf?.anteil == nil, strich: 2.2,
+                             quelle: DownloadQuelle.erkennen(platz.url.absoluteString) ?? lauf?.quelle)
                     .frame(width: 22, height: 22)
             }
             .frame(width: 36, height: 36)
@@ -352,8 +353,23 @@ private struct ObjektKachel: View {
     @ObservedObject private var ablage = Ablage.shared
 
     var body: some View {
+        let lauf = ablage.lauf(fuer: objekt.url)
         VStack(spacing: 4) {
-            ObjektBild(objekt: objekt, groesse: 36)
+            Group {
+                if let lauf {
+                    // Die Erweiterung (Downloader) bearbeitet dieses Objekt: Ladering an seinem Platz
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
+                        DownloadRing(anteil: lauf.anteil ?? 0, unbestimmt: lauf.anteil == nil, strich: 2.2,
+                                     quelle: lauf.quelle ?? DownloadQuelle.erkennen(objekt.url.absoluteString))
+                            .frame(width: 22, height: 22)
+                    }
+                    .frame(width: 36, height: 36)
+                    .transition(.opacity)
+                } else {
+                    ObjektBild(objekt: objekt, groesse: 36)
+                }
+            }
                 .overlay {
                     if gewaehlt {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -361,8 +377,8 @@ private struct ObjektKachel: View {
                             .padding(-3)
                     }
                 }
-            Text(objekt.name)
-                .font(.system(size: 9.5, weight: .medium))
+            Text(lauf.flatMap { $0.text.isEmpty ? nil : $0.text } ?? objekt.name)
+                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(gewaehlt ? aufAblageFarbe : Color(white: 0.78))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -669,7 +685,7 @@ private struct AktionKachel: View {
     var body: some View {
         let lauf = aktion.art == .erweiterung ? aktion.pfad.flatMap { ablage.fortschritt[$0] } : nil
         VStack(spacing: 3) {
-            AblageAktionSymbol(aktion: aktion, size: 34)
+            AblageAktionSymbol(aktion: aktion, size: 34, farbe: DownloadQuelle.farbeWennAn(lauf?.quelle))
                 .overlay {
                     if ersetzen {
                         ZStack {
@@ -680,19 +696,12 @@ private struct AktionKachel: View {
                         }
                         .frame(width: 36, height: 36)
                         .transition(.scale.combined(with: .opacity))
-                    } else if let lauf {
-                        ZStack {
-                            Circle().fill(Color.black.opacity(0.55))
-                            DownloadRing(anteil: lauf.anteil ?? 0, unbestimmt: lauf.anteil == nil, strich: 2.4)
-                                .frame(width: 22, height: 22)
-                        }
-                        .frame(width: 30, height: 30)
-                        .transition(.opacity)
                     }
                 }
                 .scaleEffect(ueber ? 1.2 : gedrueckt ? 0.92 : zeiger ? 1.06 : 1)
             // Ohne Namen bleibt die Zeile leer stehen: So stehen alle Symbole auf einer Höhe
-            Text(ersetzen ? L("Ersetzen") : lauf.flatMap { $0.text.isEmpty ? nil : $0.text } ?? aktion.titel)
+            // Stand („42 %“) steht in der Kachel des Links, die Aktion behält ihren Namen
+            Text(ersetzen ? L("Ersetzen") : aktion.titel)
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(ersetzen ? ablageBlau : ueber ? Color.white : Color(white: 0.7))
                 .lineLimit(1)
@@ -891,7 +900,8 @@ struct AblageCompactView: View {
             let e = plugins.plugins.first { $0.id == l.id }
             Image(systemName: e?.manifest.symbol ?? "puzzlepiece.extension.fill")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(e?.manifest.farbe ?? ablageBlau)
+                // Lädt der Downloader von einer bekannten Website: Symbol in deren Farbe wie der Ring
+                .foregroundStyle(l.fortschritt.quelle.map { downloadStil("", $0) } ?? AnyShapeStyle(e?.manifest.farbe ?? ablageBlau))
         } else if let o = ablage.objekte.last {
             ObjektBild(objekt: o, groesse: 19)
                 .id(o.id)
@@ -909,7 +919,7 @@ struct AblageCompactView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(aufAblageFarbe, ablageBlau)
         } else if let l = ablage.laufend {
-            DownloadRing(anteil: l.fortschritt.anteil ?? 0, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2)
+            DownloadRing(anteil: l.fortschritt.anteil ?? 0, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2, quelle: l.fortschritt.quelle)
                 .frame(width: 17, height: 17)
         } else {
             Text("\(ablage.anzahl)")

@@ -241,7 +241,7 @@ enum RenderCheck {
         IconAppearance.shared.fuerRender(dunkel: true)
         shot("a3-objekte-dunkel", seite(aktionen), 345, notch.height + 143)
         if let id = aktionen.first(where: { $0.art == .erweiterung })?.pfad {
-            a.fortschrittBeginn(id)
+            a.fortschrittBeginn(id, inhalt: ["https://www.youtube.com/watch?v=1"], objekte: a.objekte.filter(\.istLink).map(\.url))
             a.fortschrittSetzen(id, anteil: 0.42, text: "42 %")
             shot("a4-erweiterung-laeuft", seite(aktionen), 345, notch.height + 143)
             shot("a5-kompakt-laeuft", AblageCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
