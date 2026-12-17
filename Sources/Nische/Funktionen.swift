@@ -25,6 +25,7 @@ enum Funktionen {
     static let schalter: [(id: String, pref: String)] = [
         ("media", Pref.enableNowPlaying), ("ai", Pref.aiEnabled), ("kalender", Pref.enableCalendar), ("timer", Pref.timerAn),
         ("download", Pref.downloadsAn), ("pomodoro", Pref.pomodoroAn), ("ablage", Pref.ablageAn),
+        ("stoppuhr", Pref.stoppuhrAn),
     ]
 
     static func liste() -> [FunktionEintrag] {
@@ -110,7 +111,7 @@ enum Funktionen {
     /// Eingebaute Funktionen und eingeschaltete Plugins
     static func verfuegbareIDs() -> [String] {
         let host = PluginHost.shared
-        return ["media", "ai", "kalender", "timer", "pomodoro", "download", "ablage"] + host.plugins.filter { host.istAn($0) }.map { "plugin:" + $0.id }
+        return ["media", "ai", "kalender", "timer", "pomodoro", "stoppuhr", "download", "ablage"] + host.plugins.filter { host.istAn($0) }.map { "plugin:" + $0.id }
     }
 
     /// Wie Nische sich bisher verhielt: Musik, KI und Plugins nur wenn aktiv, Kalender und Timer immer
@@ -119,6 +120,8 @@ enum Funktionen {
         case "kalender": FunktionEintrag(id: id, modus: .immer, taste: "k")
         case "timer": FunktionEintrag(id: id, modus: .immer, taste: "t")
         case "pomodoro": FunktionEintrag(id: id, modus: .immer, taste: "p")
+        // Stoppuhr (Richard 17.12.2026): eigene Taste wie der Pomodoro; ihre Seite ist die des Timers
+        case "stoppuhr": FunktionEintrag(id: id, modus: .aktiv, taste: "s")
         case "media": FunktionEintrag(id: id, modus: .aktiv, taste: "m")
         // Ablage: da, sobald etwas drin liegt oder gezogen wird
         case "ablage": FunktionEintrag(id: id, modus: .aktiv, taste: "a")
@@ -133,6 +136,7 @@ enum Funktionen {
         case "kalender": return .kalender
         case "timer": return .timer
         case "pomodoro": return .pomodoro
+        case "stoppuhr": return .timer
         case "download": return .download
         case "ablage": return .ablage
         default:
@@ -162,6 +166,7 @@ enum Funktionen {
         case "kalender": return L("Kalender")
         case "timer": return L("Timer")
         case "pomodoro": return "Pomodoro"
+        case "stoppuhr": return L("Stoppuhr")
         case "download": return L("Downloads")
         case "ablage": return L("Ablage")
         default:
@@ -177,6 +182,7 @@ enum Funktionen {
         case "kalender": return KalenderIcon.name
         case "timer": return UhrIcon.name
         case "pomodoro": return "repeat"
+        case "stoppuhr": return "stopwatch"
         case "download": return SettingsPane.downloads.symbol
         case "ablage": return SettingsPane.ablage.symbol
         default:
@@ -192,7 +198,7 @@ enum Funktionen {
         case "kalender": return SettingsPane.calendar.tint
         case "timer": return Color(red: 0.98, green: 0.62, blue: 0.2)
         // Orange wie der Timer (Richard 17.12.2026, vorher Rot)
-        case "pomodoro": return timerOrange
+        case "pomodoro", "stoppuhr": return timerOrange
         case "download": return SettingsPane.downloads.tint
         case "ablage": return SettingsPane.ablage.tint
         default:

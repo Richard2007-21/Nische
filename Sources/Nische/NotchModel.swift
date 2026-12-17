@@ -832,6 +832,12 @@ final class NotchModel: ObservableObject {
     /// Stoppuhr eingeschaltet und die Timer-Seite da?
     var stoppuhrMoeglich: Bool { moeglich(.timer) && Pref.bool(Pref.stoppuhrAn) && !aus("timer") && Funktionen.an("timer") }
 
+    /// Per Taste gewählt: S zeigt die Stoppuhr, T den Timer (P den Pomodoro über `openSource`)
+    private func uhrWaehlen(_ id: String) {
+        if id == "stoppuhr", stoppuhrMoeglich { stoppuhrModus = true; pomodoroModus = false }
+        else if id == "timer" { stoppuhrModus = false }
+    }
+
     /// Knopf mit der Stoppuhr: zu ihr wechseln; ist sie schon da (orange), zurück zum Timer
     func stoppuhrWechseln() {
         guard stoppuhrMoeglich else { return }
@@ -949,7 +955,8 @@ final class NotchModel: ObservableObject {
         let liste = Funktionen.geordnet()
         for e in liste where e.modus != .aus {
             guard let q = Funktionen.quelle(e.id), moeglich(q) else { continue }
-            if e.modus == .immer || funktionAktiv(q) || q == erzwungen { s.append(q) }
+            // Stoppuhr und Timer teilen sich eine Seite: nur einmal
+            if (e.modus == .immer || funktionAktiv(q) || q == erzwungen), !s.contains(q) { s.append(q) }
         }
         // Timer und Pomodoro: nur eine Seite, an der Stelle der ersten; welche, wählt der Knopf neben dem Timer
         if timerUndPomodoro, let i = s.firstIndex(where: { $0 == .timer || $0 == .pomodoro }) {
@@ -1026,6 +1033,7 @@ final class NotchModel: ObservableObject {
     /// Taste über der Notch (Einstellungen → Funktionen): Notch öffnen und genau diese Funktion zeigen
     func zeigeFunktion(_ id: String) {
         guard let q = Funktionen.quelle(id), moeglich(q) else { return }
+        uhrWaehlen(id)
         let vorher = expanded ? seiten.firstIndex(of: aktuelleSeite) : nil
         erzwungen = q
         if !expanded {
@@ -1049,6 +1057,7 @@ final class NotchModel: ObservableObject {
         guard let id = Funktionen.mitTaste(flags), let q = Funktionen.quelle(id), moeglich(q), Funktionen.an(id) else {
             setExpanded(true); return
         }
+        uhrWaehlen(id)
         erzwungen = q
         setExpanded(true)
         guard expanded else { erzwungen = nil; return }

@@ -210,6 +210,10 @@ struct DiktatPane: View {
     /// Genau fünf (Richard 11.12.2026): zuerst das gewählte Modell und eines, das gerade lädt, dann die besten für Deutsch.
     private var beste: [DiktatModell] {
         _ = modelle.stand
+        return Self.besteListe(modelle)
+    }
+
+    static func besteListe(_ modelle: DiktatModelle) -> [DiktatModell] {
         var liste = modelle.alle.filter { modelle.gewaehlt?.id == $0.id }
         liste += modelle.alle.filter { modelle.fortschritt[$0.id] != nil && !liste.contains($0) }
         // Eigene Modelle stehen immer in der Liste

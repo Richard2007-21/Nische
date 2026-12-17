@@ -176,6 +176,33 @@ if let i = args.firstIndex(of: "--download-quelle") {
     }
     exit(0)
 }
+// Diktat-Modelle prüfen (nur lesen): Nische --diktat-liste → Katalog, Auswahl, die fünf in den Einstellungen
+if args.contains("--diktat-liste") {
+    MainActor.assumeIsolated {
+        let m = DiktatModelle.shared
+        print("Katalog: \(m.alle.count) Modelle, gewählt: \(m.gewaehlt?.id ?? "–")")
+        for x in DiktatPane.besteListe(m) { print("  \(x.id)  da=\(m.istDa(x))") }
+    }
+    exit(0)
+}
+// Einstellungsseite als PNG (unsichtbares Fenster, nur lesen): Nische --render-diktat|--render-funktionen <Datei.png>
+if let i = args.firstIndex(where: { $0 == "--render-diktat" || $0 == "--render-funktionen" }), i + 1 < args.count {
+    MainActor.assumeIsolated {
+        Pref.registerDefaults()
+        let seite: AnyView = args[i] == "--render-diktat" ? AnyView(DiktatPane()) : AnyView(FunktionenPane())
+        let h = NSHostingView(rootView: seite.frame(width: 620, height: 1400).environment(\.colorScheme, .dark))
+        let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 620, height: 1400), styleMask: .borderless, backing: .buffered, defer: false)
+        w.contentView = h
+        h.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        h.layoutSubtreeIfNeeded()
+        if let rep = h.bitmapImageRepForCachingDisplay(in: h.bounds) {
+            h.cacheDisplay(in: h.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
+        }
+    }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render-downloads"), i + 1 < args.count {
     MainActor.assumeIsolated { RenderCheck.downloads(outDir: args[i + 1]) }
     exit(0)
