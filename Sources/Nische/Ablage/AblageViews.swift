@@ -909,6 +909,17 @@ struct AblageCompactView: View {
     let notch: CGSize
     let wing: CGFloat
     @AppStorage(Pref.ablageFarbe) private var farbe = "akzent"
+    /// Zuletzt gelaufene Erweiterung: Ist sie fertig, geht die kleine Anzeige mit dem Haken zu. Ohne das sprang sie
+    /// beim Zugehen noch auf Vorschau und Anzahl um (Richard 17.12.2026: „die Anzeige, wie viel es ist, muss raus“)
+    @State private var nachlauf: (id: String, fortschritt: Ablage.Fortschritt)?
+
+    /// Was gerade läuft, oder kurz nach dem Ende noch der fertige Stand (nicht, wenn man selbst etwas ablegt)
+    private var lauf: (id: String, fortschritt: Ablage.Fortschritt)? {
+        if let l = ablage.laufend { return l }
+        guard !ablage.ziehen, !ablage.hinweis, var n = nachlauf else { return nil }
+        n.fortschritt.fertig = true
+        return n
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -921,15 +932,25 @@ struct AblageCompactView: View {
                 .frame(width: wing, alignment: .trailing)
         }
         .frame(height: notch.height)
+        .onReceive(ablage.$fortschritt) { _ in
+            DispatchQueue.main.async {
+                if let l = ablage.laufend {
+                    nachlauf = l
+                } else if nachlauf != nil {
+                    // Nur so lange, bis die Anzeige zu ist; danach wieder normal (Vorschau und Anzahl)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if ablage.laufend == nil { nachlauf = nil } }
+                }
+            }
+        }
     }
 
     @ViewBuilder private var links: some View {
-        if ablage.ziehen, ablage.laufend == nil {
+        if ablage.ziehen, lauf == nil {
             // Es wird gerade etwas gezogen: Hier hinein
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(ablageBlau)
-        } else if let l = ablage.laufend {
+        } else if let l = lauf {
             let e = plugins.plugins.first { $0.id == l.id }
             Image(systemName: e?.manifest.symbol ?? "puzzlepiece.extension.fill")
                 .font(.system(size: 15, weight: .semibold))
@@ -947,11 +968,11 @@ struct AblageCompactView: View {
     }
 
     @ViewBuilder private var rechts: some View {
-        if ablage.ziehen, ablage.laufend == nil {
+        if ablage.ziehen, lauf == nil {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(aufAblageFarbe, ablageBlau)
-        } else if let l = ablage.laufend {
+        } else if let l = lauf {
             DownloadRing(anteil: l.fortschritt.anteil ?? 0, fertig: l.fortschritt.fertig, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2, quelle: l.fortschritt.quelle)
                 .frame(width: 17, height: 17)
         } else {
