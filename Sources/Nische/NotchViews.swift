@@ -744,7 +744,15 @@ struct ExpandedView: View {
                         .offset(x: -4)
                 }
         case .timer:
-            TimerSeite(model: model, notch: model.notchSize)
+            ZStack(alignment: .top) {
+                if model.stoppuhrModus && model.stoppuhrMoeglich {
+                    StoppuhrSeite(model: model, notch: model.notchSize)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else {
+                    TimerSeite(model: model, notch: model.notchSize)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
         case .pomodoro:
             TimerSeite(model: model, notch: model.notchSize, pomodoro: true)
         case .download:

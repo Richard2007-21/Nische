@@ -72,20 +72,21 @@ struct TimerStellenView: View {
                     Text(pomodoro ? L("Pomodoro starten") : L("Timer starten"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(timerOrange)
-                        .padding(.horizontal, 13).frame(height: 30)
+                        .fixedSize()
+                        .padding(.horizontal, 12).frame(height: 30)
                         .background(Capsule().fill(timerOrange.opacity(0.22)))
                 }
                 .buttonStyle(.plain)
                 .opacity(gerastert >= 15 ? 1 : 0.4)
                 .disabled(gerastert < 15)
-                if model.timerUndPomodoro {
-                    PomodoroKnopf(an: pomodoro, groesse: 30) { model.timerModusWechseln() }
-                        .padding(.leading, 8)
-                }
+                TimerModusKnoepfe(model: model, groesse: 30)
+                    .padding(.leading, 8)
                 Spacer(minLength: 0)
                 Text(NischeTimer.text(gerastert))
                     .font(.system(size: 34, weight: .light).monospacedDigit())
                     .foregroundStyle(timerOrange)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .contentTransition(.numericText(value: gerastert))
             }
             .padding(.horizontal, 20)
@@ -321,8 +322,8 @@ struct LinealBild: View, Animatable {
 struct TimerLaufView: View {
     @ObservedObject var timer = NischeTimer.shared
     let notch: CGSize
-    /// Knopf zum Wechseln zwischen Timer und Pomodoro (nur auf der gemeinsamen Seite)
-    var wechseln: (() -> Void)? = nil
+    /// Knöpfe zum Wechseln zu Pomodoro und Stoppuhr (nur auf der gemeinsamen Seite)
+    var model: NotchModel? = nil
     @Environment(\.notchActive) private var aktiv
 
     var body: some View {
@@ -334,7 +335,7 @@ struct TimerLaufView: View {
                 Knopf(symbol: "xmark", grund: Color.white.opacity(0.16), farbe: .white) {
                     timer.abbrechen(); Haptics.tap()
                 }
-                if let wechseln { PomodoroKnopf(an: timer.pomodoro != nil, groesse: 46, aktion: wechseln) }
+                if let model { TimerModusKnoepfe(model: model, groesse: 36) }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: -3) {
@@ -381,33 +382,6 @@ struct TimerLaufView: View {
     }
 }
 
-/// Runder Knopf neben dem Timer (Richard 17.12.2026): wechselt zum Pomodoro (Wiederholen-Zeichen); auf dem
-/// Pomodoro derselbe Knopf orange gefüllt mit Timer-Symbol, er wechselt zurück zum Timer
-struct PomodoroKnopf: View {
-    let an: Bool
-    var groesse: CGFloat = 30
-    let aktion: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: aktion) {
-            // Auf dem Pomodoro zeigt er die Uhr: er führt zurück zum Timer (Richard 17.12.2026)
-            Image(systemName: an ? "timer" : "repeat")
-                .font(.system(size: groesse * 0.4, weight: .bold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(an ? Color.black : Color.white.opacity(hover ? 0.95 : 0.75))
-                .frame(width: groesse, height: groesse)
-                .background(Circle().fill(an ? timerOrange : Color.white.opacity(hover ? 0.2 : 0.13)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.15), value: hover)
-        .animation(.easeOut(duration: 0.2), value: an)
-        .help(an ? L("Zurück zum Timer") : L("Zum Pomodoro"))
-    }
-}
-
 /// Geöffnete Notch, Seite „Timer“: stellen oder laufenden Timer zeigen
 struct TimerSeite: View {
     @ObservedObject var timer = NischeTimer.shared
@@ -424,7 +398,7 @@ struct TimerSeite: View {
         // statt wie Musik und Kalender hinauszugleiten (Richards Aufnahme, 09.12.2026).
         ZStack(alignment: .top) {
             if laeuft {
-                TimerLaufView(notch: notch, wechseln: model.timerUndPomodoro ? { model.timerModusWechseln() } : nil)
+                TimerLaufView(notch: notch, model: model)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
                 TimerStellenView(model: model, notch: notch, pomodoro: pomodoro)
@@ -455,6 +429,34 @@ struct TimerCompactView: View {
     @Environment(\.notchActive) private var aktiv
 
     var body: some View {
+        if !timer.aktiv, Stoppuhr.shared.laeuft { stoppuhr } else { timerAnzeige }
+    }
+
+    /// Nur die Stoppuhr läuft: links ihr Symbol, rechts die Zeit (bzw. KI-Punkte oder Cover)
+    private var stoppuhr: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "stopwatch")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(timerOrange)
+                .padding(.leading, 9)
+                .frame(width: wing, alignment: .leading)
+            Spacer(minLength: 0)
+            Group {
+                if let punkte {
+                    KIPartner(lauf: punkte, agents: agents)
+                } else if let media {
+                    CoverKlein(media: media)
+                } else {
+                    StoppuhrKlein()
+                }
+            }
+            .padding(.trailing, 9.3)
+            .frame(width: wing, alignment: .trailing)
+        }
+        .frame(height: notch.height)
+    }
+
+    private var timerAnzeige: some View {
         HStack(spacing: 0) {
             // Ring: läuft rückwärts bis 12 Uhr leer, der Zeiger zeigt aufs Ende
             // So oft neu zeichnen, dass der Ring höchstens ein halbes Grad springt (kurze Timer weich, lange sparsam)

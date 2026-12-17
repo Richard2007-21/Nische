@@ -85,6 +85,10 @@ enum Pref {
     static let swipeToSkip = "swipeToSkip"
     /// Eigener Timer in der Notch (Seite zum Stellen, Live-Aktivität beim Laufen)
     static let timerAn = "timerAn"
+    /// Stoppuhr auf der Timer-Seite (Richard 17.12.2026), ausblendbar
+    static let stoppuhrAn = "stoppuhrAn"
+    /// Runden bei der Stoppuhr (Option, Standard aus)
+    static let stoppuhrRunden = "stoppuhrRunden"
     /// Downloads aus dem Browser in der Notch (wie AirDrop beim iPhone, Downloads.swift)
     static let downloadsAn = "downloadsAn"
     /// Farbe von Download-Symbol und Ring: weiss (Vorgabe) oder akzent (Richard 14.12.2026)
@@ -281,6 +285,8 @@ enum Pref {
             oeffnenDritteln: "beides",
             swipeToSkip: true,
             timerAn: true,
+            stoppuhrAn: true,
+            stoppuhrRunden: false,
             downloadsAn: true,
             timerTon: L("Glass"),
             timerLautstaerke: 1.0,

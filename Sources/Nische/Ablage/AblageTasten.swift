@@ -263,8 +263,13 @@ extension Ablage {
         }
         guard !neu.isEmpty else { NSSound.beep(); return }
         // Eingesetzte Links von YouTube, TikTok, Instagram, Spotify, Apple Music … lädt der Downloader gleich,
-        // wie beim Hineinziehen (Richard 17.12.2026)
-        hinzufuegen(PluginHost.shared.automatisch(neu), ausFinder: true)
+        // wie beim Hineinziehen (Richard 17.12.2026). Bild-Links werden vorher zu Bildern (wenn eingestellt).
+        let pruefen = Pref.bool(Pref.ablageWebBilder) && neu.contains { if case .link = $0 { return true } else { return false } }
+        guard pruefen else { hinzufuegen(PluginHost.shared.automatisch(neu), ausFinder: true); return }
+        Task { @MainActor in
+            let inhalt = await Self.linksZuBildern(neu)
+            hinzufuegen(PluginHost.shared.automatisch(inhalt), ausFinder: true)
+        }
     }
 
     /// ⌘D: Kopien der gewählten Dateien in der Ablage („Name Kopie“)

@@ -442,6 +442,8 @@ enum AblageSelbsttest {
         pruefe(a.objekte.contains { $0.url.lastPathComponent == "einsetzen.txt" && Ablage.imEigenenOrdner($0.url) }, "⌘V Datei (Kopie-Modus): als Kopie")
         pb.clearContents(); pb.setString("https://nische.example/seite", forType: .string)
         _ = taste(9, "v", befehl: true)
+        // Mit „Bilder aus dem Web“ fragt Nische erst nach, ob ein Bild dahinter steckt
+        warte(20) { a.objekte.last?.istLink == true }
         pruefe(a.objekte.last?.istLink == true, "⌘V Adresse als Text: wird Link")
         pb.clearContents(); pb.setString("Hallo Ablage\nZeile zwei", forType: .string)
         _ = taste(9, "v", befehl: true)
@@ -601,6 +603,21 @@ enum AblageSelbsttest {
             try? fm.removeItem(at: u)
         } else { pruefe(false, "Memo (nur Inhalt): als Datei in der Ablage") }
         pruefe(Ablage.versprechen.contains(NSPasteboard.PasteboardType("com.apple.NSFilePromiseItemMetaData")), "Dateiversprechen öffnen die Ablage beim Ziehen")
+        // Bild-Links (Richard 17.12.2026): nur mit einem Testserver (NISCHE_BILDLINK_TEST=http://127.0.0.1:port)
+        if let basis = ProcessInfo.processInfo.environment["NISCHE_BILDLINK_TEST"] {
+            setze(Pref.ablageWebBilder, true)
+            ergebnis = lade([NSItemProvider(object: URL(string: basis + "/foto.webp")! as NSURL)])
+            if case .datei(let u)? = ergebnis.first { pruefe(u.pathExtension == "jpg" && Ablage.imEigenenOrdner(u), "Bild-Link (WebP) wird JPEG-Bild") } else { pruefe(false, "Bild-Link (WebP) wird JPEG-Bild") }
+            ergebnis = lade([NSItemProvider(object: URL(string: basis + "/seite.html")! as NSURL)])
+            if case .link? = ergebnis.first { pruefe(true, "Link auf eine Seite bleibt Link") } else { pruefe(false, "Link auf eine Seite bleibt Link") }
+            let google = "https://www.google.com/imgres?imgurl=" + (basis + "/foto.webp").addingPercentEncoding(withAllowedCharacters: .alphanumerics)! + "&imgrefurl=x"
+            ergebnis = lade([NSItemProvider(object: URL(string: google)! as NSURL)])
+            if case .datei? = ergebnis.first { pruefe(true, "Google-Bildersuche-Link wird Bild") } else { pruefe(false, "Google-Bildersuche-Link wird Bild") }
+            setze(Pref.ablageWebBilder, false)
+            ergebnis = lade([NSItemProvider(object: URL(string: basis + "/foto.webp")! as NSURL)])
+            if case .link? = ergebnis.first { pruefe(true, "Einstellung aus: Bild-Link bleibt Link") } else { pruefe(false, "Einstellung aus: Bild-Link bleibt Link") }
+            setze(Pref.ablageWebBilder, true)
+        }
 
         abschnitt("Text und Speichern")
         neu()

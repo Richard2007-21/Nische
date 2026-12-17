@@ -921,7 +921,63 @@ final class Ablage: ObservableObject {
                 r.append(.datei(u))
             }
         }
+        return await linksZuBildern(r)
+    }
+
+    /// „Bilder aus dem Web als PNG/JPEG“ (Richard 17.12.2026: „Bilder-Links sollen automatisch zu Bildern werden“):
+    /// Steckt hinter einem abgelegten Link ein Bild, wird er zum Bild (als PNG bzw. JPEG). Vorher galt das nur,
+    /// wenn der Browser die Bilddaten selbst mitschickte; ein Link (public.url) blieb Link.
+    static func linksZuBildern(_ l: [Abgelegt]) async -> [Abgelegt] {
+        guard Pref.bool(Pref.ablageWebBilder) else { return l }
+        var r = l
+        for i in r.indices {
+            if case .link(let u) = r[i], let b = await bildAusLink(u) { r[i] = .datei(b) }
+        }
         return r
+    }
+
+    /// Lädt das Bild hinter dem Link, wenn der Server eins liefert (Content-Type image/…); sonst nil
+    static func bildAusLink(_ u: URL) async -> URL? {
+        guard let (d, endung, info) = await bildLaden(u) else { return nil }
+        let datei = bildSichern(d, endung: endung)
+        Diagnose.notiz("ablage", "Link wurde Bild: \(info) → \(datei?.pathExtension ?? "-")")
+        return datei
+    }
+
+    /// Herunterladen abseits des Hauptthreads (Bytes einzeln lesen ruckelte sonst die Notch)
+    nonisolated static func bildLaden(_ u: URL) async -> (Data, String, String)? {
+        guard ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return nil }
+        // Google-, Bing-Bildersuche: der Link führt auf eine Seite, das Bild steht im Parameter
+        var ziel = u
+        if let k = URLComponents(url: u, resolvingAgainstBaseURL: false),
+           let w = k.queryItems?.first(where: { ["imgurl", "mediaurl"].contains($0.name.lowercased()) })?.value,
+           let b = URL(string: w), ["http", "https"].contains(b.scheme?.lowercased() ?? "") { ziel = b }
+        var req = URLRequest(url: ziel, timeoutInterval: 15)
+        req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+                     forHTTPHeaderField: "User-Agent")
+        req.setValue("image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5", forHTTPHeaderField: "Accept")
+        // Erst die Antwort ansehen: keine Seite herunterladen, nur Bilder
+        guard let (bytes, antwort) = try? await URLSession.shared.bytes(for: req),
+              let http = antwort as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let mime = http.mimeType?.lowercased(), mime.hasPrefix("image/") else {
+            Diagnose.notiz("ablage", "Link ist kein Bild: \(ziel.host ?? "")")
+            return nil
+        }
+        let endungen = ["image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/avif": "avif",
+                        "image/heic": "heic", "image/heif": "heic", "image/gif": "gif", "image/tiff": "tiff", "image/bmp": "bmp",
+                        "image/svg+xml": "svg"]
+        var d = Data()
+        if http.expectedContentLength > 0 { d.reserveCapacity(Int(min(http.expectedContentLength, 60_000_000))) }
+        do {
+            for try await b in bytes {
+                d.append(b)
+                if d.count > 60_000_000 { return nil }
+            }
+        } catch { return nil }
+        guard !d.isEmpty else { return nil }
+        let endung = endungen[mime] ?? ziel.pathExtension.lowercased()
+        guard !endung.isEmpty, endung == "svg" || NSBitmapImageRep(data: d) != nil || NSImage(data: d) != nil else { return nil }
+        return (d, endung, "\(ziel.host ?? "") \(mime)")
     }
 
     /// Den Inhalt als Datei laden und in den eigenen Ordner der Ablage kopieren (die Datei von macOS ist nur geliehen)

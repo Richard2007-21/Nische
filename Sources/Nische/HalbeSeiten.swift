@@ -184,6 +184,10 @@ private struct HalbTimer: View {
     let pomodoro: Bool
 
     var body: some View {
+        if !timer.aktiv, Stoppuhr.shared.benutzt { HalbStoppuhr(aussen: haelfte.aussen, ecke: ecke) } else { timerHaelfte }
+    }
+
+    private var timerHaelfte: some View {
         VStack(alignment: haelfte.aussen, spacing: 0) {
             Bildtakt(intervall: min(1, max(1.0 / 30, timer.dauer / 720)), pausiert: !aktiv || timer.pausiert) { ctx in
                 TimerRing(anteil: timer.anteil(ctx.date), farbe: timer.farbe, strich: 3.2)

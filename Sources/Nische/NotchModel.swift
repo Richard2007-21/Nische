@@ -223,6 +223,7 @@ final class NotchModel: ObservableObject {
         Diktat.shared.$zustand.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         PluginHost.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         NischeTimer.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
+        Stoppuhr.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
         // Nur, wenn sich ändert, was zu zeigen ist (nicht bei jedem Fortschritt)
         DownloadWaechter.shared.$kennung.removeDuplicates().sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &bag)
         Ablage.shared.objectWillChange.sink { [weak self] in self?.scheduleUpdate() }.store(in: &bag)
@@ -258,7 +259,7 @@ final class NotchModel: ObservableObject {
         // Pomodoro: jede neue Phase (Pause, nächste Sitzung) zeigt sich wieder, auch wenn die vorige weggewischt war
         case .timer:
             let t = NischeTimer.shared
-            guard t.aktiv else { return "" }
+            guard t.aktiv else { return Stoppuhr.shared.laeuft ? "stoppuhr|\(Stoppuhr.shared.kennung)" : "" }
             if let p = t.pomodoro { return "\(t.dauer)|\(p.sitzung)|\(p.pause)" }
             return "\(t.dauer)"
         case .download: return DownloadWaechter.shared.eintraege.map(\.id.uuidString).joined()
@@ -353,6 +354,8 @@ final class NotchModel: ObservableObject {
         // Ein laufender Timer geht der Musik vor: Er ist kurz und man will die Restzeit sehen
         if Pref.bool(Pref.timerAn), NischeTimer.shared.aktiv, !isDismissed(.timer),
            !aus(NischeTimer.shared.pomodoro != nil ? "pomodoro" : "timer") { return .timer }
+        // Nur die Stoppuhr läuft: klein wie der Timer
+        if Stoppuhr.an, Stoppuhr.shared.laeuft, !NischeTimer.shared.aktiv, !isDismissed(.timer), !aus("timer") { return .timer }
         // Termin bald oder gerade
         if Pref.bool(Pref.enableCalendar), calendar.aktiv != nil, !isDismissed(.termin), !aus("kalender") {
             if !showsCompactMedia || calendar.aktiv.map({ $0.start > Date() }) == true { return .termin }
@@ -572,6 +575,7 @@ final class NotchModel: ObservableObject {
     /// Timer: so breit, dass die Restzeit passt (mit Stunden etwas breiter)
     var timerWing: CGFloat {
         if kleinPartner != .keiner { return partnerWing }
+        if !NischeTimer.shared.aktiv, Stoppuhr.shared.laeuft { return Stoppuhr.shared.zeit() >= 3600 ? 66 : 52 }
         // Nach dem angezeigten Text, nicht nach der Restzeit: beide runden auf, bei 59:59,5 steht schon
         // „1:00:00“ bzw. „1h 00m“, und im schmalen Flügel war die 1 abgeschnitten (Richard 17.12.2026)
         let t = NischeTimer.shared, anzeige = t.restText(klein: true)
@@ -813,7 +817,7 @@ final class NotchModel: ObservableObject {
     var festhalten = false
     @Published private(set) var openSource = OpenSource.rest {
         didSet {
-            if openSource == .pomodoro { pomodoroModus = true } else if openSource == .timer { pomodoroModus = false }
+            if openSource == .pomodoro { pomodoroModus = true; stoppuhrModus = false } else if openSource == .timer { pomodoroModus = false }
         }
     }
     /// Timer und Pomodoro teilen sich eine Seite (Richard 17.12.2026, sie „doppelten sich“): Ein runder Knopf neben
@@ -821,14 +825,35 @@ final class NotchModel: ObservableObject {
     @Published private(set) var pomodoroModus = UserDefaults.standard.bool(forKey: "timerSeitePomodoro") {
         didSet { UserDefaults.standard.set(pomodoroModus, forKey: "timerSeitePomodoro") }
     }
+    /// Stoppuhr statt Timer auf der gemeinsamen Seite (Knopf neben dem Timer)
+    @Published private(set) var stoppuhrModus = UserDefaults.standard.bool(forKey: "timerSeiteStoppuhr") {
+        didSet { UserDefaults.standard.set(stoppuhrModus, forKey: "timerSeiteStoppuhr") }
+    }
+    /// Stoppuhr eingeschaltet und die Timer-Seite da?
+    var stoppuhrMoeglich: Bool { moeglich(.timer) && Pref.bool(Pref.stoppuhrAn) && !aus("timer") && Funktionen.an("timer") }
+
+    /// Knopf mit der Stoppuhr: zu ihr wechseln; ist sie schon da (orange), zurück zum Timer
+    func stoppuhrWechseln() {
+        guard stoppuhrMoeglich else { return }
+        let aufSeite = [.timer, .pomodoro].contains(aktuelleSeite) || [.timer, .pomodoro].contains(openSource)
+        withAnimation(.spring(duration: 0.35, bounce: 0.1)) {
+            pomodoroModus = false
+            if aufSeite { openSource = .timer }
+            stoppuhrModus.toggle()
+        }
+        Haptics.tap()
+    }
+
     /// Gibt es beide (Pomodoro eingeschaltet, keins auf „Aus“)? Nur dann steht der Knopf da.
     var timerUndPomodoro: Bool { moeglich(.timer) && moeglich(.pomodoro) && !aus("timer") && !aus("pomodoro") && Funktionen.an("timer") && Funktionen.an("pomodoro") }
 
     /// Knopf neben dem Timer: zwischen Timer und Pomodoro wechseln (dieselbe Seite, ohne Wischen)
     func timerModusWechseln() {
         guard timerUndPomodoro else { return }
-        let ziel: OpenSource = pomodoroModus ? .timer : .pomodoro
+        // Von der Stoppuhr aus führt der Pomodoro-Knopf zum Pomodoro
+        let ziel: OpenSource = pomodoroModus && !stoppuhrModus ? .timer : .pomodoro
         withAnimation(.spring(duration: 0.35, bounce: 0.1)) {
+            stoppuhrModus = false
             pomodoroModus = ziel == .pomodoro
             if [.timer, .pomodoro].contains(aktuelleSeite) || [.timer, .pomodoro].contains(openSource) { openSource = ziel }
         }
@@ -929,7 +954,7 @@ final class NotchModel: ObservableObject {
         // Timer und Pomodoro: nur eine Seite, an der Stelle der ersten; welche, wählt der Knopf neben dem Timer
         if timerUndPomodoro, let i = s.firstIndex(where: { $0 == .timer || $0 == .pomodoro }) {
             s.removeAll { $0 == .timer || $0 == .pomodoro }
-            s.insert(pomodoroModus ? .pomodoro : .timer, at: min(i, s.count))
+            s.insert(pomodoroModus && !stoppuhrModus ? .pomodoro : .timer, at: min(i, s.count))
         }
         // Aktivitäten von außen (extern.<id>) stehen nicht in der Liste: zeigen, solange sie laufen
         for k in PluginHost.shared.aktivitaeten.filter({ $0.value.expanded != nil }).keys.sorted()
@@ -975,7 +1000,7 @@ final class NotchModel: ObservableObject {
         case .media: media.track != nil
         case .ai: !agents.relevant.isEmpty
         case .kalender: !calendar.today.isEmpty || !calendar.tomorrow.isEmpty
-        case .timer: NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro == nil
+        case .timer: (NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro == nil) || (Stoppuhr.an && Stoppuhr.shared.laeuft)
         case .pomodoro: NischeTimer.shared.aktiv && NischeTimer.shared.pomodoro != nil
         case .download: !DownloadWaechter.shared.eintraege.isEmpty
         case .ablage: Ablage.shared.anzahl > 0 || Ablage.shared.ziehen || Ablage.shared.laufend != nil
@@ -1094,7 +1119,8 @@ final class NotchModel: ObservableObject {
             oeffnungsPaar = paarInKlein()
             // Läuft ein Timer, zeigt die gemeinsame Seite ihn (Timer oder Pomodoro)
             let t = NischeTimer.shared
-            if t.aktiv { pomodoroModus = t.pomodoro != nil }
+            if t.aktiv { pomodoroModus = t.pomodoro != nil; stoppuhrModus = false }
+            else if Stoppuhr.shared.laeuft, stoppuhrMoeglich { stoppuhrModus = true; pomodoroModus = false }
             openSource = sourceForOpening()
             // Zeigte die kleine Anzeige zwei Funktionen: je nachdem, wo man öffnet, die linke, die rechte oder die
             // geteilte Seite (Allgemein → Bei zwei Funktionen zugleich). Zeigte sie eine, öffnet genau diese.

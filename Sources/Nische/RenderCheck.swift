@@ -319,6 +319,19 @@ enum RenderCheck {
             t.abbrechen()
         }
         if let a = nurMin { d.set(a, forKey: Pref.timerNurMinuten) } else { d.removeObject(forKey: Pref.timerNurMinuten) }
+        // Stoppuhr (Richard 17.12.2026): neu, läuft mit Runden, angehalten, klein
+        d.set(true, forKey: Pref.pomodoroAn)
+        let uhr = Stoppuhr.shared
+        shot("s1-stoppuhr-neu", StoppuhrSeite(model: model, notch: notch), 345, notch.height + 143)
+        d.set(true, forKey: Pref.stoppuhrRunden)
+        uhr.fuerRender(zeit: 83.47, laeuft: true, runden: [31.2, 28.95])
+        shot("s2-stoppuhr-laeuft", StoppuhrSeite(model: model, notch: notch), 345, notch.height + 143)
+        shot("s3-stoppuhr-klein", TimerCompactView(notch: notch, wing: 52), notch.width + 104, notch.height)
+        d.removeObject(forKey: Pref.stoppuhrRunden)
+        uhr.fuerRender(zeit: 3725.5, laeuft: false)
+        shot("s4-stoppuhr-angehalten", StoppuhrSeite(model: model, notch: notch), 345, notch.height + 143)
+        shot("s5-stoppuhr-halb", HalbStoppuhr(aussen: .leading, ecke: 30).padding(14), 172, notch.height + 143)
+        uhr.zuruecksetzen()
         if let a = alt.0 { d.set(a, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         if let a = alt.1 { d.set(a, forKey: Pref.pomodoroAn) } else { d.removeObject(forKey: Pref.pomodoroAn) }
     }
