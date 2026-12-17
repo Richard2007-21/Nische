@@ -987,6 +987,20 @@ final class NotchModel: ObservableObject {
         Haptics.tap()
     }
 
+    /// Öffnen per Zeiger oder Klick. Ist dabei ⌘ oder ⌥ gedrückt, öffnet die dafür eingestellte Funktion
+    /// (Einstellungen → Funktionen → Mit gedrückter Taste öffnen, Richard 17.12.2026: z. B. ⌘ öffnet die Ablage).
+    func oeffnen(mit flags: NSEvent.ModifierFlags) {
+        guard !expanded else { return }
+        guard let id = Funktionen.mitTaste(flags), let q = Funktionen.quelle(id), moeglich(q), Funktionen.an(id) else {
+            setExpanded(true); return
+        }
+        erzwungen = q
+        setExpanded(true)
+        guard expanded else { erzwungen = nil; return }
+        openSource = q
+        seitenAnker = q
+    }
+
     /// Klick auf eine Hälfte einer geteilten Seite: zur Seite dieser Funktion (groß)
     func zeigeVoll(_ q: OpenSource) {
         guard expanded, seiten.contains(q) else { return }

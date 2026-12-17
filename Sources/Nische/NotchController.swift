@@ -414,7 +414,7 @@ final class NotchController {
                     self.hoverTimer = nil
                     if self.activeRect.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
                         if self.mcOffen { Diagnose.notiz("ablauf", "öffnen in mission control (zeiger)") }
-                        self.model.setExpanded(true)
+                        self.model.oeffnen(mit: NSEvent.modifierFlags)
                     }
                 }
                 hoverTimer = w

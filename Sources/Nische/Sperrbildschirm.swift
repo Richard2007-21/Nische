@@ -19,11 +19,6 @@ enum SperrTon {
 
     static func sperren() { spielen("lock", ersatz: "lockClosing") }
     static func entsperren() { spielen("unlock", ersatz: "lockOpening") }
-    /// Probe in den Einstellungen: erst Sperren, dann Entsperren (Vorbild: Richard 16.12.2026)
-    static func beide() {
-        sperren()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { entsperren() }
-    }
 }
 
 /// Sperrbildschirm: Die Notch bleibt sichtbar (Mitteilungen wie Kopfhörer gehen weiter),

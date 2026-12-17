@@ -168,6 +168,18 @@ if let i = args.firstIndex(of: "--render-ablage"), i + 1 < args.count {
     MainActor.assumeIsolated { RenderCheck.ablage(outDir: args[i + 1], plugin: rest.first, dateien: Array(rest.dropFirst())) }
     exit(0)
 }
+// Herkunft von Downloads prüfen (nur lesen): Nische --download-quelle <Datei> …  → „Name: tiktok“ bzw. „–“
+if let i = args.firstIndex(of: "--download-quelle") {
+    for p in args[(i + 1)...] {
+        let u = URL(fileURLWithPath: p)
+        print("\(u.lastPathComponent): \(DownloadQuelle.von(u)?.rawValue ?? "–")")
+    }
+    exit(0)
+}
+if let i = args.firstIndex(of: "--render-downloads"), i + 1 < args.count {
+    MainActor.assumeIsolated { RenderCheck.downloads(outDir: args[i + 1]) }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {
     MainActor.assumeIsolated { RenderCheck.timer(outDir: args[i + 1]) }
     exit(0)

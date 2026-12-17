@@ -1185,19 +1185,15 @@ private struct LockScreenPane: View {
     @AppStorage(Pref.lockSound) var tonSperren = true
     @AppStorage(Pref.unlockSound) var tonEntsperren = true
 
-    /// Ein Schalter stellt beide Töne gleichzeitig (Vorbild: Richard 14. und 16.12.2026)
-    private var ton: Binding<Bool> {
-        Binding(get: { tonSperren && tonEntsperren }, set: { tonSperren = $0; tonEntsperren = $0 })
-    }
-
     var body: some View {
         Group {
             SettingsSection {
                 MasterToggle(pane: .lockScreen, isOn: $enabled)
                 if enabled {
-                    // Sperrbildschirm an heißt Schloss an; ein Ton für Sperren und Entsperren (Richard 14.12.2026),
-                    // der Knopf spielt beide nacheinander zur Probe
-                    ToggleRow(L("Ton beim Sperren und Entsperren"), abspielen: { SperrTon.beide() }, isOn: ton)
+                    // Sperr- und Entsperrton einzeln (Richard 17.12.2026, vorher ein gemeinsamer Schalter),
+                    // jeder Knopf spielt seinen Ton zur Probe
+                    ToggleRow(L("Ton beim Sperren"), abspielen: { SperrTon.sperren() }, isOn: $tonSperren)
+                    ToggleRow(L("Ton beim Entsperren"), abspielen: { SperrTon.entsperren() }, isOn: $tonEntsperren)
                 }
             }
         }
@@ -1272,6 +1268,7 @@ private struct TimerPane: View {
 private struct DownloadsPane: View {
     @AppStorage(Pref.downloadsAn) var enabled = true
     @AppStorage(Pref.downloadFarbe) var farbe = "weiss"
+    @AppStorage(Pref.downloadQuelleFarbe) var nachQuelle = true
     @State private var ordner = DownloadWaechter.eigeneOrdner
 
     var body: some View {
@@ -1292,6 +1289,7 @@ private struct DownloadsPane: View {
                     }
                     // Symbol und Ring in der Notch, in derselben Karte (Richard 14.12.2026)
                     PickerRow(L("Farbe"), selection: $farbe, options: [("weiss", L("Weiß")), ("akzent", L("Akzentfarbe"))])
+                    ToggleRow(L("Farbe der Website"), info: L("Lädst du etwas von TikTok, YouTube, Instagram, Spotify oder Apple Music, auch über Download-Seiten wie ssstik oder y2mate, färben sich Symbol und Ring in deren Farbe: TikTok türkis, YouTube rot, Instagram lila, Spotify grün, Apple Music weiß. Sonst gilt die Farbe darüber."), isOn: $nachQuelle)
                 }
             }
         }

@@ -67,7 +67,7 @@ struct NotchRootView: View {
             }
         }
         .contentShape(sil)
-        .onTapGesture { if !model.expanded { model.setExpanded(true) } }
+        .onTapGesture { if !model.expanded { model.oeffnen(mit: NSEvent.modifierFlags) } }
         .contextMenu { NotchMenu(model: model) }
     }
 

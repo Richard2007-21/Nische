@@ -33,6 +33,8 @@ final class DownloadWaechter: ObservableObject {
         var tempo: Double = 0
         var fertigUm: Date?
         var fertig: Bool { fertigUm != nil }
+        /// Website, von der geladen wird (für die Farbe), nil = unbekannt
+        var quelle: DownloadQuelle?
     }
 
     /// Laufende und eben fertige Downloads, neueste zuerst
@@ -49,6 +51,8 @@ final class DownloadWaechter: ObservableObject {
     private var laufend: [UUID: Progress] = [:]
     private var zuletzt: [UUID: (Date, Int64)] = [:]
     private var takt: Timer?
+    /// Zählt die Takte: die Herkunft wird nur jede Sekunde neu gelesen, solange sie unbekannt ist
+    private var takte = 0
 
     private init() {}
 
@@ -64,6 +68,10 @@ final class DownloadWaechter: ObservableObject {
         let g = l.reduce(Int64(0)) { $0 + max(0, $1.gesamt) }
         if g > 0, l.allSatisfy({ $0.gesamt > 0 }) { return Double(l.reduce(Int64(0)) { $0 + $1.geladen }) / Double(g) }
         return l.map(\.anteil).reduce(0, +) / Double(l.count)
+    }
+    /// Website für die kleine Anzeige: die des neuesten laufenden Downloads, sonst des neuesten
+    var gesamtQuelle: DownloadQuelle? {
+        (eintraege.first { !$0.fertig } ?? eintraege.first)?.quelle
     }
     var allesFertig: Bool { !eintraege.isEmpty && eintraege.allSatisfy(\.fertig) }
     var unbestimmt: Bool { eintraege.contains { !$0.fertig && $0.unbestimmt } }
@@ -146,6 +154,7 @@ final class DownloadWaechter: ObservableObject {
         objc_setAssociatedObject(p, &Self.schluessel, id, .OBJC_ASSOCIATION_RETAIN)
         var e = Eintrag(id: id, name: Self.anzeigeName(url), datei: url)
         lesen(p, in: &e)
+        e.quelle = url.flatMap(DownloadQuelle.von)
         eintraege.insert(e, at: 0)
         Diagnose.notiz("download", "neu: \(e.name)")
         Probe.log("Download neu: \(e.name)")
@@ -175,6 +184,8 @@ final class DownloadWaechter: ObservableObject {
             e.anteil = 1
             e.fertigUm = Date()
             if liegtDa { e.datei = fertigeDatei }
+            // Manche Browser schreiben die Herkunft erst an die fertige Datei
+            if e.quelle == nil, let u = e.datei { e.quelle = DownloadQuelle.von(u) }
             eintraege[i] = e
             Probe.log("Download fertig: \(e.name)")
             Diagnose.notiz("download", "fertig: \(e.name)")
@@ -218,9 +229,11 @@ final class DownloadWaechter: ObservableObject {
         guard !laufend.isEmpty else { takt?.invalidate(); takt = nil; return }
         var neu = eintraege
         let jetzt = Date()
+        takte += 1
         for i in neu.indices {
             guard let p = laufend[neu[i].id] else { continue }
             lesen(p, in: &neu[i])
+            if neu[i].quelle == nil, takte % 10 == 0, let u = neu[i].datei { neu[i].quelle = DownloadQuelle.von(u) }
             // Tempo über die letzte halbe Sekunde, geglättet
             if let (t, b) = zuletzt[neu[i].id] {
                 let dt = jetzt.timeIntervalSince(t)
@@ -303,7 +316,10 @@ struct DownloadRing: View {
     var strich: CGFloat = 2.4
     /// Stopp-Quadrat in der Mitte (große Ansicht, abbrechbar)
     var stopp = false
+    /// Website des Downloads: färbt Ring und Stopp (Einstellungen → Downloads → Farbe der Website)
+    var quelle: DownloadQuelle? = nil
     @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
+    @AppStorage(Pref.downloadQuelleFarbe) private var nachQuelle = true
 
     @State private var drehung = 0.0
 
@@ -312,7 +328,7 @@ struct DownloadRing: View {
             let d = min(g.size.width, g.size.height)
             // Am Foto gemessen: Der weiße Ring ist gut 9 % des Durchmessers dick, der Haken genauso
             let duenn = max(1.3, strich * 0.74)
-            let farbe = downloadFarbe(farbwahl)
+            let farbe = downloadStil(farbwahl, nachQuelle ? quelle : nil)
             ZStack {
                 Circle().stroke(farbe.opacity(fertig ? 0 : 0.28), lineWidth: strich)
                 if unbestimmt && !fertig {
@@ -326,7 +342,7 @@ struct DownloadRing: View {
                 } else {
                     Circle()
                         .trim(from: 0, to: fertig ? 1 : max(0.02, anteil))
-                        .stroke(fertig ? Color.white : farbe,
+                        .stroke(fertig ? AnyShapeStyle(Color.white) : farbe,
                                 style: StrokeStyle(lineWidth: fertig ? duenn : strich, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 0.12), value: anteil)
@@ -370,6 +386,7 @@ struct DownloadHaken: Shape {
 struct DownloadCompactView: View {
     @ObservedObject var dl = DownloadWaechter.shared
     @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
+    @AppStorage(Pref.downloadQuelleFarbe) private var nachQuelle = true
     let notch: CGSize
     let wing: CGFloat
     /// Doppelanzeige (Richard 14.12.2026): links der Ring, rechts die KI-Punkte oder das Cover
@@ -379,7 +396,7 @@ struct DownloadCompactView: View {
     var media: NowPlayingService?
 
     var body: some View {
-        let farbe = downloadFarbe(farbwahl)
+        let farbe = downloadStil(farbwahl, nachQuelle ? dl.gesamtQuelle : nil)
         let partner = punkte != nil || media != nil
         HStack(spacing: 0) {
             Group {
@@ -412,7 +429,7 @@ struct DownloadCompactView: View {
     }
 
     private var ring: some View {
-        DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 2.2)
+        DownloadRing(anteil: dl.gesamtAnteil, fertig: dl.allesFertig, unbestimmt: dl.unbestimmt, strich: 2.2, quelle: dl.gesamtQuelle)
             .frame(width: 17, height: 17)
     }
 }
@@ -468,6 +485,7 @@ private struct DownloadZeile: View {
     let gross: Bool
     @State private var ueber = false
     @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
+    @AppStorage(Pref.downloadQuelleFarbe) private var nachQuelle = true
 
     var body: some View {
         let bild: CGFloat = gross ? 46 : 32
@@ -478,7 +496,8 @@ private struct DownloadZeile: View {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: gross ? 15 : 11, weight: .semibold))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(farbwahl == "akzent" ? Color.white : .black, downloadFarbe(farbwahl))
+                        .foregroundStyle(downloadPfeilSchwarz(farbwahl, nachQuelle ? e.quelle : nil) ? Color.black : .white,
+                                         downloadStil(farbwahl, nachQuelle ? e.quelle : nil))
                         .background(Circle().fill(.black).padding(-1.5))
                         .offset(x: 3, y: 3)
                 }
@@ -505,7 +524,7 @@ private struct DownloadZeile: View {
                 if e.fertig { DownloadWaechter.shared.imFinder(e) } else { DownloadWaechter.shared.abbrechen(e.id) }
             } label: {
                 DownloadRing(anteil: e.anteil, fertig: e.fertig, unbestimmt: e.unbestimmt,
-                             strich: gross ? 3.4 : 2.4, stopp: e.abbrechbar)
+                             strich: gross ? 3.4 : 2.4, stopp: e.abbrechbar, quelle: e.quelle)
                     .frame(width: gross ? 40 : 26, height: gross ? 40 : 26)
                     .contentShape(Circle())
             }

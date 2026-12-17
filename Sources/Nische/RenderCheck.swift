@@ -315,6 +315,35 @@ enum RenderCheck {
         if let a = alt.1 { d.set(a, forKey: Pref.pomodoroAn) } else { d.removeObject(forKey: Pref.pomodoroAn) }
     }
 
+    /// Download-Farben je Website als PNG (Nische --render-downloads <Ordner>): je Zeile Symbol, kleiner Ring,
+    /// großer Ring mit Stopp und Abzeichen; oben ohne erkannte Website
+    static func downloads(outDir: String) {
+        Pref.registerDefaults()
+        let quellen: [DownloadQuelle?] = [nil] + DownloadQuelle.allCases
+        let wahl = Pref.string(Pref.downloadFarbe)
+        let bild = VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(quellen.enumerated()), id: \.offset) { _, q in
+                HStack(spacing: 16) {
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(downloadStil(wahl, q))
+                    DownloadRing(anteil: 0.6, strich: 2.2, quelle: q).frame(width: 17, height: 17)
+                    DownloadRing(anteil: 0.6, strich: 3.4, stopp: true, quelle: q).frame(width: 40, height: 40)
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 15, weight: .semibold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(downloadPfeilSchwarz(wahl, q) ? Color.black : .white, downloadStil(wahl, q))
+                    Text(q?.name ?? "–").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                }
+            }
+        }
+        .padding(14).background(Color.black).environment(\.colorScheme, .dark)
+        let r = ImageRenderer(content: bild)
+        r.scale = 2
+        if let img = r.nsImage, let tiff = img.tiffRepresentation,
+           let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("downloads-farben.png"))
+        }
+    }
+
     /// Geteilte Seiten als PNG (Nische --render-geteilt <Ordner>): je zwei Funktionen nebeneinander
     static func geteilt(outDir: String) {
         Pref.registerDefaults()

@@ -200,6 +200,13 @@ enum Funktionen {
         }
     }
 
+    /// Funktion, die beim Öffnen mit gedrückter ⌘ bzw. ⌥ kommt (nur diese eine Taste gedrückt); nil = wie sonst
+    static func mitTaste(_ flags: NSEvent.ModifierFlags) -> String? {
+        let f = flags.intersection([.command, .option, .control, .shift])
+        let id = f == .command ? Pref.string(Pref.oeffnenMitBefehl) : f == .option ? Pref.string(Pref.oeffnenMitWahl) : ""
+        return id.isEmpty ? nil : id
+    }
+
     /// Funktion zur Taste (nur Buchstaben und Ziffern, ohne ⌘/⌥/⌃)
     static func zurTaste(_ zeichen: String) -> String? {
         let z = zeichen.lowercased()
@@ -212,6 +219,8 @@ enum Funktionen {
 struct FunktionenPane: View {
     @State private var liste: [FunktionEintrag] = Funktionen.geordnet()
     @AppStorage(Funktionen.reihenfolgeSchluessel) private var reihenfolge = "eigene"
+    @AppStorage(Pref.oeffnenMitBefehl) private var mitBefehl = "ablage"
+    @AppStorage(Pref.oeffnenMitWahl) private var mitWahl = ""
     @State private var aufnahme: String?
     @State private var gezogen: String?
     @State private var zug: CGFloat = 0
@@ -302,6 +311,13 @@ struct FunktionenPane: View {
                 }
                 .coordinateSpace(name: "funktionen")
             }
+            // Mit gedrückter Taste in die Notch (Richard 17.12.2026): z. B. ⌘ öffnet gleich die Ablage
+            SettingsSection(L("Mit gedrückter Taste öffnen")) {
+                PickerRow(L("⌘ Befehlstaste"), info: L("Hältst du ⌘ gedrückt, während du in die Notch fährst oder darauf klickst, öffnet sie gleich diese Funktion. „Normal“: wie ohne Taste."),
+                          selection: $mitBefehl, options: tastenOptionen, menu: true)
+                PickerRow(L("⌥ Wahltaste"), info: L("Hältst du ⌥ gedrückt, während du in die Notch fährst oder darauf klickst, öffnet sie gleich diese Funktion. „Normal“: wie ohne Taste."),
+                          selection: $mitWahl, options: tastenOptionen, menu: true)
+            }
         }
         .onChange(of: ziehtGerade) { _, an in
             guard !an, gezogen != nil else { return }
@@ -311,6 +327,11 @@ struct FunktionenPane: View {
         .onChange(of: reihenfolge) { _, _ in withAnimation(.easeOut(duration: 0.2)) { liste = Funktionen.geordnet() } }
         // Erst nach der Änderung lesen ($plugins meldet sich vorher)
         .onReceive(plugins.$plugins.receive(on: RunLoop.main)) { _ in liste = Funktionen.geordnet() }
+    }
+
+    /// „Normal“ und alle Funktionen, die nicht aus sind
+    private var tastenOptionen: [(String, String)] {
+        [("", L("Normal"))] + liste.filter { $0.modus != .aus }.map { ($0.id, Funktionen.name($0.id)) }
     }
 
     private func zeile(_ e: FunktionEintrag) -> some View {

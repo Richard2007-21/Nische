@@ -89,6 +89,11 @@ enum Pref {
     static let downloadsAn = "downloadsAn"
     /// Farbe von Download-Symbol und Ring: weiss (Vorgabe) oder akzent (Richard 14.12.2026)
     static let downloadFarbe = "downloadFarbe"
+    /// Symbol und Ring in der Farbe der Website (TikTok, YouTube, Instagram, Spotify, Apple Music; Richard 17.12.2026)
+    static let downloadQuelleFarbe = "downloadQuelleFarbe"
+    /// Funktion beim Öffnen mit gedrückter ⌘ bzw. ⌥ (Kennung wie in Funktionen, leer = normal; Richard 17.12.2026)
+    static let oeffnenMitBefehl = "oeffnenMitBefehl"
+    static let oeffnenMitWahl = "oeffnenMitWahl"
     /// Ordner, deren Downloads die Notch zeigt (Liste von Pfaden); leer: der Ordner Downloads
     static let downloadOrdner = "downloadOrdner"
     /// Diagnoseprotokoll (Über Nische), standardmäßig aus
@@ -327,6 +332,9 @@ enum Pref {
             diktatStumm: true,
             diktatFarbe: "weiss",
             downloadFarbe: "weiss",
+            downloadQuelleFarbe: true,
+            oeffnenMitBefehl: "ablage",
+            oeffnenMitWahl: "",
             diktatAlleModelle: false,
             diktatVerlaufGrenze: 50.0,
             kiSprechenAn: true,
@@ -342,9 +350,6 @@ enum Pref {
         if gerundet != vor { d.set(gerundet, forKey: timeBeforeEvent) }
         // Beim Ton ersetzt „Dezibel“ das „Leuchten“ (Richard 14.12.2026)
         if d.string(forKey: volumeStyle) == "stylized" { d.set("decibel", forKey: volumeStyle) }
-        // Ein Schalter stellt Sperr- und Entsperrton gleichzeitig (Vorbild: Richard 16.12.2026): Früher war der
-        // Sperrton aus, obwohl der Schalter an stand. Beide folgen jetzt dem Entsperrton
-        if d.bool(forKey: lockSound) != d.bool(forKey: unlockSound) { d.set(d.bool(forKey: unlockSound), forKey: lockSound) }
         // Die Wellenform hat jetzt ihre eigene Farbe: beim ersten Start übernimmt sie die bisher gemeinsame Wahl
         if wellenfarbeFehlt, let alt = d.string(forKey: nowPlayingColor) { d.set(alt, forKey: waveformColor) }
     }
