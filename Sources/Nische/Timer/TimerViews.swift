@@ -64,7 +64,7 @@ struct TimerStellenView: View {
                     .contentShape(Rectangle())
                     .gesture(ziehGeste(breite: g.size.width))
                     .onAppear { linealAnmelden(g.frame(in: .global)) }
-                    .onChange(of: g.frame(in: .global)) { _, r in LinealWisch.rahmen = r }
+                    .onChange(of: g.frame(in: .global)) { _, r in LinealWisch.rahmen[pomodoro] = r }
             }
             .frame(height: 56)
             HStack(alignment: .center) {
@@ -104,16 +104,17 @@ struct TimerStellenView: View {
         .onChange(of: gedrueckt) { _, an in if !an, start != nil { beenden(schwung: 0) } }
         .onDisappear {
             if start != nil { beenden(schwung: 0) }
-            LinealWisch.abmelden()
+            LinealWisch.abmelden(pomodoro)
         }
     }
 
     /// Wischen mit zwei Fingern auf dem Trackpad (NotchController) verstellt das Lineal wie Ziehen
     /// (Richard 10.12.2026)
     private func linealAnmelden(_ rahmen: CGRect) {
-        LinealWisch.rahmen = rahmen
-        LinealWisch.bewegen = { dx in bewegen(dx, breite: LinealWisch.rahmen?.width ?? 300) }
-        LinealWisch.ende = { if start != nil { beenden(schwung: 0) } }
+        let p = pomodoro
+        LinealWisch.rahmen[p] = rahmen
+        LinealWisch.bewegen[p] = { dx in bewegen(dx, breite: LinealWisch.rahmen[p]?.width ?? 300) }
+        LinealWisch.ende[p] = { if start != nil { beenden(schwung: 0) } }
     }
 
     /// Punkte je Sekunde: normal etwa 32 Minuten über die Breite, gezoomt etwa 10
@@ -540,13 +541,16 @@ struct TimerAlarmView: View {
 /// Verbindung zwischen dem Timer-Lineal und den Wischgesten im NotchController: Solange die Stellen-Ansicht da ist,
 /// meldet sie hier ihren Bereich (Fensterkoordinaten, oben links = 0) und wie sie verschoben wird.
 @MainActor
+/// Je Seite ein Eintrag (Schlüssel: Pomodoro ja/nein). Vorher gab es nur einen: Beim Wischen vom Timer zum
+/// Pomodoro meldete sich dessen Lineal an, gleich danach meldete die verschwindende Timer-Seite ab, und auf der
+/// Pomodoro-Seite ließ sich das Lineal nicht mehr wischen (Richard 17.12.2026).
 enum LinealWisch {
-    static var rahmen: CGRect?
+    static var rahmen: [Bool: CGRect] = [:]
     /// Weg der Finger seit Beginn der Geste (> 0 = nach rechts)
-    static var bewegen: ((CGFloat) -> Void)?
-    static var ende: (() -> Void)?
+    static var bewegen: [Bool: (CGFloat) -> Void] = [:]
+    static var ende: [Bool: () -> Void] = [:]
 
-    static func abmelden() { rahmen = nil; bewegen = nil; ende = nil }
+    static func abmelden(_ pomodoro: Bool) { rahmen[pomodoro] = nil; bewegen[pomodoro] = nil; ende[pomodoro] = nil }
 }
 
 /// Pomodoro (Richard 11.12.2026): Pause und Sitzungen in den Ohren neben der Kamera, je mit Minus und Plus

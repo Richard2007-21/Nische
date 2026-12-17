@@ -618,7 +618,8 @@ final class NotchController {
     private var gestenStart = Date.distantPast
     private var seitenDy: CGFloat = 0
     /// Diese Geste verstellt das Timer-Lineal (zur Seite wischen auf der Timer-Seite, Richard 10.12.2026)
-    private var linealAktiv = false
+    /// Welches Lineal (true = Pomodoro), nil = die Geste verstellt keins
+    private var linealSeite: Bool?
     /// Offen zur Seite gewischt bis zur Schwelle: beim Loslassen den Song wechseln (1 = nächster, −1 = voriger)
     private var songZiel = 0
     /// Kommt kein Loslassen an (Zeiger aus der Notch gewandert), wird die Anzeige trotzdem wieder normal
@@ -640,7 +641,7 @@ final class NotchController {
         if e.phase == .began || e.phase == .mayBegin {
             scrollAccum = .zero; scrollLocked = false; seitenZiel = 0; schliessZiel = false; achse = nil; seitenDy = 0
             if songZiel != 0 || model.media.wischZug != 0 { songWischEnde(springen: false) }
-            if linealAktiv { LinealWisch.ende?(); linealAktiv = false }
+            if let s = linealSeite { LinealWisch.ende[s]?(); linealSeite = nil }
             if e.phase == .began { gestenStart = Date() }
         }
         if e.momentumPhase != [] { return }
@@ -650,9 +651,9 @@ final class NotchController {
                 achse = nil; scrollAccum = .zero; scrollLocked = false
                 return
             }
-            if linealAktiv {
-                LinealWisch.ende?()
-                linealAktiv = false; achse = nil
+            if let s = linealSeite {
+                LinealWisch.ende[s]?()
+                linealSeite = nil; achse = nil
                 scrollAccum = .zero; scrollLocked = false
                 return
             }
@@ -694,9 +695,9 @@ final class NotchController {
         // Ablage mit mehr Objekten als Platz: zur Seite wischen blättert durch die Objekte (SwiftUI scrollt selbst)
         if ablageBlaettert, achse == .horizontal { return }
 
-        if linealAktiv || (achse == .horizontal && linealWischbar(wechsel)) {
-            linealAktiv = true
-            LinealWisch.bewegen?(dx)
+        if linealSeite == nil, achse == .horizontal, linealWischbar(wechsel) { linealSeite = model.aktuelleSeite == .pomodoro }
+        if let s = linealSeite {
+            LinealWisch.bewegen[s]?(dx)
             return
         }
 
@@ -789,14 +790,17 @@ final class NotchController {
 
     /// Steht die Timer-Seite zum Stellen offen (und bei „horizontal“ der Zeiger auf dem Lineal)?
     private func linealWischbar(_ wechsel: String) -> Bool {
-        guard model.expanded, [.timer, .pomodoro].contains(model.aktuelleSeite), !NischeTimer.shared.aktiv, LinealWisch.bewegen != nil else { return false }
+        guard model.expanded, [.timer, .pomodoro].contains(model.aktuelleSeite) else { return false }
+        // Nur wenn diese Seite das Lineal zeigt: Läuft ein normaler Timer, lässt sich der Pomodoro trotzdem stellen
+        let p = model.aktuelleSeite == .pomodoro, t = NischeTimer.shared
+        guard !(t.aktiv && (t.pomodoro != nil) == p), LinealWisch.bewegen[p] != nil else { return false }
         if wechsel != "horizontal" { return true }
-        guard let r = LinealWisch.rahmen else { return false }
+        guard let r = LinealWisch.rahmen[p] else { return false }
         // Zeiger in Fensterkoordinaten (unten links) → SwiftUI (oben links). Vom Zeiger aus gerechnet, nicht vom
         // Ereignis: nachgestellte Gesten (Probelauf) haben kein Fenster
         let w = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
-        let p = CGPoint(x: w.x, y: hosting.bounds.height - w.y)
-        return r.insetBy(dx: 0, dy: -10).contains(p)
+        let zeiger = CGPoint(x: w.x, y: hosting.bounds.height - w.y)
+        return r.insetBy(dx: 0, dy: -10).contains(zeiger)
     }
 
     /// Ist gerade Musik zu sehen (offen auf der Musik-Seite oder klein in der Notch)?

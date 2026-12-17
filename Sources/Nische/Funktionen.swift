@@ -191,7 +191,8 @@ enum Funktionen {
         case "ai": return SettingsPane.ai.tint
         case "kalender": return SettingsPane.calendar.tint
         case "timer": return Color(red: 0.98, green: 0.62, blue: 0.2)
-        case "pomodoro": return Color(red: 0.94, green: 0.36, blue: 0.26)
+        // Orange wie der Timer (Richard 17.12.2026, vorher Rot)
+        case "pomodoro": return timerOrange
         case "download": return SettingsPane.downloads.tint
         case "ablage": return SettingsPane.ablage.tint
         default:
