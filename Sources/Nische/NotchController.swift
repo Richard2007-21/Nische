@@ -666,6 +666,8 @@ final class NotchController {
                 else if let r = schnellerWisch() { model.blaettern(r) }
             }
             if schliessen {
+                // Kleine Vibration beim Schließen (zusätzlich zu der an der Schwelle, Richard 17.12.2026)
+                Haptics.tap()
                 model.setExpanded(false)
             } else if model.schliessZug != 0 {
                 withAnimation(.spring(duration: 0.35, bounce: 0.15)) { model.schliessZug = 0 }
@@ -715,10 +717,11 @@ final class NotchController {
         // Offen nach oben wischen schließt immer (wie beim Vorbild), die Seiten wechselt nur Wischen nach unten
         // (Richard 14.12.2026)
         if vertical, model.expanded, achse != nil {
-            if dy < 0 {
+            // Nach oben, oder das Schließen ist schon beschlossen (dann zählt Zurückwischen nicht mehr)
+            if dy < 0 || schliessZiel {
                 if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
                 seitenZiel = 0
-                schliessenZiehen(dy)
+                schliessenZiehen(min(dy, 0))
                 return
             }
             if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
@@ -820,14 +823,17 @@ final class NotchController {
 
     /// Offen nach oben wischen: Der Inhalt folgt dem Finger (unscharf, blass, kleiner), an der Schwelle vibriert es,
     /// beim Loslassen schließt die Notch. Gemessen am Vorbild gut 1 s Fingerweg bis ganz verschwommen.
+    /// Einmal an der Schwelle, bleibt das Schließen beschlossen, auch wenn der Finger zurückgeht (wie Alcove,
+    /// Richard 17.12.2026, zwei Aufnahmen): Die Unschärfe bleibt mindestens auf dem Stand der Schwelle.
     private func schliessenZiehen(_ dy: CGFloat) {
         seitenDy = dy
         let schwelle: CGFloat = 60
-        let p = min(1, abs(dy) / 100)
+        var p = min(1, abs(dy) / 100)
+        if schliessZiel { p = max(p, schwelle / 100) }
         withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) { model.schliessZug = p }
         let erreicht = abs(dy) >= schwelle
         if erreicht, !schliessZiel { Haptics.tap() }
-        schliessZiel = erreicht
+        if erreicht { schliessZiel = true }
     }
 
     /// Offen nach unten wischen: Die Notch dehnt sich mit, an der Schwelle vibriert es, beim Loslassen wird
