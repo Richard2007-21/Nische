@@ -190,8 +190,19 @@ final class Ablage: ObservableObject {
         var auftraege: Int
         /// Website des Links, den die Erweiterung bearbeitet (Downloader: YouTube rot, TikTok türkis …)
         var quelle: DownloadQuelle? = nil
+        /// Datei ist da: Ring wird weiß, ein Haken zeichnet sich (wie bei den Downloads), erst dann kommt die Datei
+        var fertig = false
     }
     @Published private(set) var fortschritt: [String: Fortschritt] = [:]
+    /// So lange steht der Haken, bevor die fertige Datei ihren Platz einnimmt (Richard 17.12.2026)
+    static let hakenDauer: TimeInterval = 1.3
+    /// Bis wann bei einer Erweiterung noch ein Haken steht; Ende des Auftrags wartet so lange
+    private var hakenBis: [String: Date] = [:]
+    private func nachHaken(_ plugin: String, _ tun: @escaping () -> Void) {
+        let rest = hakenBis[plugin].map { $0.timeIntervalSinceNow } ?? 0
+        if rest <= 0 { tun(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest) { tun() }
+    }
     /// Objekte (Link oder Datei), die eine Erweiterung gerade bearbeitet: In ihrer Kachel steht der Ladering,
     /// nicht auf dem Symbol der Aktion (Richard 17.12.2026)
     @Published private(set) var inArbeit: [String: Set<URL>] = [:]
@@ -1059,6 +1070,26 @@ final class Ablage: ObservableObject {
     /// Fertige Datei einer Erweiterung: nimmt den Platz des ältesten wartenden Platzhalters ein (in einem Zug, damit
     /// nichts springt)
     func ergebnis(_ plugin: String, _ u: URL) {
+        // Erst der Haken im Ring, dann die Datei (wie bei den Downloads in den Download-Ordner)
+        if var f = fortschritt[plugin] {
+            f.fertig = true
+            fortschritt[plugin] = f
+            let bis = max(hakenBis[plugin] ?? .distantPast, Date()).addingTimeInterval(Self.hakenDauer)
+            hakenBis[plugin] = bis
+            DispatchQueue.main.asyncAfter(deadline: .now() + bis.timeIntervalSinceNow) { [weak self] in
+                guard let self else { return }
+                if var f = self.fortschritt[plugin], f.fertig, (self.hakenBis[plugin] ?? .distantPast) <= Date() {
+                    f.fertig = false
+                    self.fortschritt[plugin] = f
+                }
+                self.ergebnisEinsetzen(plugin, u)
+            }
+            return
+        }
+        ergebnisEinsetzen(plugin, u)
+    }
+
+    private func ergebnisEinsetzen(_ plugin: String, _ u: URL) {
         if var l = auftraege[plugin], let i = l.firstIndex(where: { !$0.isEmpty }) {
             let weg = l[i].removeFirst()
             auftraege[plugin] = l
@@ -1070,6 +1101,10 @@ final class Ablage: ObservableObject {
 
     /// Ein Auftrag ist zu Ende (fertig oder Fehler): seine übrigen Platzhalter verschwinden
     func auftragEnde(_ plugin: String) {
+        nachHaken(plugin) { [weak self] in self?.auftragEndeJetzt(plugin) }
+    }
+
+    private func auftragEndeJetzt(_ plugin: String) {
         guard var l = auftraege[plugin], !l.isEmpty else { return }
         let weg = Set(l.removeFirst())
         auftraege[plugin] = l.isEmpty ? nil : l
@@ -1082,6 +1117,7 @@ final class Ablage: ObservableObject {
         var f = fortschritt[plugin] ?? Fortschritt(anteil: nil, text: "", auftraege: 0)
         f.auftraege += 1
         f.anteil = nil
+        f.fertig = false
         // Farbe nach der Website des Links (Richard 17.12.2026: auch bei der Downloader-Erweiterung)
         if let q = inhalt.lazy.compactMap(DownloadQuelle.erkennen).first { f.quelle = q }
         fortschritt[plugin] = f
@@ -1089,12 +1125,21 @@ final class Ablage: ObservableObject {
 
     func fortschrittSetzen(_ plugin: String, anteil: Double?, text: String) {
         guard var f = fortschritt[plugin] else { return }
+        // Der Haken bleibt stehen, auch wenn schon der nächste Link startet
+        if f.fertig { return }
         f.anteil = anteil.map { min(1, max(0, $0)) }
         f.text = text
         if f != fortschritt[plugin] { fortschritt[plugin] = f }
     }
 
     func fortschrittEnde(_ plugin: String) {
+        nachHaken(plugin) { [weak self] in self?.fortschrittEndeJetzt(plugin) }
+    }
+
+    /// Nur für `--render-ablage`: Haken zeigen, ohne eine Datei einzusetzen
+    func fuerRenderFertig(_ plugin: String) { fortschritt[plugin]?.fertig = true }
+
+    private func fortschrittEndeJetzt(_ plugin: String) {
         guard var f = fortschritt[plugin] else { return }
         f.auftraege -= 1
         fortschritt[plugin] = f.auftraege > 0 ? f : nil

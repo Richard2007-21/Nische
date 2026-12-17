@@ -327,12 +327,12 @@ private struct PlatzhalterKachel: View {
         VStack(spacing: 4) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
-                DownloadRing(anteil: lauf?.anteil ?? 0, unbestimmt: lauf?.anteil == nil, strich: 2.2,
+                DownloadRing(anteil: lauf?.anteil ?? 0, fertig: lauf?.fertig == true, unbestimmt: lauf?.anteil == nil, strich: 2.2,
                              quelle: DownloadQuelle.erkennen(platz.url.absoluteString) ?? lauf?.quelle)
                     .frame(width: 22, height: 22)
             }
             .frame(width: 36, height: 36)
-            Text(lauf.map { $0.text.isEmpty ? host : $0.text } ?? host)
+            Text(lauf.map { $0.fertig ? L("Fertig") : $0.text.isEmpty ? host : $0.text } ?? host)
                 .font(.system(size: 9.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(Color(white: 0.6))
                 .lineLimit(1)
@@ -360,7 +360,7 @@ private struct ObjektKachel: View {
                     // Die Erweiterung (Downloader) bearbeitet dieses Objekt: Ladering an seinem Platz
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07))
-                        DownloadRing(anteil: lauf.anteil ?? 0, unbestimmt: lauf.anteil == nil, strich: 2.2,
+                        DownloadRing(anteil: lauf.anteil ?? 0, fertig: lauf.fertig, unbestimmt: lauf.anteil == nil, strich: 2.2,
                                      quelle: lauf.quelle ?? DownloadQuelle.erkennen(objekt.url.absoluteString))
                             .frame(width: 22, height: 22)
                     }
@@ -377,7 +377,7 @@ private struct ObjektKachel: View {
                             .padding(-3)
                     }
                 }
-            Text(lauf.flatMap { $0.text.isEmpty ? nil : $0.text } ?? objekt.name)
+            Text(lauf.flatMap { $0.fertig ? L("Fertig") : $0.text.isEmpty ? nil : $0.text } ?? objekt.name)
                 .font(.system(size: 9.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(gewaehlt ? aufAblageFarbe : Color(white: 0.78))
                 .lineLimit(1)
@@ -920,7 +920,7 @@ struct AblageCompactView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(aufAblageFarbe, ablageBlau)
         } else if let l = ablage.laufend {
-            DownloadRing(anteil: l.fortschritt.anteil ?? 0, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2, quelle: l.fortschritt.quelle)
+            DownloadRing(anteil: l.fortschritt.anteil ?? 0, fertig: l.fortschritt.fertig, unbestimmt: l.fortschritt.anteil == nil, strich: 2.2, quelle: l.fortschritt.quelle)
                 .frame(width: 17, height: 17)
         } else {
             Text("\(ablage.anzahl)")

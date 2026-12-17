@@ -249,6 +249,10 @@ enum RenderCheck {
             a.fortschrittSetzen(id, anteil: 0.42, text: "42 %")
             shot("a4-erweiterung-laeuft", seite(aktionen), 345, notch.height + 143)
             shot("a5-kompakt-laeuft", AblageCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
+            // Fertig: weißer Ring mit Haken, bevor die Datei kommt
+            a.fuerRenderFertig(id)
+            shot("a4b-erweiterung-fertig", seite(aktionen), 345, notch.height + 143)
+            shot("a5b-kompakt-fertig", AblageCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
             a.fortschrittEnde(id)
         }
         a.fuerRender(Array((urls + urls + urls).prefix(9)))
