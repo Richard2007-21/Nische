@@ -1249,7 +1249,7 @@ private struct TimerPane: View {
                     ToggleRow(L("Pomodoro-Timer"), info: L("Pomodoro teilt sich die Seite mit dem Timer: Der runde Knopf neben „Timer starten“ wechselt hin, derselbe Knopf in Orange wieder zurück. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
                 }
                 SettingsSection(L("Stoppuhr")) {
-                    ToggleRow(L("Stoppuhr"), info: L("Ein runder Knopf mit Stoppuhr neben „Timer starten“ öffnet eine Stoppuhr wie in der Uhr-App: rechts Start und Stopp, links Zurücksetzen. Läuft sie, steht sie klein in der Notch. Aus: Knopf und Stoppuhr sind weg."), isOn: $stoppuhr)
+                    ToggleRow(L("Stoppuhr"), info: L("Ein runder Knopf mit Stoppuhr neben „Timer starten“ öffnet eine Stoppuhr wie in der Uhr-App: rechts Start und Stopp, links Zurück. Läuft sie, steht sie klein in der Notch. Aus: Knopf und Stoppuhr sind weg."), isOn: $stoppuhr)
                     if stoppuhr {
                         ToggleRow(L("Runden"), info: L("Beim Laufen heißt der linke Knopf „Runde“ und misst eine Runde, über den Knöpfen stehen die laufende und die letzte Runde. Angehalten setzt er wie gewohnt zurück."), isOn: $stoppuhrRunden)
                     }

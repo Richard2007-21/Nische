@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Stoppuhr wie in der Uhr-App von Apple (Richard 17.12.2026): Sie teilt sich die Seite mit Timer und Pomodoro, ein
-/// runder Knopf neben „Timer starten“ wechselt zu ihr. Links „Zurücksetzen“ (grau), rechts „Start“ (grün) bzw.
+/// runder Knopf neben „Timer starten“ wechselt zu ihr. Links „Zurück“ (grau, setzt zurück), rechts „Start“ (grün) bzw.
 /// „Stopp“ (rot), darüber die Zeit mit Hundertsteln. Läuft sie, steht sie klein in der Notch. In den Einstellungen
 /// (Timer → Stoppuhr) lässt sie sich ausblenden. Runden gibt es nur als Option (Richard 17.12.2026: erst „nimm
 /// Runde raus“, dann „mach es eine zusätzliche Option“): Dann heißt der linke Knopf beim Laufen „Runde“.
@@ -83,7 +83,8 @@ struct StoppuhrSeite: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: notch.height + (mitRunden ? 2 : 8))
+            // Alles etwas höher (Richard 17.12.2026)
+            Color.clear.frame(height: notch.height - (mitRunden ? 8 : 4))
             Bildtakt(intervall: 1.0 / 30, pausiert: !aktiv || !uhr.laeuft) { ctx in
                 Text(Stoppuhr.text(uhr.zeit(ctx.date)))
                     .font(.system(size: 50, weight: .thin).monospacedDigit())
@@ -100,7 +101,7 @@ struct StoppuhrSeite: View {
             HStack(alignment: .center, spacing: 0) {
                 // Links grau: Zurücksetzen (mit Runden beim Laufen „Runde“); vor dem ersten Start ausgegraut
                 let runde = mitRunden && (uhr.laeuft || !uhr.benutzt)
-                UhrKnopf(text: runde ? L("Runde") : L("Zurücksetzen"), farbe: .white, grund: Color(white: 0.2), gesperrt: !uhr.benutzt) {
+                UhrKnopf(text: runde ? L("Runde") : L("Zurück"), farbe: .white, grund: Color(white: 0.2), gesperrt: !uhr.benutzt) {
                     withAnimation(.snappy(duration: 0.25)) { runde ? uhr.runde() : uhr.zuruecksetzen() }
                 }
                 Spacer(minLength: 0)
