@@ -381,8 +381,8 @@ struct TimerLaufView: View {
     }
 }
 
-/// Runder Knopf neben dem Timer (Richard 17.12.2026): wechselt zum Pomodoro; auf dem Pomodoro derselbe Knopf
-/// orange gefüllt, er wechselt zurück zum Timer
+/// Runder Knopf neben dem Timer (Richard 17.12.2026): wechselt zum Pomodoro (Wiederholen-Zeichen); auf dem
+/// Pomodoro derselbe Knopf orange gefüllt mit Timer-Symbol, er wechselt zurück zum Timer
 struct PomodoroKnopf: View {
     let an: Bool
     var groesse: CGFloat = 30
@@ -391,8 +391,10 @@ struct PomodoroKnopf: View {
 
     var body: some View {
         Button(action: aktion) {
-            Image(systemName: "repeat")
+            // Auf dem Pomodoro zeigt er die Uhr: er führt zurück zum Timer (Richard 17.12.2026)
+            Image(systemName: an ? "timer" : "repeat")
                 .font(.system(size: groesse * 0.4, weight: .bold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(an ? Color.black : Color.white.opacity(hover ? 0.95 : 0.75))
                 .frame(width: groesse, height: groesse)
                 .background(Circle().fill(an ? timerOrange : Color.white.opacity(hover ? 0.2 : 0.13)))
