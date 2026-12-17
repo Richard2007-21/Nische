@@ -727,7 +727,9 @@ private struct AktionKachel: View {
         .offset(verschiebung)
         // Aus der Reihe gezogen: Hier unsichtbar, das Symbol schwebt über allem am Zeiger (sonst schnitt es der
         // Rand der Notch ab und es verschwand einfach; Richard 17.12.2026)
-        .opacity(befehlZiehen && abs(verschiebung.height) > 40 ? 0 : 1)
+        // Schon ab ein paar Punkten nach oben oder unten (Rausziehen, nicht Verschieben in der Reihe) schwebt es über
+        // der ganzen Notch samt Unschärfe (Richard 17.12.2026)
+        .opacity(befehlZiehen && Self.raus(verschiebung) ? 0 : 1)
         .zIndex(befehlZiehen ? 1 : 0)
         .onTapGesture { if !befehlZiehen { Ablage.shared.ausfuehrenAufAuswahl(aktion) } }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
@@ -735,9 +737,9 @@ private struct AktionKachel: View {
                 if !gedrueckt { gedrueckt = true; befehlZiehen = NSEvent.modifierFlags.contains(.command) }
                 guard befehlZiehen else { return }
                 verschiebung = w.translation
-                if abs(w.translation.height) > 40 {
+                if Self.raus(w.translation) {
                     let griff = CGPoint(x: w.startLocation.x - symbolMitte.x, y: w.startLocation.y - symbolMitte.y)
-                    SchwebeSymbol.shared.zeigen(aktion, bunt: bunt, griff: griff)
+                    SchwebeSymbol.shared.zeigen(aktion, bunt: bunt, griff: griff, entfernt: abs(w.translation.height) > 40)
                 } else {
                     SchwebeSymbol.shared.verstecken()
                 }
@@ -781,6 +783,9 @@ private struct AktionKachel: View {
         // Notch geht mitten im Ziehen zu: kein Symbol hängen lassen
         .onDisappear { if befehlZiehen { SchwebeSymbol.shared.verstecken() } }
     }
+
+    /// Beim ⌘ Ziehen deutlich nach oben oder unten statt zur Seite: Die Aktion wird herausgezogen
+    private static func raus(_ w: CGSize) -> Bool { abs(w.height) > 12 && abs(w.height) > abs(w.width) * 0.6 || abs(w.height) > 40 }
 
     /// ⌘ Ziehen losgelassen: weit nach oben oder unten heißt entfernen, sonst um so viele Plätze verschieben
     private func aktionAbsetzen(_ weg: CGSize) {
@@ -968,10 +973,16 @@ struct AblageCompactView: View {
     final class Modell: ObservableObject {
         @Published var weg = false
         @Published var da = false
+        @Published var entfernt = false
     }
 
-    func zeigen(_ aktion: AblageAktion, bunt: Bool, griff: CGPoint) {
+    /// `entfernt`: weit genug draußen, Loslassen entfernt (kurze Vibration beim Erreichen, Symbol etwas größer)
+    func zeigen(_ aktion: AblageAktion, bunt: Bool, griff: CGPoint, entfernt: Bool) {
         self.griff = griff
+        if entfernt != modell.entfernt {
+            if entfernt { Haptics.tap() }
+            withAnimation(.spring(duration: 0.22, bounce: 0.35)) { modell.entfernt = entfernt }
+        }
         let f = fenster ?? neuesFenster()
         if aktionID != aktion.id || f.contentView == nil {
             aktionID = aktion.id
@@ -992,6 +1003,7 @@ struct AblageCompactView: View {
         guard !modell.weg else { return }
         fenster?.orderOut(nil)
         modell.da = false
+        modell.entfernt = false
     }
 
     func verpuffen() {
@@ -1002,6 +1014,7 @@ struct AblageCompactView: View {
             f.orderOut(nil)
             self.modell.weg = false
             self.modell.da = false
+            self.modell.entfernt = false
         }
     }
 
@@ -1035,7 +1048,8 @@ private struct SchwebeAnsicht: View {
     var body: some View {
         AblageAktionSymbol(aktion: aktion, size: 34)
             .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-            .scaleEffect(modell.weg ? 1.6 : modell.da ? 1 : 0.92)
+            .scaleEffect(modell.weg ? 1.6 : !modell.da ? 0.92 : modell.entfernt ? 1.12 : 1)
+            .opacity(modell.entfernt || modell.weg ? 1 : 0.85)
             .blur(radius: modell.weg ? 8 : 0)
             .opacity(modell.weg ? 0 : 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
