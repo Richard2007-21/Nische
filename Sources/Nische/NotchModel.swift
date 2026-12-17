@@ -1145,6 +1145,9 @@ final class NotchModel: ObservableObject {
             // Zeigte die kleine Anzeige zwei Funktionen: je nachdem, wo man öffnet, die linke, die rechte oder die
             // geteilte Seite (Allgemein → Bei zwei Funktionen zugleich). Zeigte sie eine, öffnet genau diese.
             if let p = paar { openSource = gedrittelt(p) }
+            // Per ⌘/⌥ oder Taste gewählt: gleich diese Seite, noch bevor die Notch aufgeht. Vorher kam sie erst danach,
+            // die Notch wuchs zur falschen Seite und sprang dann um – das ruckelte (Richard 17.12.2026, Video)
+            if let e = erzwungen { openSource = e }
             seitenAnker = openSource
         } else {
             // „Zuletzt benutzt“: was zuletzt offen war, steht beim nächsten Mal vorn
