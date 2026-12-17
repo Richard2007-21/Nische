@@ -617,6 +617,16 @@ enum AblageSelbsttest {
         neu()
         for k in [Pref.ablageFinder, Pref.ablageStapel, Pref.ablageNachVerwenden, Pref.ablageAutoEntfernen, Pref.ablageWebBilder, "ablageObjekte"] { setze(k, nil) }
         pb.releaseGlobally()
+        // Links, die der Downloader sofort lädt (auch eingesetzt und als Text mit Link darin)
+        if let dl = PluginAblage(["actionTitle": "Download", "automatic": ["links": ["hosts": ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "open.spotify.com", "music.apple.com"]]]], name: "Downloader") {
+            pruefe(dl.automatischerLink(.link(URL(string: "https://www.youtube.com/shorts/abc")!)) != nil, "Auto: YouTube-Link")
+            pruefe(dl.automatischerLink(.text("https://vm.tiktok.com/ZNabc/")) != nil, "Auto: TikTok als Text")
+            pruefe(dl.automatischerLink(.text("Schau dir dieses Video an! https://vm.tiktok.com/ZNabc/ #fyp"))?.host == "vm.tiktok.com", "Auto: TikTok-Link in Teilen-Text")
+            pruefe(dl.automatischerLink(.text("Hör mal: https://open.spotify.com/track/1?si=x")) != nil, "Auto: Spotify in Text")
+            pruefe(dl.automatischerLink(.text("Siehe https://example.com/x und so")) == nil, "Auto: fremder Link in Text bleibt Text")
+            pruefe(dl.automatischerLink(.link(URL(string: "https://example.com")!)) == nil, "Auto: fremder Link bleibt Link")
+        } else { pruefe(false, "Auto: Manifest lesbar") }
+
         AblageTest.ausgabe("\n\(zahl) Prüfungen, " + (fehler == 0 ? "ALLES OK" : "\(fehler) FEHLER"))
         exit(fehler == 0 ? 0 : 1)
     }

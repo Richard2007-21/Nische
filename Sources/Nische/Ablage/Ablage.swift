@@ -1188,20 +1188,33 @@ struct PluginAblage: Equatable {
 
     /// Link, den die Erweiterung beim Ablegen sofort bearbeitet (auch als Text, wenn er nur aus dem Link besteht)
     func automatischerLink(_ a: Abgelegt) -> URL? {
-        guard let hosts = automatisch else { return nil }
+        guard automatisch != nil else { return nil }
         let u: URL
         switch a {
         case .link(let l): u = l
         case .text(let t):
             let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !s.contains(where: \.isWhitespace), let l = URL(string: s) else { return nil }
-            u = l
+            if !s.contains(where: \.isWhitespace), let l = URL(string: s) {
+                u = l
+            } else {
+                // Text mit Link darin (TikTok und Instagram teilen „Schau dir das an! https://…“): der erste
+                // passende Link zählt
+                guard s.count < 2000, let d = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+                else { return nil }
+                let treffer = d.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap(\.url)
+                guard let l = treffer.first(where: { automatischerHost($0) }) else { return nil }
+                u = l
+            }
         case .datei: return nil
         }
-        guard ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return nil }
-        guard !hosts.isEmpty else { return u }
+        return automatischerHost(u) ? u : nil
+    }
+
+    private func automatischerHost(_ u: URL) -> Bool {
+        guard let hosts = automatisch, ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return false }
+        guard !hosts.isEmpty else { return true }
         let h = (u.host(percentEncoded: false) ?? "").lowercased()
-        return hosts.contains { h == $0 || h.hasSuffix("." + $0) } ? u : nil
+        return hosts.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
     /// Passt dieser Inhalt? Links nach Host (auch Unterdomains), Dateien nach Endung

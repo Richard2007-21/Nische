@@ -256,7 +256,9 @@ extension Ablage {
             }
         }
         guard !neu.isEmpty else { NSSound.beep(); return }
-        hinzufuegen(neu, ausFinder: true)
+        // Eingesetzte Links von YouTube, TikTok, Instagram, Spotify, Apple Music … lädt der Downloader gleich,
+        // wie beim Hineinziehen (Richard 17.12.2026)
+        hinzufuegen(PluginHost.shared.automatisch(neu), ausFinder: true)
     }
 
     /// ⌘D: Kopien der gewählten Dateien in der Ablage („Name Kopie“)
