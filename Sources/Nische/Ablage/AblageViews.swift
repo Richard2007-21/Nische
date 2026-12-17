@@ -666,6 +666,9 @@ private struct AktionKachel: View {
     @State private var verschiebung: CGSize = .zero
     @State private var befehlZiehen = false
     @State private var breite: CGFloat = 60
+    /// Mitte des Symbols in der Kachel: Das schwebende Symbol sitzt beim Herausziehen genau dort am Zeiger
+    @State private var symbolMitte: CGPoint = .zero
+    @Environment(\.colorfulIcons) private var bunt
 
     /// Dieser Platz darf beim Ziehen eines Ordners ersetzt werden
     private var ersetzbar: Bool {
@@ -700,6 +703,12 @@ private struct AktionKachel: View {
                     }
                 }
                 .scaleEffect(ueber ? 1.2 : gedrueckt ? 0.92 : zeiger ? 1.06 : 1)
+                .background(GeometryReader { g in
+                    let r = g.frame(in: .named("aktionKachel"))
+                    Color.clear
+                        .onAppear { symbolMitte = CGPoint(x: r.midX, y: r.midY) }
+                        .onChange(of: r) { _, r in symbolMitte = CGPoint(x: r.midX, y: r.midY) }
+                })
             // Ohne Namen bleibt die Zeile leer stehen: So stehen alle Symbole auf einer Höhe
             // Stand („42 %“) steht in der Kachel des Links, die Aktion behält ihren Namen
             Text(ersetzen ? L("Ersetzen") : aktion.titel)
@@ -712,20 +721,31 @@ private struct AktionKachel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
+        .coordinateSpace(name: "aktionKachel")
         .onHover { zeiger = $0 }
         .background(GeometryReader { g in Color.clear.onAppear { breite = g.size.width }.onChange(of: g.size.width) { _, w in breite = w } })
         .offset(verschiebung)
-        .opacity(befehlZiehen && abs(verschiebung.height) > 40 ? 0.4 : 1)
+        // Aus der Reihe gezogen: Hier unsichtbar, das Symbol schwebt über allem am Zeiger (sonst schnitt es der
+        // Rand der Notch ab und es verschwand einfach; Richard 17.12.2026)
+        .opacity(befehlZiehen && abs(verschiebung.height) > 40 ? 0 : 1)
         .zIndex(befehlZiehen ? 1 : 0)
         .onTapGesture { if !befehlZiehen { Ablage.shared.ausfuehrenAufAuswahl(aktion) } }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
             .onChanged { w in
                 if !gedrueckt { gedrueckt = true; befehlZiehen = NSEvent.modifierFlags.contains(.command) }
-                if befehlZiehen { verschiebung = w.translation }
+                guard befehlZiehen else { return }
+                verschiebung = w.translation
+                if abs(w.translation.height) > 40 {
+                    let griff = CGPoint(x: w.startLocation.x - symbolMitte.x, y: w.startLocation.y - symbolMitte.y)
+                    SchwebeSymbol.shared.zeigen(aktion, bunt: bunt, griff: griff)
+                } else {
+                    SchwebeSymbol.shared.verstecken()
+                }
             }
             .onEnded { w in
                 gedrueckt = false
                 guard befehlZiehen else { return }
+                if abs(w.translation.height) > 40 { SchwebeSymbol.shared.verpuffen() } else { SchwebeSymbol.shared.verstecken() }
                 aktionAbsetzen(w.translation)
                 withAnimation(.spring(duration: 0.3, bounce: 0.2)) { verschiebung = .zero }
                 DispatchQueue.main.async { befehlZiehen = false }
@@ -758,6 +778,8 @@ private struct AktionKachel: View {
         .animation(.spring(duration: 0.2, bounce: 0.3), value: zeiger)
         .animation(.spring(duration: 0.15), value: gedrueckt)
         .animation(.easeOut(duration: 0.2), value: lauf != nil)
+        // Notch geht mitten im Ziehen zu: kein Symbol hängen lassen
+        .onDisappear { if befehlZiehen { SchwebeSymbol.shared.verstecken() } }
     }
 
     /// ⌘ Ziehen losgelassen: weit nach oben oder unten heißt entfernen, sonst um so viele Plätze verschieben
@@ -929,5 +951,93 @@ struct AblageCompactView: View {
                 .contentTransition(.numericText())
                 .animation(.spring(duration: 0.3), value: ablage.anzahl)
         }
+    }
+}
+
+/// ⌘ Ziehen einer Aktion aus der Reihe (Richard 17.12.2026): Ist sie draußen, folgt ihr Symbol dem Zeiger in einem
+/// eigenen kleinen Fenster über allem, auch über und neben der Notch. Losgelassen verpufft es dort (größer,
+/// unscharf, ausgeblendet), statt einfach zu verschwinden.
+@MainActor final class SchwebeSymbol {
+    static let shared = SchwebeSymbol()
+    private var fenster: NSPanel?
+    private var aktionID: UUID?
+    private var griff: CGPoint = .zero
+    private let modell = Modell()
+    private static let seite: CGFloat = 90
+
+    final class Modell: ObservableObject {
+        @Published var weg = false
+        @Published var da = false
+    }
+
+    func zeigen(_ aktion: AblageAktion, bunt: Bool, griff: CGPoint) {
+        self.griff = griff
+        let f = fenster ?? neuesFenster()
+        if aktionID != aktion.id || f.contentView == nil {
+            aktionID = aktion.id
+            f.contentView = NSHostingView(rootView: SchwebeAnsicht(aktion: aktion, modell: modell)
+                .environment(\.colorfulIcons, bunt))
+        }
+        bewegen()
+        if !f.isVisible {
+            modell.weg = false
+            modell.da = false
+            f.orderFrontRegardless()
+            withAnimation(.spring(duration: 0.22, bounce: 0.3)) { modell.da = true }
+        }
+    }
+
+    func verstecken() {
+        // Verpufft gerade: zu Ende spielen lassen
+        guard !modell.weg else { return }
+        fenster?.orderOut(nil)
+        modell.da = false
+    }
+
+    func verpuffen() {
+        guard let f = fenster, f.isVisible else { return }
+        withAnimation(.easeOut(duration: 0.28)) { modell.weg = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in
+            guard let self, self.modell.weg else { return }
+            f.orderOut(nil)
+            self.modell.weg = false
+            self.modell.da = false
+        }
+    }
+
+    /// Symbolmitte dort, wo sie relativ zum Zeiger auch in der Kachel saß (Bildschirm: y nach oben)
+    private func bewegen() {
+        let m = NSEvent.mouseLocation, s = Self.seite
+        fenster?.setFrameOrigin(NSPoint(x: m.x - griff.x - s / 2, y: m.y + griff.y - s / 2))
+    }
+
+    private func neuesFenster() -> NSPanel {
+        let s = Self.seite
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: s, height: s), styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.isReleasedWhenClosed = false
+        // Über der Notch (die liegt bis knapp unter der Ebene des Sperrbildschirms)
+        p.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 2)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        fenster = p
+        return p
+    }
+}
+
+private struct SchwebeAnsicht: View {
+    let aktion: AblageAktion
+    @ObservedObject var modell: SchwebeSymbol.Modell
+
+    var body: some View {
+        AblageAktionSymbol(aktion: aktion, size: 34)
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            .scaleEffect(modell.weg ? 1.6 : modell.da ? 1 : 0.92)
+            .blur(radius: modell.weg ? 8 : 0)
+            .opacity(modell.weg ? 0 : 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
