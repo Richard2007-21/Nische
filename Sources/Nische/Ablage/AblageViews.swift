@@ -994,6 +994,9 @@ struct AblageCompactView: View {
             modell.weg = false
             modell.da = false
             f.orderFrontRegardless()
+            // In den eigenen Raum der Notch (ganz oben, über allen Schreibtischen); dort eine Ebene über ihr. Im normalen
+            // Schreibtisch lag es unter der Notch (Richard 17.12.2026, Video)
+            FixedSpace.shared.hold(f)
             withAnimation(.spring(duration: 0.22, bounce: 0.3)) { modell.da = true }
         }
     }
@@ -1033,7 +1036,7 @@ struct AblageCompactView: View {
         p.hasShadow = false
         p.ignoresMouseEvents = true
         p.isReleasedWhenClosed = false
-        // Über der Notch (die liegt bis knapp unter der Ebene des Sperrbildschirms)
+        // Über der Notch (ihr Fenster hat Ebene CGShieldingWindowLevel + 1)
         p.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 2)
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         fenster = p
