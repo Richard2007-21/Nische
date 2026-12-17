@@ -712,15 +712,6 @@ final class NotchController {
             return
         }
 
-        // Timer und Pomodoro bei „Zur Seite wischen“ (Richard 17.12.2026): senkrecht wischen tut dort nichts, fest.
-        // Kein Dehnen, kein Schließen. Bei „Nach unten wischen“ geht es dort wie überall (Seitenwechsel)
-        if vertical, model.expanded, achse != nil, wechsel == "horizontal", [.timer, .pomodoro].contains(model.aktuelleSeite) {
-            if model.seitenZug != 0 { withAnimation(.spring(duration: 0.25)) { model.seitenZug = 0 } }
-            if model.schliessZug != 0 { withAnimation(.spring(duration: 0.25)) { model.schliessZug = 0 } }
-            seitenZiel = 0; schliessZiel = false; seitenDy = 0
-            return
-        }
-
         // Offen nach oben wischen schließt immer (wie beim Vorbild), die Seiten wechselt nur Wischen nach unten
         // (Richard 14.12.2026)
         if vertical, model.expanded, achse != nil {
@@ -810,20 +801,14 @@ final class NotchController {
         }
     }
 
-    /// Steht die Timer-Seite zum Stellen offen und der Zeiger auf dem Lineal? Nur bei Seiten wechseln „Zur Seite
-    /// wischen“: Bei „Nach unten wischen“ stellt Wischen das Lineal nie, fest und nicht einstellbar (Richard
-    /// 17.12.2026); mit der Maus ziehen geht immer.
+    /// Steht die Timer- oder Pomodoro-Seite zum Stellen offen? Nur bei Seiten wechseln „Nach unten wischen“ (und
+    /// „Aus“). Bei „Zur Seite wischen“ wechselt Wischen zur Seite immer die Seite, auch hier, das Lineal stellt
+    /// man dann mit der Maus (Richard 17.12.2026, am Diagnoseprotokoll geklärt: seine Gesten gingen zur Seite).
     private func linealWischbar(_ wechsel: String) -> Bool {
-        guard model.expanded, [.timer, .pomodoro].contains(model.aktuelleSeite) else { return false }
+        guard wechsel != "horizontal", model.expanded, [.timer, .pomodoro].contains(model.aktuelleSeite) else { return false }
         // Nur wenn diese Seite das Lineal zeigt: Läuft ein normaler Timer, lässt sich der Pomodoro trotzdem stellen
         let p = model.aktuelleSeite == .pomodoro, t = NischeTimer.shared
-        guard !(t.aktiv && (t.pomodoro != nil) == p), LinealWisch.bewegen[p] != nil else { return false }
-        guard wechsel == "horizontal", let r = LinealWisch.rahmen[p] else { return false }
-        // Zeiger in Fensterkoordinaten (unten links) → SwiftUI (oben links). Vom Zeiger aus gerechnet, nicht vom
-        // Ereignis: nachgestellte Gesten (Probelauf) haben kein Fenster
-        let w = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
-        let zeiger = CGPoint(x: w.x, y: hosting.bounds.height - w.y)
-        return r.insetBy(dx: 0, dy: -10).contains(zeiger)
+        return !(t.aktiv && (t.pomodoro != nil) == p) && LinealWisch.bewegen[p] != nil
     }
 
     /// Ist gerade Musik zu sehen (offen auf der Musik-Seite oder klein in der Notch)?
