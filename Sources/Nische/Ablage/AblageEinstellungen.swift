@@ -37,7 +37,7 @@ struct AblagePane: View {
                     }
                 }
                 SettingsSection(L("Darstellung")) {
-                    PickerRow(L("Namen anzeigen"), info: L("Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie bei angehefteten Ordnern und Apps."),
+                    PickerRow(L("Namen anzeigen"), info: L("Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie nur bei angehefteten Ordnern, Apps stehen dann ohne Namen da."),
                               selection: $namen, options: [("alle", L("Alle")), ("ordner", L("Nur Ordner")), ("keine", L("Keine"))])
                     PickerRow(L("Farbe"), info: L("Farbe des Rahmens und der Hinweise, wenn du etwas in die Ablage ziehst, und der Auswahl."),
                               selection: $farbe, options: [("akzent", L("Akzentfarbe")), ("weiss", L("Weiß"))])

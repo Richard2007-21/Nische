@@ -585,7 +585,7 @@ enum Uebersetzung {
         "Alle": "All",
         "Nur Ordner": "Folders only",
         "Keine": "None",
-        "Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie bei angehefteten Ordnern und Apps.": "Names under the actions at the bottom of the shelf. “Folders only” shows them for pinned folders and apps.",
+        "Namen unter den Aktionen unten in der Ablage. „Nur Ordner“ zeigt sie nur bei angehefteten Ordnern, Apps stehen dann ohne Namen da.": "Names under the actions at the bottom of the shelf. “Folders only” shows them only for pinned folders; apps appear without a name.",
         "Ersetzen": "Replace",
         "Ordner unten anheften": "Pin folder at the bottom",
         "Bis zu fünf Aktionen stehen unten in der Ablage. Etwas darauf ziehen führt sie aus, ein Klick wendet sie auf die ausgewählten Objekte an. Ordner nehmen Dateien auf (mit gedrückter Wahltaste als Kopie), ihr Inhalt wird nicht angezeigt. Einen Ordner oder eine App heftest du auch an, indem du sie auf „Anheften“ in der Ablage ziehst; sind alle fünf Plätze belegt, halte sie kurz über einen angehefteten Ordner, dann ersetzt sie ihn.": "Up to five actions sit at the bottom of the shelf. Drag something onto one to run it, or click it to apply it to the selected items. Folders take in files (hold Option to copy); their contents aren't shown. You can also pin a folder or app by dragging it onto “Pin” in the shelf; if all five slots are taken, hold it over a pinned folder for a moment to replace it.",

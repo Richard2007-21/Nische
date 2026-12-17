@@ -660,7 +660,8 @@ private struct AktionKachel: View {
     private var nameSichtbar: Bool {
         switch namen {
         case "keine": return false
-        case "ordner": return aktion.art == .ordner || aktion.art == .app
+        // Wirklich nur Ordner: Apps (z. B. Photoshop) nur als Symbol (Richard 17.12.2026)
+        case "ordner": return aktion.art == .ordner
         default: return true
         }
     }
