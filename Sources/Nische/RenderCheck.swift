@@ -334,6 +334,42 @@ enum RenderCheck {
         shot("s4-stoppuhr-angehalten", StoppuhrSeite(model: model, notch: notch), 345, notch.height + 143)
         shot("s5-stoppuhr-halb", HalbStoppuhr(aussen: .leading, ecke: 30).padding(14), 172, notch.height + 143)
         uhr.zuruecksetzen()
+        // Knöpfe in allen Einstellungen (Richard 19.12.2026: Abstände überall gleich): Pomodoro und Stoppuhr an/aus
+        let stoppAlt = d.object(forKey: Pref.stoppuhrAn)
+        let h = notch.height + 143
+        for (pomo, stopp) in [(true, true), (true, false), (false, true), (false, false)] {
+            d.set(pomo, forKey: Pref.pomodoroAn); d.set(stopp, forKey: Pref.stoppuhrAn)
+            let k = "m-\(pomo ? "p" : "o")\(stopp ? "s" : "o")"
+            if model.stoppuhrModus { model.stoppuhrWechseln() }
+            if model.pomodoroModus { model.timerModusWechseln() }
+            shot("\(k)-1-stellen-timer", TimerStellenView(model: model, notch: notch), 345, h)
+            if pomo {
+                model.timerModusWechseln()
+                shot("\(k)-2-stellen-pomodoro", TimerStellenView(model: model, notch: notch, pomodoro: true), 345, h)
+                model.timerModusWechseln()
+            }
+            t.starten(25 * 60)
+            shot("\(k)-3-lauf", TimerLaufView(notch: notch, model: model), 345, h)
+            t.starten(60 * 60)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            shot("\(k)-4-lauf-stunde", TimerLaufView(notch: notch, model: model), 345, h)
+            t.abbrechen()
+            if stopp {
+                model.stoppuhrWechseln()
+                shot("\(k)-5-stoppuhr", StoppuhrSeite(model: model, notch: notch), 345, h)
+                model.stoppuhrWechseln()
+            }
+        }
+        // Pomodoro wartet auf „weiter“ (Richard 19.12.2026): offen und klein
+        d.set(true, forKey: Pref.pomodoroAn); d.set(true, forKey: Pref.stoppuhrAn)
+        t.starten(25 * 60, pomodoro: true)
+        t.probePhase(pause: true, wartet: true)
+        shot("w1-wartet-pause-offen", TimerLaufView(notch: notch, model: model), 345, h)
+        shot("w2-wartet-pause-klein", TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing), notch.width + 2 * NotchModel.timerAlarmWing, notch.height)
+        t.probePhase(pause: false, wartet: true)
+        shot("w3-wartet-sitzung-klein", TimerAlarmView(notch: notch, wing: NotchModel.timerAlarmWing), notch.width + 2 * NotchModel.timerAlarmWing, notch.height)
+        t.abbrechen()
+        if let a = stoppAlt { d.set(a, forKey: Pref.stoppuhrAn) } else { d.removeObject(forKey: Pref.stoppuhrAn) }
         if let a = alt.0 { d.set(a, forKey: Pref.timerLetzteDauer) } else { d.removeObject(forKey: Pref.timerLetzteDauer) }
         if let a = alt.1 { d.set(a, forKey: Pref.pomodoroAn) } else { d.removeObject(forKey: Pref.pomodoroAn) }
     }
@@ -342,6 +378,41 @@ enum RenderCheck {
     /// großer Ring mit Stopp und Abzeichen; oben ohne erkannte Website
     static func downloads(outDir: String) {
         Pref.registerDefaults()
+        // Restzeit (Richard 19.12.2026): ein Download groß, zwei als Liste, klein mit und ohne Minuten
+        do {
+            let notch = CGSize(width: 185, height: 32)
+            func shot<V: View>(_ name: String, _ v: V, _ w: CGFloat, _ h: CGFloat) {
+                let r = ImageRenderer(content: v.frame(width: w, height: h).background(Color.black).environment(\.colorScheme, .dark))
+                r.scale = 2
+                if let img = r.nsImage, let tiff = img.tiffRepresentation,
+                   let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    try? data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+                }
+            }
+            func eintrag(_ name: String, _ geladen: Int64, _ gesamt: Int64, _ tempo: Double, _ rest: String, _ kurz: String = "") -> DownloadWaechter.Eintrag {
+                var e = DownloadWaechter.Eintrag(id: UUID(), name: name)
+                e.geladen = geladen; e.gesamt = gesamt; e.anteil = Double(geladen) / Double(max(1, gesamt)); e.tempo = tempo
+                e.restText = rest; e.restKurz = kurz; e.abbrechbar = true
+                return e
+            }
+            let dl = DownloadWaechter.shared
+            let a = eintrag("Unconfirmed 189769", 1_160_000_000, 6_830_000_000, 2_600_000, L("noch %@ Min", 36), L("%@ Min", 36))
+            let b = eintrag("Unconfirmed 250243", 67_000_000, 6_890_000_000, 900_000, L("noch %@ Std %@ Min", 2, 5), L("%@ Std %@ Min", 2, 5))
+            let c = eintrag("Film.mkv", 300_000_000, 6_890_000_000, 0, "")
+            dl.fuerRender([a])
+            shot("r1-einer", DownloadSeite(notch: notch), 345, notch.height + 143)
+            dl.fuerRender([b])
+            shot("r1b-einer-stunden", DownloadSeite(notch: notch), 345, notch.height + 143)
+            dl.fuerRender([a, b, c])
+            shot("r2-liste", DownloadSeite(notch: notch), 345, notch.height + 143)
+            dl.fuerRender([a], klein: "36m")
+            shot("r3-klein-minuten", DownloadCompactView(notch: notch, wing: 44), notch.width + 88, notch.height)
+            dl.fuerRender([b], klein: "2h 05m")
+            shot("r4-klein-stunden", DownloadCompactView(notch: notch, wing: 60), notch.width + 120, notch.height)
+            dl.fuerRender([a])
+            shot("r5-klein-ohne", DownloadCompactView(notch: notch, wing: 37), notch.width + 74, notch.height)
+            dl.fuerRender([])
+        }
         let quellen: [DownloadQuelle?] = [nil] + DownloadQuelle.allCases
         let wahl = Pref.string(Pref.downloadFarbe)
         let bild = VStack(alignment: .leading, spacing: 10) {

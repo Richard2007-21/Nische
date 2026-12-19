@@ -31,6 +31,12 @@ final class DownloadWaechter: ObservableObject {
         var abbrechbar = false
         /// Bytes je Sekunde (geglättet)
         var tempo: Double = 0
+        /// Restzeit, wie sie dasteht („noch 36 Min“), ruhig gerechnet (Restzeit.swift); leer: keine ehrliche Angabe
+        var restText = ""
+        /// Dasselbe ohne „noch“ („36 Min“), wo es eng ist
+        var restKurz = ""
+        /// Gezeigte Restzeit in Sekunden (nil: keine Angabe), für die kleine Anzeige
+        var rest: TimeInterval?
         var fertigUm: Date?
         var fertig: Bool { fertigUm != nil }
         /// Website, von der geladen wird (für die Farbe), nil = unbekannt
@@ -49,7 +55,11 @@ final class DownloadWaechter: ObservableObject {
 
     private var abos: [Any] = []
     private var laufend: [UUID: Progress] = [:]
-    private var zuletzt: [UUID: (Date, Int64)] = [:]
+    /// Restzeit und Tempo je Download, ruhig gerechnet (Restzeit.swift)
+    private var schaetzer: [UUID: Restzeit] = [:]
+    private var kleinStand = RestKlein(), gesamtStand = RestGesamt()
+    /// Restzeit für die kleine Notch („36m“), nur mit der Einstellung und ab 2 Minuten; für alle laufenden zusammen
+    @Published private(set) var kleinRest: String?
     private var takt: Timer?
     /// Zählt die Takte: die Herkunft wird nur jede Sekunde neu gelesen, solange sie unbekannt ist
     private var takte = 0
@@ -148,9 +158,15 @@ final class DownloadWaechter: ObservableObject {
         let browserDatei = url.map { Self.browserEndungen.contains($0.pathExtension.lowercased()) } ?? false
         guard op == .downloading || (op == nil && browserDatei) else { return }
         // Dieselbe Datei neu gemeldet (Chrome meldet nach dem Umbenennen neu): den alten Eintrag ersetzen
-        if let url, let alt = eintraege.first(where: { $0.datei == url && !$0.fertig }) { entfernen(alt.id) }
+        // Die Messung der Restzeit geht dabei mit: Der Zähler läuft ja weiter (läuft er zurück, beginnt sie von selbst neu)
+        var uebernommen: Restzeit?
+        if let url, let alt = eintraege.first(where: { $0.datei == url && !$0.fertig }) {
+            uebernommen = schaetzer[alt.id]
+            entfernen(alt.id)
+        }
         let id = UUID()
         laufend[id] = p
+        schaetzer[id] = uebernommen
         objc_setAssociatedObject(p, &Self.schluessel, id, .OBJC_ASSOCIATION_RETAIN)
         var e = Eintrag(id: id, name: Self.anzeigeName(url), datei: url)
         lesen(p, in: &e)
@@ -168,9 +184,10 @@ final class DownloadWaechter: ObservableObject {
         guard let id = objc_getAssociatedObject(p, &Self.schluessel) as? UUID,
               let i = eintraege.firstIndex(where: { $0.id == id }) else { return }
         laufend[id] = nil
-        zuletzt[id] = nil
+        schaetzer[id] = nil
         var e = eintraege[i]
         lesen(p, in: &e)
+        e.rest = nil; e.restText = ""; e.restKurz = ""; e.tempo = 0
         // Fertig, wenn alles geladen ist oder die fertige Datei (ohne Endung des Browsers) jetzt da liegt.
         // Abgebrochen oder umbenannt (Chrome meldet die Datei dann neu): still entfernen.
         let fertigeDatei = e.datei.map { u -> URL in
@@ -196,13 +213,15 @@ final class DownloadWaechter: ObservableObject {
             Probe.log("Download weg: \(e.name) abgebrochen=\(p.isCancelled)")
             eintraege.remove(at: i)
         }
+        kleinSetzen(eintraege)
         kennungSetzen()
     }
 
     private func entfernen(_ id: UUID) {
         laufend[id] = nil
-        zuletzt[id] = nil
+        schaetzer[id] = nil
         eintraege.removeAll { $0.id == id }
+        kleinSetzen(eintraege)
         kennungSetzen()
     }
 
@@ -228,29 +247,53 @@ final class DownloadWaechter: ObservableObject {
     private func ticken() {
         guard !laufend.isEmpty else { takt?.invalidate(); takt = nil; return }
         var neu = eintraege
-        let jetzt = Date()
+        // Gleichmäßig laufende Uhr (die Wanduhr kann springen)
+        let jetzt = ProcessInfo.processInfo.systemUptime
         takte += 1
         for i in neu.indices {
             guard let p = laufend[neu[i].id] else { continue }
             lesen(p, in: &neu[i])
             if neu[i].quelle == nil, takte % 10 == 0, let u = neu[i].datei { neu[i].quelle = DownloadQuelle.von(u) }
-            // Tempo über die letzte halbe Sekunde, geglättet
-            if let (t, b) = zuletzt[neu[i].id] {
-                let dt = jetzt.timeIntervalSince(t)
-                if dt >= 0.5 {
-                    let v = Double(max(0, neu[i].geladen - b)) / dt
-                    neu[i].tempo = neu[i].tempo == 0 ? v : neu[i].tempo * 0.6 + v * 0.4
-                    zuletzt[neu[i].id] = (jetzt, neu[i].geladen)
-                }
+            // Restzeit und Tempo: gemessen wird nur, wenn sich der Zähler bewegt (Browser melden in Schüben; das
+            // frühere feste Fenster von einer halben Sekunde zählte mal einen Schub, mal zwei, das Tempo sprang)
+            var r = schaetzer[neu[i].id] ?? Restzeit()
+            r.messen(t: jetzt, geladen: Double(neu[i].geladen), gesamt: neu[i].unbestimmt ? 0 : Double(neu[i].gesamt))
+            schaetzer[neu[i].id] = r
+            // Auf drei Stellen: sonst gälte jede Winzigkeit als Änderung und die Seite zeichnete zehnmal je Sekunde neu
+            neu[i].tempo = Self.gerundet(r.tempo(t: jetzt))
+            if let s = r.sekunden {
+                let a = Restzeit.text(s)
+                neu[i].rest = a.wert; neu[i].restText = a.text; neu[i].restKurz = a.kurz
             } else {
-                zuletzt[neu[i].id] = (jetzt, neu[i].geladen)
+                neu[i].rest = nil; neu[i].restText = ""; neu[i].restKurz = ""
             }
         }
         if neu != eintraege { eintraege = neu }
+        kleinSetzen(neu)
     }
 
+    /// Auf drei geltende Stellen (für das angezeigte Tempo)
+    private static func gerundet(_ x: Double) -> Double {
+        guard x > 0, x.isFinite else { return 0 }
+        let stufe = pow(10, floor(log10(x)) - 2)
+        return (x / stufe).rounded() * stufe
+    }
+
+    /// Restzeit der kleinen Notch neu bestimmen: für alle laufenden zusammen, mit eigener Schwelle (RestKlein)
+    private func kleinSetzen(_ l: [Eintrag]) {
+        let g = gesamtStand.wert(l.filter { !$0.fertig }.compactMap { schaetzer[$0.id] })
+        let k = kleinStand.text(g)
+        let neu = !k.isEmpty && Pref.bool(Pref.downloadRestzeit) && Pref.bool(Pref.downloadRestKlein) ? k : nil
+        if neu != kleinRest { kleinRest = neu; kennungSetzen() }
+    }
+
+    /// Nur für RenderCheck: feste Einträge und Restzeit der kleinen Notch
+    func fuerRender(_ l: [Eintrag], klein: String? = nil) { eintraege = l; kleinRest = klein }
+
     private func kennungSetzen() {
-        let k = (zeigen ? "z|" : "-|") + eintraege.map { $0.id.uuidString.prefix(8) + ($0.fertig ? "f" : "l") }.joined(separator: ",")
+        // Auch die Breite der kleinen Restzeit zählt: Mit ihr wird die Notch breiter („36m“ bzw. „1h 05m“)
+        let klein = kleinRest.map { $0.count > 3 ? "2" : "1" } ?? "0"
+        let k = (zeigen ? "z|" : "-|") + eintraege.map { $0.id.uuidString.prefix(8) + ($0.fertig ? "f" : "l") }.joined(separator: ",") + "|k" + klein
         if k != kennung { kennung = k }
     }
 
@@ -286,9 +329,38 @@ final class DownloadWaechter: ObservableObject {
     /// „12,3 MB von 45 MB · 2,1 MB/s“, fertig: „Fertig · 45 MB“
     static func zeile(_ e: Eintrag) -> String {
         if e.fertig { return e.gesamt > 0 ? "Fertig · \(groesse(e.gesamt))" : L("Fertig") }
-        var s = e.gesamt > 0 ? L("%@ von %@", groesse(e.geladen), groesse(e.gesamt)) : (e.geladen > 0 ? groesse(e.geladen) : L("Lädt …"))
+        // Gleiche Einheit nur einmal („1,16 von 6,83 GB“): kürzer, in der großen Ansicht war die Zeile sonst abgeschnitten
+        var s = e.gesamt > 0 ? L("%@ von %@", ohneGleicheEinheit(groesse(e.geladen), groesse(e.gesamt)), groesse(e.gesamt))
+            : (e.geladen > 0 ? groesse(e.geladen) : L("Lädt …"))
         if e.tempo > 1024 { s += " · \(groesse(Int64(e.tempo)))/s" }
         return s
+    }
+
+    /// Gilt die Restzeit für diesen Eintrag (Einstellung an, läuft, es gibt eine ehrliche Angabe)?
+    static func mitRest(_ e: Eintrag) -> Bool {
+        !e.fertig && !e.restText.isEmpty && e.gesamt > 0 && Pref.bool(Pref.downloadRestzeit)
+    }
+
+    /// Dieselbe Zeile mit Restzeit, von lang nach kurz; gezeigt wird die längste, die in die Breite passt:
+    /// „1,16 von 6,83 GB · 2,6 MB/s · noch 36 Min“, „1,16 von 6,83 GB · noch 36 Min“,
+    /// „1,16 von 6,83 GB · 36 Min“, „noch 36 Min“.
+    /// Ohne Restzeit (Einstellung aus, fertig, steht, Größe unbekannt) nur die gewohnte Zeile.
+    static func zeilen(_ e: Eintrag) -> [String] {
+        guard mitRest(e) else { return [zeile(e)] }
+        let groessen = L("%@ von %@", ohneGleicheEinheit(groesse(e.geladen), groesse(e.gesamt)), groesse(e.gesamt))
+        var l: [String] = []
+        if e.tempo > 1024 { l.append("\(groessen) · \(groesse(Int64(e.tempo)))/s · \(e.restText)") }
+        l.append("\(groessen) · \(e.restText)")
+        if !e.restKurz.isEmpty, e.restKurz != e.restText { l.append("\(groessen) · \(e.restKurz)") }
+        return l + [e.restText]
+    }
+
+    /// „1,16 GB“ neben „6,83 GB“ → „1,16“ (die Einheit steht dann nur einmal: „1,16 von 6,83 GB“)
+    static func ohneGleicheEinheit(_ a: String, _ b: String) -> String {
+        let trenner = CharacterSet.whitespaces
+        guard let ia = a.rangeOfCharacter(from: trenner, options: .backwards), let ib = b.rangeOfCharacter(from: trenner, options: .backwards),
+              a[ia.upperBound...] == b[ib.upperBound...] else { return a }
+        return String(a[..<ia.lowerBound])
     }
 
     /// Symbol der Dateiart (nach der Endung des fertigen Namens)
@@ -398,9 +470,11 @@ struct DownloadCompactView: View {
     var body: some View {
         let farbe = downloadStil(farbwahl, nachQuelle ? dl.gesamtQuelle : nil)
         let partner = punkte != nil || media != nil
+        // Restzeit in der kleinen Notch (Einstellung, ab 2 Minuten): rechts die Minuten, der Ring rückt nach links
+        let rest = partner ? nil : dl.kleinRest
         HStack(spacing: 0) {
             Group {
-                if partner {
+                if partner || rest != nil {
                     ring.transition(.unscharfBlenden)
                 } else {
                     Image(systemName: "arrow.down.circle.fill")
@@ -418,6 +492,15 @@ struct DownloadCompactView: View {
                     KIPartner(lauf: punkte, agents: agents).transition(.unscharfBlenden)
                 } else if let media {
                     CoverKlein(media: media).transition(.unscharfBlenden)
+                } else if let rest {
+                    Text(rest)
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(farbe)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.snappy(duration: 0.3), value: rest)
+                        .transition(.unscharfBlenden)
                 } else {
                     ring.transition(.unscharfBlenden)
                 }
@@ -486,9 +569,11 @@ private struct DownloadZeile: View {
     @State private var ueber = false
     @AppStorage(Pref.downloadFarbe) private var farbwahl = "weiss"
     @AppStorage(Pref.downloadQuelleFarbe) private var nachQuelle = true
+    @AppStorage(Pref.downloadRestzeit) private var restzeit = true
 
     var body: some View {
         let bild: CGFloat = gross ? 46 : 32
+        let mitRest = restzeit && DownloadWaechter.mitRest(e)
         HStack(spacing: gross ? 12 : 10) {
             DownloadBild(e: e, groesse: bild)
                 .overlay(alignment: .bottomTrailing) {
@@ -502,21 +587,44 @@ private struct DownloadZeile: View {
                         .offset(x: 3, y: 3)
                 }
             VStack(alignment: .leading, spacing: gross ? 2 : 1) {
-                Text(gross ? L("Download") : e.name)
-                    .font(.system(size: gross ? 15 : 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(gross ? e.name : DownloadWaechter.zeile(e))
-                    .font(.system(size: gross ? 13 : 11.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Palette.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
                 if gross {
+                    // Ein Download groß: die Restzeit steht gleich neben „Download“, darunter Name, Größe und Tempo
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(L("Download"))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .fixedSize()
+                        if mitRest {
+                            Text(e.restText)
+                                .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(downloadStil(farbwahl, nachQuelle ? e.quelle : nil).opacity(0.75))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(.snappy(duration: 0.3), value: e.restText)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.25), value: mitRest)
+                    Text(e.name)
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Palette.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Text(DownloadWaechter.zeile(e))
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(Palette.tertiary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                } else {
+                    Text(e.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    DownloadInfoZeile(e: e)
+                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Palette.secondary)
                 }
             }
             Spacer(minLength: 6)
@@ -538,6 +646,23 @@ private struct DownloadZeile: View {
         .onHover { ueber = $0 }
         .onTapGesture(count: 2) { DownloadWaechter.shared.oeffnen(e) }
         .onTapGesture { DownloadWaechter.shared.imFinder(e) }
+    }
+}
+
+/// Größe, Tempo und Restzeit in einer Zeile: die längste Fassung, die in die Breite passt
+struct DownloadInfoZeile: View {
+    let e: DownloadWaechter.Eintrag
+    @AppStorage(Pref.downloadRestzeit) private var restzeit = true
+
+    var body: some View {
+        let l = DownloadWaechter.zeilen(e)
+        if l.count == 1 {
+            Text(l[0]).lineLimit(1).truncationMode(.middle)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach(l.indices, id: \.self) { i in Text(l[i]).lineLimit(1) }
+            }
+        }
     }
 }
 

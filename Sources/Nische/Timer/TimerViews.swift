@@ -67,20 +67,23 @@ struct TimerStellenView: View {
                     .onChange(of: g.frame(in: .global)) { _, r in LinealWisch.rahmen[pomodoro] = r }
             }
             .frame(height: 56)
-            HStack(alignment: .center) {
+            // Alle Knöpfe einer Reihe: gleich hoch, überall derselbe Abstand (Richard 19.12.2026)
+            HStack(alignment: .center, spacing: TimerModusKnoepfe.abstand) {
                 Button { timer.starten(gerastert, pomodoro: pomodoro); Haptics.tap() } label: {
-                    Text(pomodoro ? L("Pomodoro starten") : L("Timer starten"))
-                        .font(.system(size: 13, weight: .semibold))
+                    // Nur „Starten“ (Richards Wahl 19.12.2026, vorher „Timer starten“ / „Pomodoro starten“): mehr Luft
+                    // für die Zeit, und die runden Knöpfe daneben bleiben beim Wechseln an ihrer Stelle
+                    Text(L("Starten"))
                         .foregroundStyle(timerOrange)
-                        .fixedSize()
-                        .padding(.horizontal, 12).frame(height: 30)
-                        .background(Capsule().fill(timerOrange.opacity(0.22)))
+                    .font(.system(size: 13, weight: .semibold))
+                    .fixedSize()
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .background(Capsule().fill(timerOrange.opacity(0.22)))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .opacity(gerastert >= 15 ? 1 : 0.4)
                 .disabled(gerastert < 15)
                 TimerModusKnoepfe(model: model, groesse: 30)
-                    .padding(.leading, 8)
                 Spacer(minLength: 0)
                 Text(NischeTimer.text(gerastert))
                     .font(.system(size: 34, weight: .light).monospacedDigit())
@@ -327,26 +330,37 @@ struct TimerLaufView: View {
     @Environment(\.notchActive) private var aktiv
 
     var body: some View {
+        // Stehen die runden Knöpfe für Pomodoro oder Stoppuhr daneben, sind alle vier gleich groß und haben
+        // denselben Abstand (Richard 19.12.2026: 46 neben 36 mit 10 und 8 Abstand sah versetzt aus)
+        let mitModus = model.map { $0.timerUndPomodoro || $0.stoppuhrMoeglich } ?? false
+        let d: CGFloat = mitModus ? 40 : 46
+        // Pomodoro wartet auf „weiter“: der Knopf dafür leuchtet voll
+        let wartet = timer.pomodoroWartet
         HStack(alignment: .center, spacing: 0) {
-            HStack(spacing: 10) {
-                Knopf(symbol: timer.pausiert ? "play.fill" : "pause.fill", grund: timer.farbe.opacity(0.25), farbe: timer.farbe) {
+            HStack(spacing: mitModus ? TimerModusKnoepfe.abstand : 10) {
+                Knopf(symbol: timer.pausiert ? "play.fill" : "pause.fill", grund: wartet ? timer.farbe : timer.farbe.opacity(0.25),
+                      farbe: wartet ? .black : timer.farbe, groesse: d) {
                     timer.pausiert ? timer.fortsetzen() : timer.pause(); Haptics.tap()
                 }
-                Knopf(symbol: "xmark", grund: Color.white.opacity(0.16), farbe: .white) {
+                Knopf(symbol: "xmark", grund: Color.white.opacity(0.16), farbe: .white, groesse: d) {
                     timer.abbrechen(); Haptics.tap()
                 }
-                if let model { TimerModusKnoepfe(model: model, groesse: 36) }
+                if let model { TimerModusKnoepfe(model: model, groesse: d) }
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: -3) {
                 Text(titel)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(timer.farbe)
+                    .lineLimit(1)
+                    .fixedSize()
                     .contentTransition(.opacity)
                 Bildtakt(intervall: 0.25, pausiert: !aktiv || timer.pausiert) { ctx in
                     Text(timer.restText(ctx.date))
                         .font(.system(size: 40, weight: .light).monospacedDigit())
-                        .foregroundStyle(timer.farbe.opacity(timer.pausiert ? 0.6 : 1))
+                        .foregroundStyle(timer.farbe.opacity(timer.pausiert && !wartet ? 0.6 : 1))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
             }
         }
@@ -365,14 +379,15 @@ struct TimerLaufView: View {
         let symbol: String
         let grund: Color
         let farbe: Color
+        var groesse: CGFloat = 46
         let aktion: () -> Void
         @State private var hover = false
         var body: some View {
             Button(action: aktion) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: groesse * 0.37, weight: .bold))
                     .foregroundStyle(farbe)
-                    .frame(width: 46, height: 46)
+                    .frame(width: groesse, height: groesse)
                     .background(Circle().fill(grund).brightness(hover ? 0.08 : 0))
                     .contentShape(Circle())
             }
@@ -540,12 +555,19 @@ struct TimerRing: View {
 
 /// Timer abgelaufen: links groß „Timer“, rechts Neustart und X
 struct TimerAlarmView: View {
+    @ObservedObject var timer = NischeTimer.shared
     let notch: CGSize
     let wing: CGFloat
 
+    /// Wartet ein Pomodoro auf „weiter“, steht links, was als Nächstes kommt, und rechts statt Neustart ▶
+    private var titel: String {
+        guard timer.pomodoroWartet, let p = timer.pomodoro else { return L("Timer") }
+        return p.pause ? L("Pause") : L("Sitzung %@", p.sitzung)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            Text(L("Timer"))
+            Text(titel)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(timerOrange)
                 .lineLimit(1)
@@ -554,7 +576,7 @@ struct TimerAlarmView: View {
                 .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
-                knopf("arrow.clockwise", farbe: timerOrange, grund: timerOrange.opacity(0.3)) { NischeTimer.shared.neuStarten() }
+                knopf(timer.pomodoroWartet ? "play.fill" : "arrow.clockwise", farbe: timerOrange, grund: timerOrange.opacity(0.3)) { NischeTimer.shared.neuStarten() }
                 knopf("xmark", farbe: .white, grund: Color.white.opacity(0.2)) { NischeTimer.shared.klingelnBeenden() }
             }
             .padding(.trailing, 7)

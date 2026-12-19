@@ -191,9 +191,11 @@ struct UhrKnopf: View {
 struct TimerModusKnoepfe: View {
     @ObservedObject var model: NotchModel
     var groesse: CGFloat = 30
+    /// Abstand zwischen allen Knöpfen der Timer-Seiten (Richard 19.12.2026: überall derselbe)
+    static let abstand: CGFloat = 8
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Self.abstand) {
             if model.timerUndPomodoro {
                 let an = model.pomodoroModus && !model.stoppuhrModus
                 ModusKnopf(symbol: "repeat", an: an, groesse: groesse, hilfe: an ? L("Zurück zum Timer") : L("Zum Pomodoro")) {

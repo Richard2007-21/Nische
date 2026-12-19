@@ -605,7 +605,11 @@ final class NotchModel: ObservableObject {
         return !aus("ai")
     }
     /// Download: links Symbol, rechts Ring (so breit wie die Musik-Anzeige)
-    var downloadWing: CGFloat { partnerWing }
+    /// Mit Restzeit (Einstellung, ab 2 Minuten): links der Ring, rechts „36m“ bzw. „1h 05m“, so breit wie beim Timer
+    var downloadWing: CGFloat {
+        if kleinPartner == .keiner, let t = DownloadWaechter.shared.kleinRest { return max(partnerWing, t.count > 3 ? 60 : 44) }
+        return partnerWing
+    }
     /// Ablage: links Vorschau, rechts Anzahl oder Ring (so breit wie die Musik-Anzeige)
     var ablageWing: CGFloat { mediaWing }
     /// Abgelaufener Timer: links „Timer“, rechts zwei runde Knöpfe

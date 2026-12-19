@@ -1217,6 +1217,7 @@ private struct TimerPane: View {
     @AppStorage(Pref.timerWiederholen) var wiederholen = true
     @AppStorage(Pref.timerKlingelDauer) var klingelDauer = 30.0
     @AppStorage(Pref.pomodoroAn) var pomodoro = false
+    @AppStorage(Pref.pomodoroAutomatisch) var pomodoroAuto = false
     @AppStorage(Pref.stoppuhrAn) var stoppuhr = true
     @AppStorage(Pref.stoppuhrRunden) var stoppuhrRunden = false
     @AppStorage(Pref.timerNurMinuten) var timerMinuten = false
@@ -1255,10 +1256,13 @@ private struct TimerPane: View {
                     ToggleRow(L("Nur Minuten"), info: L("In der kleinen Notch steht die Restzeit von Timer und Pomodoro ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m. Geöffnet siehst du weiter die Sekunden."), isOn: $timerMinuten)
                 }
                 SettingsSection(L("Pomodoro")) {
-                    ToggleRow(L("Pomodoro-Timer"), info: L("Pomodoro teilt sich die Seite mit dem Timer: Der runde Knopf neben „Timer starten“ wechselt hin, derselbe Knopf in Orange wieder zurück. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung beginnt von selbst die Pause, danach die nächste Sitzung, jeweils mit einem kurzen Ton. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
+                    ToggleRow(L("Pomodoro-Timer"), info: L("Pomodoro teilt sich die Seite mit dem Timer: Der runde Knopf neben „Starten“ wechselt hin, derselbe Knopf in Orange wieder zurück. Das Lineal stellt die Arbeitszeit, Pause und Sitzungen stehen links und rechts neben der Kamera. Nach jeder Sitzung und jeder Pause klingelt es, bis du weiter drückst; erst dann beginnt die Pause bzw. die nächste Sitzung. Nach der letzten Sitzung klingelt es wie beim normalen Timer."), isOn: $pomodoro)
+                    if pomodoro {
+                        ToggleRow(L("Automatisch weiter"), info: L("Pause und nächste Sitzung beginnen von selbst, jeweils mit einem kurzen Ton. Aus: Es klingelt, bis du weiter drückst (▶ in der Notch); X stellt nur den Ton ab, die nächste Phase wartet weiter. Ist niemand da, hört das Klingeln nach 10 Minuten auf."), isOn: $pomodoroAuto)
+                    }
                 }
                 SettingsSection(L("Stoppuhr")) {
-                    ToggleRow(L("Stoppuhr"), info: L("Ein runder Knopf mit Stoppuhr neben „Timer starten“ öffnet eine Stoppuhr wie in der Uhr-App: rechts Start und Stopp, links Zurück. Läuft sie, steht sie klein in der Notch. Aus: Knopf und Stoppuhr sind weg."), isOn: $stoppuhr)
+                    ToggleRow(L("Stoppuhr"), info: L("Ein runder Knopf mit Stoppuhr neben „Starten“ öffnet eine Stoppuhr wie in der Uhr-App: rechts Start und Stopp, links Zurück. Läuft sie, steht sie klein in der Notch. Aus: Knopf und Stoppuhr sind weg."), isOn: $stoppuhr)
                     if stoppuhr {
                         ToggleRow(L("Runden"), info: L("Beim Laufen heißt der linke Knopf „Runde“ und misst eine Runde, über den Knöpfen stehen die laufende und die letzte Runde. Angehalten setzt er wie gewohnt zurück."), isOn: $stoppuhrRunden)
                     }
@@ -1287,6 +1291,8 @@ private struct DownloadsPane: View {
     @AppStorage(Pref.downloadsAn) var enabled = true
     @AppStorage(Pref.downloadFarbe) var farbe = "weiss"
     @AppStorage(Pref.downloadQuelleFarbe) var nachQuelle = true
+    @AppStorage(Pref.downloadRestzeit) var restzeit = true
+    @AppStorage(Pref.downloadRestKlein) var restKlein = false
     @State private var ordner = DownloadWaechter.eigeneOrdner
 
     var body: some View {
@@ -1306,6 +1312,11 @@ private struct DownloadsPane: View {
                         Button(L("Auswählen …")) { waehlen() }
                     }
                     // Symbol und Ring in der Notch, in derselben Karte (Richard 14.12.2026)
+                    // Restzeit (Richard 19.12.2026): an als Vorgabe, klein in der Notch als Option
+                    ToggleRow(L("Restzeit"), info: L("Neben Größe und Tempo steht, wie lange der Download noch braucht. Die Angabe ist ruhig gerechnet: Sie springt nicht mit jeder Schwankung des Tempos, sondern zählt herunter und korrigiert sich erst, wenn sich das Tempo wirklich geändert hat. Steht der Download oder ist die Größe unbekannt, steht keine Zeit da."), isOn: $restzeit)
+                    if restzeit {
+                        ToggleRow(L("Restzeit in der kleinen Notch"), info: L("Braucht ein Download noch länger als 2 Minuten, stehen in der kleinen Notch rechts die Minuten (36m, ab einer Stunde 1h 05m) und links der Ring. Darunter bleibt es bei Symbol und Ring."), isOn: $restKlein)
+                    }
                     PickerRow(L("Farbe"), selection: $farbe, options: [("weiss", L("Weiß")), ("akzent", L("Akzentfarbe"))])
                     ToggleRow(L("Farbe der Website"), info: L("Lädst du etwas von TikTok, YouTube, Instagram, Spotify oder Apple Music, auch über Download-Seiten wie ssstik oder y2mate, färben sich Symbol und Ring in deren Farbe: TikTok türkis, YouTube rot, Instagram lila, Spotify grün, Apple Music weiß. Sonst gilt die Farbe darüber."), isOn: $nachQuelle)
                 }

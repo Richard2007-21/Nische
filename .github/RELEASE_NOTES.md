@@ -16,6 +16,9 @@ Beim ersten Start warnt macOS, weil die App nicht von Apple notarisiert ist: Mel
 * **Tastaturlicht** mit ⌘ und den Helligkeitstasten, mit eigener Anzeige in Weiß, Akzentfarbe oder Leuchten.
 * **Bild-Links werden Bilder:** gezogene oder eingesetzte Links auf Bilder landen als PNG/JPEG in der Ablage. Auch Aufnahmen und Dateien, die eine App erst beim Ablegen liefert, kommen jetzt an.
 * **Eigene Töne** für Sperren, Entsperren und Kalender sind jetzt in jeder Installation dabei.
+* **Restzeit bei Downloads:** Neben Größe und Tempo steht, wie lange es noch dauert. Die Angabe zählt ruhig herunter, statt mit jeder Schwankung zu springen. Auf Wunsch steht sie ab zwei Minuten auch in der kleinen Notch.
+* **Pomodoro wartet auf dich:** Nach jeder Sitzung und jeder Pause klingelt es, bis du weiter drückst. Wer das nicht möchte, schaltet „Automatisch weiter“ ein.
+* **Timer-Knöpfe** stehen gleichmäßig nebeneinander, gleich groß und mit gleichen Abständen.
 
 **Neu in 0.2**
 

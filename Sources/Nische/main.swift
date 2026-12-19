@@ -176,6 +176,35 @@ if let i = args.firstIndex(of: "--download-quelle") {
     }
     exit(0)
 }
+// Restzeit nachrechnen (nur lesen): Nische --restzeit-datei <CSV mit t,geladen,gesamt> … → jede Änderung der Anzeige
+// als „t <Sekunden der Anzeige> <Minuten der kleinen Notch>“ (zum Vergleich mit der Python-Vorlage)
+if let i = args.firstIndex(of: "--restzeit-datei") {
+    for p in args[(i + 1)...] {
+        guard let inhalt = try? String(contentsOfFile: p, encoding: .utf8) else { print("nicht lesbar: \(p)"); continue }
+        var r = Restzeit(), klein = RestKlein(), letzt = ""
+        for zeile in inhalt.split(separator: "\n") {
+            let f = zeile.split(separator: ",").compactMap { Double($0) }
+            guard f.count == 3 else { continue }
+            r.messen(t: f[0], geladen: f[1], gesamt: f[2])
+            var w = "-", m = "-"
+            if let s = r.sekunden {
+                w = Restzeit.text(s).wert.map { String(Int($0)) } ?? "tag"
+                if !klein.text(s).isEmpty, let x = Restzeit.text(s).wert { m = String(Int(x / 60 + 0.5)) }
+            } else { _ = klein.text(nil) }
+            let z = "\(w)\t\(m)"
+            if z != letzt { print(String(format: "%.1f", f[0]) + "\t" + z); letzt = z }
+        }
+    }
+    exit(0)
+}
+// Restzeit prüfen (nur rechnen): Nische --restzeit-test
+if args.contains("--restzeit-test") {
+    exit(MainActor.assumeIsolated { Pref.registerDefaults(); return RestzeitSelbsttest.pruefen() } ? 0 : 1)
+}
+// Pomodoro prüfen (stumm, mit Sekunden statt Minuten): Nische --timer-test
+if args.contains("--timer-test") {
+    exit(MainActor.assumeIsolated { TimerSelbsttest.lauf() } ? 0 : 1)
+}
 // Diktat-Modelle prüfen (nur lesen): Nische --diktat-liste → Katalog, Auswahl, die fünf in den Einstellungen
 if args.contains("--diktat-liste") {
     MainActor.assumeIsolated {

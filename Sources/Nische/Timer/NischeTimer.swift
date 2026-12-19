@@ -65,6 +65,11 @@ final class NischeTimer: ObservableObject {
     @Published private(set) var pomodoro: Pomodoro?
     /// Zuletzt gestarteter Pomodoro: Neustart in der Alarm-Anzeige beginnt ihn von vorn
     private(set) var letzterPomodoro: Pomodoro?
+    /// Pomodoro (Richard 19.12.2026): Eine Phase ist vorbei, die nächste (`pomodoro`) steht bereit und beginnt erst,
+    /// wenn man weiter drückt. Bis dahin klingelt es (`klingelt`), X stellt nur den Ton ab.
+    @Published private(set) var pomodoroWartet = false
+    /// So lange klingelt es beim Warten höchstens, falls niemand am Mac ist; die Phase wartet danach still weiter
+    static let warteKlingeln: TimeInterval = 600
     private var ablauf: DispatchWorkItem?
     private var klang: Timer?
 
@@ -101,7 +106,7 @@ final class NischeTimer: ObservableObject {
                                      pauseDauer: max(0, Pref.double(Pref.pomodoroPause))))
             return
         }
-        klingelnBeenden()
+        klingelnBeenden(); pomodoroWartet = false
         letzteDauer = sekunden
         entwurf = nil
         pomodoro = nil; letzterPomodoro = nil
@@ -109,7 +114,7 @@ final class NischeTimer: ObservableObject {
     }
 
     private func pomodoroStarten(_ p: Pomodoro) {
-        klingelnBeenden()
+        klingelnBeenden(); pomodoroWartet = false
         pomodoroArbeit = p.arbeit
         pomodoroEntwurf = nil
         var p = p; p.sitzung = 1; p.pause = false
@@ -119,10 +124,16 @@ final class NischeTimer: ObservableObject {
     }
 
     /// Nur für RenderCheck: Pomodoro in die Pause (bzw. Sitzung) setzen
-    func probePhase(pause: Bool) {
+    func probePhase(pause: Bool, wartet: Bool = false) {
         guard var p = pomodoro else { return }
         p.pause = pause; p.sitzung = 2; pomodoro = p
-        laufen(pause ? p.pauseDauer : p.arbeit)
+        if wartet {
+            dauer = pause ? p.pauseDauer : p.arbeit
+            zustand = .pausiert(rest: dauer); planen()
+            pomodoroWartet = true; klingelt = true
+        } else {
+            laufen(pause ? p.pauseDauer : p.arbeit)
+        }
     }
 
     private func laufen(_ sekunden: TimeInterval) {
@@ -139,11 +150,14 @@ final class NischeTimer: ObservableObject {
 
     func fortsetzen() {
         guard case .pausiert(let r) = zustand else { return }
+        // Wartete der Pomodoro auf „weiter“: Klingeln aus, die nächste Phase beginnt
+        if pomodoroWartet { klingelnBeenden(); pomodoroWartet = false }
         zustand = .laeuft(ende: Date().addingTimeInterval(r))
         planen(); merken()
     }
 
     func abbrechen() {
+        if pomodoroWartet { pomodoroWartet = false; klingelnBeenden() }
         zustand = .aus
         pomodoro = nil
         planen(); merken()
@@ -172,8 +186,12 @@ final class NischeTimer: ObservableObject {
             if p.sitzung > 0 {
                 pomodoro = p
                 Probe.log("timer: Pomodoro \(p.pause ? "Pause" : "Sitzung") \(p.sitzung)/\(p.von)")
-                if !Diktat.shared.aktiv { Self.klingeln() }
-                laufen(p.pause ? p.pauseDauer : p.arbeit)
+                if Pref.bool(Pref.pomodoroAutomatisch) {
+                    if !Diktat.shared.aktiv { Self.klingeln() }
+                    laufen(p.pause ? p.pauseDauer : p.arbeit)
+                } else {
+                    warten(p.pause ? p.pauseDauer : p.arbeit)
+                }
                 return
             }
             pomodoro = nil
@@ -198,6 +216,28 @@ final class NischeTimer: ObservableObject {
             MainActor.assumeIsolated {
                 if n >= mal { self?.klingelnBeenden() }
                 else if wiederholen, !Diktat.shared.aktiv { Self.klingeln(wiederholung: true) }
+            }
+        }
+    }
+
+    /// Pomodoro ohne „Automatisch weiter“ (Vorgabe, Richard 19.12.2026): Die nächste Phase steht mit voller Zeit
+    /// bereit (angehalten) und es klingelt, bis man weiter drückt. X oder Wegwischen stellt nur den Ton ab.
+    private func warten(_ sekunden: TimeInterval) {
+        stopKlang()
+        dauer = sekunden
+        zustand = .pausiert(rest: sekunden)
+        planen(); merken()
+        pomodoroWartet = true
+        klingelt = true
+        let stoppen = Pref.string(Pref.timerTon) == Self.tonStopp
+        if stoppen { wiedergabeStoppen() } else if !Diktat.shared.aktiv { Self.klingeln() }
+        var n = 0
+        let mal = Int(Self.warteKlingeln / 1.4)
+        klang = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] _ in
+            n += 1
+            MainActor.assumeIsolated {
+                if n >= mal { self?.klingelnBeenden() }
+                else if !stoppen, !Diktat.shared.aktiv { Self.klingeln(wiederholung: true) }
             }
         }
     }
@@ -259,6 +299,7 @@ final class NischeTimer: ObservableObject {
 
     /// Neustart in der Notch: dieselbe Dauer noch einmal
     func neuStarten() {
+        if pomodoroWartet { fortsetzen(); return }
         if let p = letzterPomodoro { pomodoroStarten(p); return }
         starten(dauer > 0 ? dauer : letzteDauer)
     }

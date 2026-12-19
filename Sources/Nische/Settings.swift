@@ -91,6 +91,10 @@ enum Pref {
     static let stoppuhrRunden = "stoppuhrRunden"
     /// Downloads aus dem Browser in der Notch (wie AirDrop beim iPhone, Downloads.swift)
     static let downloadsAn = "downloadsAn"
+    /// Restzeit beim Download zeigen („noch 36 Min“), Vorgabe an (Richard 19.12.2026)
+    static let downloadRestzeit = "downloadRestzeit"
+    /// Restzeit auch in der kleinen Notch, sobald mehr als 2 Minuten übrig sind (Vorgabe aus)
+    static let downloadRestKlein = "downloadRestKlein"
     /// Farbe von Download-Symbol und Ring: weiss (Vorgabe) oder akzent (Richard 14.12.2026)
     static let downloadFarbe = "downloadFarbe"
     /// Symbol und Ring in der Farbe der Website (TikTok, YouTube, Instagram, Spotify, Apple Music; Richard 17.12.2026)
@@ -114,6 +118,8 @@ enum Pref {
     /// Pomodoro (Richard 11.12.2026): Unter dem Lineal stehen dann Pause und Sitzungen. Das Lineal stellt die
     /// Arbeitszeit, danach folgt die Pause (Sekunden), so viele Runden wie Sitzungen.
     static let pomodoroAn = "pomodoroAn"
+    /// Pause und nächste Sitzung beginnen von selbst (Vorgabe aus: es klingelt, bis man weiter drückt)
+    static let pomodoroAutomatisch = "pomodoroAutomatisch"
     /// Restzeit nur in Minuten (15m, 1h 12m) statt mit Sekunden (Richard 14.12.2026); je Plugin: `PluginHost.nurMinutenSchluessel`
     static let timerNurMinuten = "timerNurMinuten"
     static let pomodoroNurMinuten = "pomodoroNurMinuten"
@@ -292,11 +298,14 @@ enum Pref {
             stoppuhrAn: true,
             stoppuhrRunden: false,
             downloadsAn: true,
+            downloadRestzeit: true,
+            downloadRestKlein: false,
             timerTon: L("Glass"),
             timerLautstaerke: 1.0,
             timerWiederholen: true,
             timerKlingelDauer: 30.0,
             pomodoroAn: false,
+            pomodoroAutomatisch: false,
             pomodoroPause: 300.0,
             pomodoroSitzungen: 4,
             nowPlayingColor: "artwork",

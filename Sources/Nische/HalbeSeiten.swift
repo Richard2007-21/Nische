@@ -328,10 +328,9 @@ private struct HalbDownload: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(DownloadWaechter.zeile(e))
+                DownloadInfoZeile(e: e)
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(Palette.secondary)
-                    .lineLimit(1)
             }
             Spacer(minLength: 0)
         }
