@@ -265,6 +265,11 @@ struct AnbieterSymbol: View {
         case .cursor: "cursor"
         case .copilot: "copilot"
         case .opencode: "opencode"
+        // Richard 20.12.2026: auch für diese ein Zeichen statt des Anfangsbuchstabens (Quelle: KI-Zeichen/QUELLE.md)
+        case .grok: "grok"
+        case .kiro: "kiro"
+        case .goose: "goose"
+        case .pi: "pi"
         default: nil
         }
     }
