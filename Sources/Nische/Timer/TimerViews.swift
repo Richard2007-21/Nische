@@ -22,7 +22,7 @@ struct TimerStellenView: View {
     let notch: CGSize
     /// Pomodoro (Richard 11.12.2026): Lineal für die Arbeitszeit, Pause und Sitzungen neben der Kamera.
     /// Wechselt, während die Ansicht stehen bleibt (Richard 20.12.2026): Lineal, Knöpfe und Zeit rühren sich dabei
-    /// nicht, nur Pause und Sitzungen blenden oben ein und der Knopf wird orange.
+    /// nicht, nur Pause und Sitzungen blenden oben ein und das Symbol im Knopf wechselt.
     let pomodoro: Bool
 
     @State private var wert: Double

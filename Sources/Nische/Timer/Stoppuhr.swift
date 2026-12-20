@@ -187,7 +187,7 @@ struct UhrKnopf: View {
 }
 
 /// Die runden Knöpfe neben dem Timer: Pomodoro (wenn an) und Stoppuhr (wenn an). Der Knopf der gerade gezeigten
-/// Uhr ist orange gefüllt und zeigt den Timer: Er führt zurück zum Timer.
+/// Uhr zeigt den Timer (in derselben Farbe wie sonst): Er führt zurück zum Timer.
 struct TimerModusKnoepfe: View {
     @ObservedObject var model: NotchModel
     var groesse: CGFloat = 30
@@ -212,7 +212,8 @@ struct TimerModusKnoepfe: View {
     }
 }
 
-/// Ein runder Knopf: aus grau mit eigenem Symbol, an orange gefüllt mit Timer-Symbol
+/// Ein runder Knopf, immer grau wie die anderen (Richard 20.12.2026: nicht orange): aus mit eigenem Symbol,
+/// an mit dem Timer-Symbol, das zurück zum Timer führt
 struct ModusKnopf: View {
     let symbol: String
     let an: Bool
@@ -226,9 +227,9 @@ struct ModusKnopf: View {
             Image(systemName: an ? "timer" : symbol)
                 .font(.system(size: groesse * 0.4, weight: .bold))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(an ? Color.black : Color.white.opacity(hover ? 0.95 : 0.75))
+                .foregroundStyle(Color.white.opacity(hover ? 0.95 : 0.75))
                 .frame(width: groesse, height: groesse)
-                .background(Circle().fill(an ? timerOrange : Color.white.opacity(hover ? 0.2 : 0.13)))
+                .background(Circle().fill(Color.white.opacity(hover ? 0.2 : 0.13)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
