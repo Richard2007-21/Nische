@@ -950,7 +950,7 @@ struct PunkteErklaerung {
     ]
 }
 
-private struct AIPane: View {
+struct AIPane: View {
     @AppStorage(Pref.aiEnabled) var enabled = true
     @AppStorage(Pref.aiNotifyDone) var done = true
     @AppStorage(Pref.aiNotifyWaiting) var waiting = true
@@ -1061,6 +1061,8 @@ private struct AIPane: View {
                     ToggleRow(L("Fertig"), isOn: $done)
                     ToggleRow(L("Fehler"), isOn: $error)
                 }
+                // Ganz unten: jede KI einzeln an, aus oder mit eigener Anzeige (Richard 20.12.2026)
+                KIEinzelnAbschnitt()
             }
         }
         // Vorschau in der Notch, solange diese Seite zu sehen ist; jede Änderung erscheint dort sofort
@@ -1072,7 +1074,11 @@ private struct AIPane: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             if (n.object as? NSWindow)?.title == "Nische" { vorschau(true) }
         }
-        .onChange(of: [links, rechts, farbe]) { _, _ in AppDelegate.shared?.model.update() }
+        .onChange(of: [links, rechts, farbe]) { _, _ in
+            // Die allgemeine Anzeige verstellt: Die Vorschau zeigt wieder sie, nicht mehr die zuletzt verstellte KI
+            AppDelegate.shared?.model.agents.einstellungGeaendert(zeigen: nil)
+            AppDelegate.shared?.model.update()
+        }
     }
 
     private func vorschau(_ an: Bool) {

@@ -567,7 +567,7 @@ final class NotchModel: ObservableObject {
     /// So lange nach dem Pausieren bleibt die Musik zu sehen (fest, die Einstellung „Ruhedauer“ ist weg, 14.12.2026)
     static let ruheDauer: TimeInterval = 3
     /// Steht die KI als zweite Anzeige daneben: so breit, dass ihre eingestellte Anzeige passt (KISlotArt.partner)
-    var kiPartnerWing: CGFloat { max(mediaWing, KISlot.breite(.partner, agents) + 13) }
+    var kiPartnerWing: CGFloat { max(mediaWing, KISlot.breite(agents.partnerArt, agents) + 13) }
     /// Doppelanzeige: mit KI so breit wie ihre Anzeige braucht, mit Musik wie die Musik-Anzeige
     var partnerWing: CGFloat { kleinPartner == .ki ? kiPartnerWing : mediaWing }
     /// Musik klein: arbeitet zugleich eine KI, steht rechts ihre Anzeige
@@ -616,7 +616,7 @@ final class NotchModel: ObservableObject {
     static let timerAlarmWing: CGFloat = 84
     /// KI-Anzeige: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
     var aiWing: CGFloat {
-        max(mediaWing, max(KISlot.breite(.links, agents), KISlot.breite(.rechts, agents)) + 13)
+        max(mediaWing, max(KISlot.breite(agents.links, agents), KISlot.breite(agents.rechts, agents)) + 13)
     }
     /// Termin: so breit, dass der breitere der beiden gewählten Inhalte passt (mindestens wie die Musik-Anzeige)
     var terminWing: CGFloat {

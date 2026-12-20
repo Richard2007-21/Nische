@@ -263,7 +263,7 @@ private struct HalbKI: View {
             .padding(.top, 12)
             Spacer(minLength: 0)
             if let limits {
-                let wahl = KISlotFarbe.links
+                let wahl = agents.farbe
                 HalbLimits(limits: limits, ton: wahl == .standard ? nil : wahl.ton(agents.leadAnbieter))
             }
         }

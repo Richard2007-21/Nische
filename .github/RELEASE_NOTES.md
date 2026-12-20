@@ -19,6 +19,8 @@ Beim ersten Start warnt macOS, weil die App nicht von Apple notarisiert ist: Mel
 * **Restzeit bei Downloads:** Neben Größe und Tempo steht, wie lange es noch dauert. Die Angabe zählt ruhig herunter, statt mit jeder Schwankung zu springen. Auf Wunsch steht sie ab zwei Minuten auch in der kleinen Notch.
 * **Pomodoro wartet auf dich:** Nach jeder Sitzung und jeder Pause klingelt es, bis du weiter drückst. Wer das nicht möchte, schaltet „Automatisch weiter“ ein.
 * **Timer-Knöpfe** stehen gleichmäßig nebeneinander, gleich groß und mit gleichen Abständen.
+* **Timer und Pomodoro** teilen sich die gestellte Zeit; beim Wechsel bleibt alles stehen, es kommen nur Pause und Sitzungen dazu.
+* **Einzelne KIs:** Jede KI lässt sich für sich einstellen: an, ganz ausgeblendet oder mit eigener Anzeige (Einstellungen → KI-Status, ganz unten).
 
 **Neu in 0.2**
 

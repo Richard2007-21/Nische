@@ -35,17 +35,44 @@ enum KISlotArt: String, CaseIterable {
 struct KIPartner: View {
     let lauf: PunkteLauf
     var agents: AgentMonitor?
-    // Nur zum Beobachten: Umstellen in den Einstellungen zeigt sich sofort
-    @AppStorage(Pref.aiLinks) private var links = KISlotArt.symbol.rawValue
-    @AppStorage(Pref.aiRechts) private var rechts = KISlotArt.punkte.rawValue
 
     var body: some View {
-        let art = KISlotArt.partner
-        if art == .punkte || agents == nil {
-            PunkteView(lauf: lauf, hoehe: 13)
-        } else if let agents {
-            KISlot(art: art, farbe: .rechts, agents: agents)
+        if let agents { Inhalt(lauf: lauf, agents: agents) } else { PunkteView(lauf: lauf, hoehe: 13) }
+    }
+
+    /// Beobachtet den Monitor selbst: Was dasteht, hängt an der KI, die vorn steht (ihre eigene Anzeige oder die
+    /// allgemeine, KIWahl), und die wechselt, ohne dass sich an der Ansicht außen etwas ändert
+    private struct Inhalt: View {
+        let lauf: PunkteLauf
+        @ObservedObject var agents: AgentMonitor
+        // Nur zum Beobachten: Umstellen in den Einstellungen zeigt sich sofort
+        @AppStorage(Pref.aiLinks) private var links = KISlotArt.symbol.rawValue
+        @AppStorage(Pref.aiRechts) private var rechts = KISlotArt.punkte.rawValue
+        @AppStorage(Pref.aiFarbe) private var farbe = KISlotFarbe.standard.rawValue
+
+        var body: some View {
+            let art = agents.partnerArt
+            if art == .punkte {
+                PunkteView(lauf: lauf, hoehe: 13)
+            } else {
+                KISlot(art: art, farbe: agents.farbe, agents: agents)
+            }
         }
+    }
+}
+
+/// Eine Seite der kleinen KI-Anzeige. Beobachtet den Monitor selbst, damit sie wechselt, sobald eine andere KI
+/// vorn steht oder man ihre Einstellung ändert (eigene Anzeige je KI, KIWahl).
+struct KIFluegel: View {
+    let links: Bool
+    @ObservedObject var agents: AgentMonitor
+    // Nur zum Beobachten: Umstellen der allgemeinen Anzeige zeigt sich sofort
+    @AppStorage(Pref.aiLinks) private var alleLinks = KISlotArt.symbol.rawValue
+    @AppStorage(Pref.aiRechts) private var alleRechts = KISlotArt.punkte.rawValue
+    @AppStorage(Pref.aiFarbe) private var alleFarbe = KISlotFarbe.standard.rawValue
+
+    var body: some View {
+        KISlot(art: links ? agents.links : agents.rechts, farbe: agents.farbe, agents: agents)
     }
 }
 
@@ -362,7 +389,7 @@ struct AgentPeekView: View {
             HStack(spacing: 8) {
                 // KI-Zeichen statt App-Symbol (Richard 11.12.2026)
                 AnbieterSymbol(anbieter: agents.chats.first { $0.id == alert.chatID }?.anbieter ?? agents.leadAnbieter,
-                               size: 15, farbe: KISlotFarbe.links)
+                               size: 15, farbe: KIWahl.farbe(agents.chats.first { $0.id == alert.chatID }?.anbieter ?? agents.leadAnbieter))
                     .frame(width: 18, height: 18)
                 Text(alert.state.short)
                     .font(.system(size: 14, weight: .semibold))
@@ -392,7 +419,7 @@ struct AgentListView: View {
     var body: some View {
         // Sind Limits bekannt, stehen sie unten; dann passen zwei Chats darüber
         let limits = agents.limits.flatMap { $0.sitzung != nil || $0.woche != nil ? $0 : nil }
-        let wahl = KISlotFarbe.links
+        let wahl = agents.farbe
         let ton: Color? = wahl == .standard ? nil : wahl.ton(agents.leadAnbieter)
         VStack(alignment: .leading, spacing: 4) {
             ForEach(chats.prefix(limits == nil ? 3 : 2), id: \.id) { c in
@@ -420,7 +447,7 @@ struct WachSchalter: View {
     ]
 
     var body: some View {
-        let farbe = KISlotFarbe.links.schalter(agents.leadAnbieter)
+        let farbe = agents.farbe.schalter(agents.leadAnbieter)
         ZStack {
             // Ohne Ring (Richard 07.12.2026): nur die Fläche, grau oder in der Farbe
             Circle()
@@ -471,7 +498,7 @@ struct TonSchalter: View {
     @State private var wellen = 0
 
     var body: some View {
-        let farbe = KISlotFarbe.links.schalter(agents.leadAnbieter)
+        let farbe = agents.farbe.schalter(agents.leadAnbieter)
         ZStack {
             Circle()
                 .fill(an ? farbe.opacity(0.28) : Color(white: 0.17))

@@ -292,7 +292,7 @@ struct CompactView: View {
                         .offset(x: peek ? 1.85 : 0, y: peek ? 4.3 : 0)
                 } else {
                     // KI-Anzeige: Was links und rechts steht, ist einstellbar
-                    KISlot(art: .links, farbe: .links, agents: model.agents)
+                    KIFluegel(links: true, agents: model.agents)
                 }
             }
             // Cover 7 pt vom linken Rand, Wellenform endet 9,3 pt vor dem rechten
@@ -301,7 +301,7 @@ struct CompactView: View {
             Spacer(minLength: 0)
             Group {
                 if kind == .ai {
-                    KISlot(art: .rechts, farbe: .rechts, agents: model.agents)
+                    KIFluegel(links: false, agents: model.agents)
                 } else if let ai, ai != .done {
                     // Musik und KI zugleich: rechts die eingestellte KI-Anzeige statt der Wellenform
                     KIPartner(lauf: model.agents.punkte, agents: model.agents)

@@ -201,6 +201,10 @@ if let i = args.firstIndex(of: "--restzeit-datei") {
 if args.contains("--restzeit-test") {
     exit(MainActor.assumeIsolated { Pref.registerDefaults(); return RestzeitSelbsttest.pruefen() } ? 0 : 1)
 }
+// Einstellungen je KI prüfen: Nische --ki-test
+if args.contains("--ki-test") {
+    exit(MainActor.assumeIsolated { KIWahlSelbsttest.lauf() } ? 0 : 1)
+}
 // Pomodoro prüfen (stumm, mit Sekunden statt Minuten): Nische --timer-test
 if args.contains("--timer-test") {
     exit(MainActor.assumeIsolated { TimerSelbsttest.lauf() } ? 0 : 1)
@@ -215,12 +219,14 @@ if args.contains("--diktat-liste") {
     exit(0)
 }
 // Einstellungsseite als PNG (unsichtbares Fenster, nur lesen): Nische --render-diktat|--render-funktionen <Datei.png>
-if let i = args.firstIndex(where: { $0 == "--render-diktat" || $0 == "--render-funktionen" }), i + 1 < args.count {
+if let i = args.firstIndex(where: { $0 == "--render-diktat" || $0 == "--render-funktionen" || $0 == "--render-ki" }), i + 1 < args.count {
     MainActor.assumeIsolated {
         Pref.registerDefaults()
-        let seite: AnyView = args[i] == "--render-diktat" ? AnyView(DiktatPane()) : AnyView(FunktionenPane())
-        let h = NSHostingView(rootView: seite.frame(width: 620, height: 1400).environment(\.colorScheme, .dark))
-        let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 620, height: 1400), styleMask: .borderless, backing: .buffered, defer: false)
+        let seite: AnyView = args[i] == "--render-diktat" ? AnyView(DiktatPane()) : args[i] == "--render-ki" ? AnyView(AIPane()) : AnyView(FunktionenPane())
+        // KI-Status ist lang: Der neue Abschnitt „Einzelne KIs“ steht ganz unten
+        let hoch: CGFloat = args[i] == "--render-ki" ? 2600 : 1400
+        let h = NSHostingView(rootView: seite.frame(width: 620, height: hoch).environment(\.colorScheme, .dark))
+        let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 620, height: hoch), styleMask: .borderless, backing: .buffered, defer: false)
         w.contentView = h
         h.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(1))

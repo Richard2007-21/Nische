@@ -3,6 +3,9 @@
 enum Uebersetzung {
     static let englisch: [String: String] = [
         "Anzeigedauer": "Display duration",
+        "Einzelne KIs": "Individual AIs",
+        "Andere KIs": "Other AIs",
+        "Für jede KI einzeln. An: Sie zeigt sich so, wie oben eingestellt. Aus: Sie taucht in Nische gar nicht auf, auch nicht mit Meldungen und Tönen, und hält den Mac nicht wach. Eigene: Sie bekommt eine eigene Anzeige; die gilt, solange diese KI vorn steht.": "For each AI individually. On: it shows as set above. Off: it doesn't appear in Nische at all, not with alerts or sounds either, and doesn't keep the Mac awake. Custom: it gets its own display, which applies while this AI is in front.",
         "Einfügen und kopieren": "Paste and copy",
         "In der kleinen Notch steht die Restzeit von Timer und Pomodoro ohne Sekunden da: 15m statt 14:59, ab einer Stunde 1h 12m. Geöffnet siehst du weiter die Sekunden.": "In the small notch, the remaining time of the timer and Pomodoro is shown without seconds: 15m instead of 14:59, from one hour on 1h 12m. When open, you still see the seconds.",
         "Lädt ein Sprachmodell, das nicht in der Liste steht. Füge den Link zu einer GGUF-Datei ein, die zur Engine transcribe.cpp passt (zum Beispiel von Hugging Face, Sammlung „handy-computer“). Nach dem Laden prüft Nische, ob sich das Modell öffnen lässt; es steht dann in der Liste.": "Loads a speech model that isn't in the list. Paste the link to a GGUF file that works with the transcribe.cpp engine (for example from Hugging Face, collection “handy-computer”). After loading, Nische checks that the model opens; it then appears in the list.",

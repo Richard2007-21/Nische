@@ -16,6 +16,8 @@ final class AgentMonitor: ObservableObject {
     @Published fileprivate(set) var chats: [Chat] = []
     /// Nur für die Bildprüfung: Chats setzen
     func fuerRender(_ l: [Chat], limits: KILimits? = nil) { chats = l; if let limits { self.limits = limits } }
+    /// Nur für den Selbsttest: gelesene Chats so verarbeiten wie nach dem Lesen (mit Ausblenden je KI)
+    func fuerTest(_ l: [Chat]) { process(l) }
     /// Fertig, Fehler oder Frage, die du noch nicht gesehen hast
     @Published fileprivate(set) var unseen: Set<String> = []
     @Published var alert: AgentAlert?
@@ -61,14 +63,37 @@ final class AgentMonitor: ObservableObject {
     @Published var vorschau = false {
         didSet {
             guard vorschau != oldValue else { return }
-            if vorschau { vorschauSeit = Date().addingTimeInterval(-83) }
+            if vorschau { vorschauSeit = Date().addingTimeInterval(-83) } else { vorschauAnbieter = nil }
             punkte.setze(stand)
         }
     }
     private var vorschauSeit = Date()
-    var leadAnbieter: Anbieter? { lead?.anbieter ?? (vorschau ? .claude : nil) }
+    /// In der Vorschau: die KI, deren Zeile man in den Einstellungen gerade verstellt (zeigt ihre eigene Anzeige)
+    @Published private(set) var vorschauAnbieter: Anbieter?
+    var leadAnbieter: Anbieter? {
+        if vorschau, let v = vorschauAnbieter { return v }
+        return lead?.anbieter ?? (vorschau ? .claude : nil)
+    }
+
+    /// Einstellungen je KI geändert (KIWahl): neu lesen und in der Vorschau diese KI zeigen (nil: wieder die
+    /// allgemeine Vorschau). Wieder eingeblendete Chats melden sich nicht nachträglich, siehe `verborgen`.
+    func einstellungGeaendert(zeigen: Anbieter?) {
+        vorschauAnbieter = zeigen
+        objectWillChange.send()
+        refresh()
+    }
+    /// Chats, die beim letzten Lesen ausgeblendet waren (ihre KI stand auf „Aus“)
+    private var verborgen: Set<String> = []
+    /// Vorschau einer einzelnen KI, die nicht die echte vorn ist: Modell und Limits dürfen dann nicht von der
+    /// echten stammen (sonst stünde neben Geminis Zeichen Claudes Modell und Auslastung)
+    private var fremdeVorschau: Anbieter? {
+        guard vorschau, let v = vorschauAnbieter, v != (lead?.anbieter ?? .claude) else { return nil }
+        return v
+    }
     /// Limits für die Flügel: die echten, in der Vorschau ohne echte Werte ein Beispiel
     var anzeigeLimits: KILimits? {
+        // Nur Claude und Codex kennen Limits; bei den anderen steht wie im echten Betrieb ein Strich
+        if let v = fremdeVorschau { return v == .claude || v == .codex ? KILimits(sitzung: 0.42, woche: 0.67) : nil }
         if let l = limits, l.sitzung != nil || l.woche != nil { return l }
         return vorschau ? KILimits(sitzung: 0.42, woche: 0.67) : limits
     }
@@ -155,6 +180,7 @@ final class AgentMonitor: ObservableObject {
     }
     /// Kurzer Name des Modells, sonst der Anbieter
     var modellKurz: String {
+        if let v = fremdeVorschau { return String(v.name.prefix(8)) }
         if let m = limits?.modell, !m.isEmpty { return LimitLeser.kurz(m) }
         return String((leadAnbieter?.name ?? "KI").prefix(8))
     }
@@ -263,7 +289,13 @@ final class AgentMonitor: ObservableObject {
     /// Modell je Chat (Kennung → z. B. „claude-fable-5-2“), soweit bekannt
     @Published private(set) var modelle: [String: String] = [:]
 
-    private func process(_ all: [Chat]) {
+    private func process(_ alle: [Chat]) {
+        // Ausgeblendete KIs (Einstellungen → KI-Status → Einzelne KIs) gibt es für Nische nicht: keine Anzeige,
+        // keine Meldung, kein Ton, kein Wachhalten
+        let all = alle.filter { !KIWahl.aus($0.anbieter) }
+        // Gerade wieder eingeblendet (war beim letzten Lesen aus): zeigen, aber nicht nachträglich melden
+        let wiederDa = verborgen.intersection(all.map(\.id))
+        verborgen = Set(alle.filter { KIWahl.aus($0.anbieter) }.map(\.id))
         let keys = Set(all.map(Self.key))
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let t3Front = front == Self.t3
@@ -276,10 +308,10 @@ final class AgentMonitor: ObservableObject {
             let external = c.id.contains(":")
             let changed = !firstRead && previous[c.id] != nil && previous[c.id] != c.zustand && !t3Front
             if ended, !seen.contains(k), c.ungelesen || changed {
-                if !newUnseen.contains(k), !firstRead { fresh.append(c) }
+                if !newUnseen.contains(k), !firstRead, !wiederDa.contains(c.id) { fresh.append(c) }
                 newUnseen.insert(k)
             }
-            if c.zustand == .frage, !firstRead, previous[c.id] != .frage { fresh.append(c) }
+            if c.zustand == .frage, !firstRead, !wiederDa.contains(c.id), previous[c.id] != .frage { fresh.append(c) }
             if t3Front, !external, !c.ungelesen { newUnseen.remove(k) }
             if ended, external, (c.app != nil && c.app == front) || DateiSitzungen.istVorn(c.id, front) {
                 newUnseen.remove(k); seen.insert(k)
@@ -287,7 +319,9 @@ final class AgentMonitor: ObservableObject {
             }
         }
         newUnseen.formIntersection(keys)
-        seen.formIntersection(keys)
+        // Was schon angesehen war, bleibt es auch, solange seine KI ausgeblendet ist (sonst stünde es nach dem
+        // Wiedereinblenden wieder als ungesehen da)
+        seen.formIntersection(Set(alle.map(Self.key)))
         previous = Dictionary(all.map { ($0.id, $0.zustand) }, uniquingKeysWith: { a, _ in a })
         firstRead = false
 
