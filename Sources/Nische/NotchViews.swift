@@ -726,7 +726,9 @@ struct ExpandedView: View {
         ZStack(alignment: .top) {
             inhalt(seite)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .id(seite == .pomodoro ? NotchModel.OpenSource.timer : seite)
+                // Timer und Pomodoro auf einer Seite: dieselbe Kennung, der Wechsel ist kein Seitenwechsel. Sind es
+                // ausnahmsweise zwei Seiten (eine für diese Sitzung ausgeblendet), blättert man wie sonst auch.
+                .id(seite == .pomodoro && model.timerUndPomodoro ? NotchModel.OpenSource.timer : seite)
                 .transition(vertikal ? Self.unschaerfe(model.seitenRichtung) : .push(from: von))
         }
         .scaleEffect(x: 1, y: model.seitenFaktor, anchor: .top)
@@ -783,18 +785,9 @@ struct ExpandedView: View {
                         .frame(width: ohr, height: model.notchSize.height)
                         .offset(x: -4)
                 }
-        case .timer:
-            ZStack(alignment: .top) {
-                if model.stoppuhrModus && model.stoppuhrMoeglich {
-                    StoppuhrSeite(model: model, notch: model.notchSize)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                } else {
-                    TimerSeite(model: model, notch: model.notchSize)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
-            }
-        case .pomodoro:
-            TimerSeite(model: model, notch: model.notchSize, pomodoro: true)
+        case .timer, .pomodoro:
+            // Ein Zweig für beide: Beim Wechsel Timer ↔ Pomodoro bleibt die Ansicht stehen (siehe UhrSeite)
+            UhrSeite(model: model, pomodoro: seite == .pomodoro)
         case .download:
             DownloadSeite(notch: model.notchSize)
         case .ablage:

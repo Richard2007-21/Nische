@@ -20,14 +20,21 @@ struct TimerStellenView: View {
     @ObservedObject var timer = NischeTimer.shared
     let model: NotchModel
     let notch: CGSize
-    /// Eigene Seite „Pomodoro“ (Richard 11.12.2026): Lineal für die Arbeitszeit, Pause und Sitzungen neben der Kamera
+    /// Pomodoro (Richard 11.12.2026): Lineal für die Arbeitszeit, Pause und Sitzungen neben der Kamera.
+    /// Wechselt, während die Ansicht stehen bleibt (Richard 20.12.2026): Lineal, Knöpfe und Zeit rühren sich dabei
+    /// nicht, nur Pause und Sitzungen blenden oben ein und der Knopf wird orange.
     let pomodoro: Bool
 
     @State private var wert: Double
+    /// Unter welcher Seite das Lineal bei `LinealWisch` gerade angemeldet ist, und als wer
+    @State private var angemeldet: Bool?
+    @State private var kennung = UUID()
+    /// Nur für den Selbsttest: wie oft eine Stellen-Ansicht neu erschienen ist (beim Wechsel Timer ↔ Pomodoro nie)
+    @MainActor static var erschienen = 0
 
     init(model: NotchModel, notch: CGSize, pomodoro: Bool = false) {
         self.model = model; self.notch = notch; self.pomodoro = pomodoro
-        _wert = State(initialValue: NischeTimer.shared.gestellt(pomodoro: pomodoro))
+        _wert = State(initialValue: NischeTimer.shared.gestellt)
     }
     /// Sekundenanteil des eingestellten Werts (beim Ziehen 0: grob rastet auf volle Minuten)
     @State private var versatz: Double = 0
@@ -63,8 +70,10 @@ struct TimerStellenView: View {
                 LinealBild(wert: wert, zoom: zoom, glanz: ziehen ? 1 : 0, spur: spur, ziel: start != nil ? gerastert : nil)
                     .contentShape(Rectangle())
                     .gesture(ziehGeste(breite: g.size.width))
-                    .onAppear { linealAnmelden(g.frame(in: .global)) }
-                    .onChange(of: g.frame(in: .global)) { _, r in LinealWisch.rahmen[pomodoro] = r }
+                    .onAppear { linealAnmelden(g.frame(in: .global), seite: pomodoro) }
+                    .onChange(of: g.frame(in: .global)) { _, r in
+                        if let a = angemeldet, LinealWisch.besitzer[a] == kennung { LinealWisch.rahmen[a] = r }
+                    }
             }
             .frame(height: 56)
             // Alle Knöpfe einer Reihe: gleich hoch, überall derselbe Abstand (Richard 19.12.2026)
@@ -107,19 +116,32 @@ struct TimerStellenView: View {
                 .transition(.opacity)
             }
         }
-        .onAppear { wert = timer.gestellt(pomodoro: pomodoro); versatz = wert.truncatingRemainder(dividingBy: 60) }
+        .onAppear {
+            Self.erschienen += 1
+            wert = timer.gestellt; versatz = wert.truncatingRemainder(dividingBy: 60)
+        }
+        // Timer ↔ Pomodoro: Die Ansicht bleibt, das Lineal meldet sich für die Wischgeste unter der neuen Seite an
+        .onChange(of: pomodoro) { _, neu in
+            // Läuft gerade ein Ziehen (Taste P mitten im Wischen): erst sauber beenden, sonst fände die Geste ihren
+            // Eintrag nicht mehr und das Lineal bliebe „gegriffen“
+            if start != nil { beenden(schwung: 0) }
+            if let a = angemeldet, let r = LinealWisch.rahmen[a] { linealAnmelden(r, seite: neu) }
+        }
         // Abgebrochenes Ziehen sauber beenden, sonst bliebe die Notch festgehalten
         .onChange(of: gedrueckt) { _, an in if !an, start != nil { beenden(schwung: 0) } }
         .onDisappear {
             if start != nil { beenden(schwung: 0) }
-            LinealWisch.abmelden(pomodoro)
+            if let a = angemeldet { LinealWisch.abmelden(a, kennung) }
+            angemeldet = nil
         }
     }
 
     /// Wischen mit zwei Fingern auf dem Trackpad (NotchController) verstellt das Lineal wie Ziehen
     /// (Richard 10.12.2026)
-    private func linealAnmelden(_ rahmen: CGRect) {
-        let p = pomodoro
+    private func linealAnmelden(_ rahmen: CGRect, seite p: Bool) {
+        if let a = angemeldet, a != p { LinealWisch.abmelden(a, kennung) }
+        angemeldet = p
+        LinealWisch.besitzer[p] = kennung
         LinealWisch.rahmen[p] = rahmen
         LinealWisch.bewegen[p] = { dx in bewegen(dx, breite: LinealWisch.rahmen[p]?.width ?? 300) }
         LinealWisch.ende[p] = { if start != nil { beenden(schwung: 0) } }
@@ -188,7 +210,7 @@ struct TimerStellenView: View {
         let ziel = einrasten(wert - schwung, raster)
         versatz = ziel.truncatingRemainder(dividingBy: 60)
         start = nil
-        if pomodoro { timer.pomodoroEntwurf = ziel } else { timer.entwurf = ziel }
+        timer.entwurf = ziel
         Probe.log("Lineal: \(Int(ziel)) s")
         withAnimation(.spring(duration: 0.5, bounce: 0)) { wert = ziel }
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { zoom = 0; ziehen = false; spur = 0 }
@@ -397,6 +419,26 @@ struct TimerLaufView: View {
     }
 }
 
+/// Die gemeinsame Seite von Timer, Pomodoro und Stoppuhr in der geöffneten Notch. Timer und Pomodoro sind hier
+/// dieselbe Ansicht mit anderem Schalter: So bleibt beim Wechsel alles stehen (Richards Aufnahme 20.12.2026: Vorher
+/// waren es zwei Zweige, die ganze Seite verschwamm und blendete neu ein).
+struct UhrSeite: View {
+    @ObservedObject var model: NotchModel
+    let pomodoro: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if !pomodoro && model.stoppuhrModus && model.stoppuhrMoeglich {
+                StoppuhrSeite(model: model, notch: model.notchSize)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
+                TimerSeite(model: model, notch: model.notchSize, pomodoro: pomodoro)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+    }
+}
+
 /// Geöffnete Notch, Seite „Timer“: stellen oder laufenden Timer zeigen
 struct TimerSeite: View {
     @ObservedObject var timer = NischeTimer.shared
@@ -416,8 +458,8 @@ struct TimerSeite: View {
                 TimerLaufView(notch: notch, model: model)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
+                // Ohne eigene Kennung je Modus: Beim Wechsel Timer ↔ Pomodoro bleibt dieselbe Ansicht stehen
                 TimerStellenView(model: model, notch: notch, pomodoro: pomodoro)
-                    .id(pomodoro)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
@@ -612,8 +654,13 @@ enum LinealWisch {
     /// Weg der Finger seit Beginn der Geste (> 0 = nach rechts)
     static var bewegen: [Bool: (CGFloat) -> Void] = [:]
     static var ende: [Bool: () -> Void] = [:]
+    /// Welche Ansicht sich angemeldet hat: Eine verschwindende meldet nur ihren eigenen Eintrag ab
+    static var besitzer: [Bool: UUID] = [:]
 
-    static func abmelden(_ pomodoro: Bool) { rahmen[pomodoro] = nil; bewegen[pomodoro] = nil; ende[pomodoro] = nil }
+    static func abmelden(_ pomodoro: Bool, _ wer: UUID) {
+        guard besitzer[pomodoro] == wer else { return }
+        rahmen[pomodoro] = nil; bewegen[pomodoro] = nil; ende[pomodoro] = nil; besitzer[pomodoro] = nil
+    }
 }
 
 /// Pomodoro (Richard 11.12.2026): Pause und Sitzungen in den Ohren neben der Kamera, je mit Minus und Plus
