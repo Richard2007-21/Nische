@@ -670,6 +670,8 @@ private struct AktionKachel: View {
     @State private var gedrueckt = false
     /// Alle fünf Plätze belegt, ein Ordner wird gezogen und kurz über diesem Ordner gehalten: Loslassen ersetzt ihn
     @State private var ersetzen = false
+    /// Beim Loslassen stand „Ersetzen“: dieser Ordner oder diese App kommt an den Platz
+    @State private var ersetzenMit: AblageAktion?
     /// ⌘ Ziehen (Vorbild: BarDrop): verschiebt die Aktion, nach oben oder unten aus der Reihe entfernt sie
     @State private var verschiebung: CGSize = .zero
     @State private var befehlZiehen = false
@@ -761,6 +763,9 @@ private struct AktionKachel: View {
                 DispatchQueue.main.async { befehlZiehen = false }
             })
         .ablageZiel(AblageZiel(ueber: $ueber, verschieben: (aktion.art == .ordner || aktion.art == .papierkorb) && !ersetzen,
+                               // „Ersetzen“ beim Loslassen festhalten: Bis die Dateien gelesen sind, ist es schon
+                               // zurückgesetzt, dann würde der Ordner stattdessen in den alten verschoben
+                               loslassen: { ersetzenMit = ersetzen ? Ablage.shared.ziehAnheften : nil },
                                                        annehmen: { info in
             let dateien = info.hasItemsConforming(to: [.fileURL])
             let links = !dateien && info.hasItemsConforming(to: [.url])
@@ -769,7 +774,8 @@ private struct AktionKachel: View {
             Ablage.shared.ziehPruefen()
             return aktion.nimmt(dateien: dateien || bild, links: links, text: text)
         }) { inhalt in
-            if ersetzen, let neu = Ablage.shared.ziehAnheften {
+            if let neu = ersetzenMit {
+                ersetzenMit = nil
                 ersetzen = false
                 Ablage.shared.anheften(neu, statt: aktion.id)
             } else {
@@ -860,6 +866,9 @@ struct AblageZiel: DropDelegate {
     /// Nach dem Ablegen sofort „nicht mehr ziehen“: Sonst sprang der Rahmen für 0,3 s auf gestrichelt zurück und
     /// „Hier loslassen“ lag noch über dem eben Abgelegten (blinkte, Richard 13.12.2026)
     var fertig = false
+    /// Sofort beim Loslassen, vor dem Lesen: Was jetzt gilt (z. B. „Ersetzen“), kann bis zum Ablegen schon
+    /// zurückgesetzt sein
+    var loslassen: (() -> Void)? = nil
     let annehmen: (DropInfo) -> Bool
     let ablegen: ([Abgelegt]) -> Void
 
@@ -884,6 +893,13 @@ struct AblageZiel: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        loslassen?()
+        // Wahltaste (kopieren statt verschieben) so, wie sie beim Loslassen stand, nicht erst nach dem Lesen
+        Ablage.shared.wahltasteBeimLoslassen = NSEvent.modifierFlags.contains(.option)
+        let ablegen: ([Abgelegt]) -> Void = { inhalt in
+            self.ablegen(inhalt)
+            Ablage.shared.wahltasteBeimLoslassen = nil
+        }
         if fertig {
             Ablage.shared.ablegenLaeuft = true
             withAnimation(.easeOut(duration: 0.2)) { ueber = false; Ablage.shared.ziehen = false }
@@ -903,7 +919,7 @@ struct AblageZiel: DropDelegate {
             return true
         }
         let p = dateien.isEmpty ? info.itemProviders(for: Ablage.typen) : dateien
-        guard !p.isEmpty else { return false }
+        guard !p.isEmpty else { Ablage.shared.wahltasteBeimLoslassen = nil; return false }
         Task { @MainActor in
             let inhalt = await Ablage.laden(p)
             ablegen(inhalt)

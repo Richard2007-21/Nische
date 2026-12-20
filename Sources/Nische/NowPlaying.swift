@@ -281,7 +281,12 @@ final class NowPlayingService: ObservableObject {
     private func clear() {
         track = nil; artwork = nil; lastArtworkHash = nil; lastIdentity = nil
         favorite = nil; appArtwork = nil; artworkRetry = nil; podcast = false
+        coverGeprueft = nil
     }
+    /// Abfragen der App, die hintereinander gescheitert sind (Musik antwortet nicht, Titel lädt noch)
+    private var leseFehler = 0
+    /// Titel, für den das Cover schon behandelt ist (geholt, Ersatz genommen oder das alte entfernt)
+    private var coverGeprueft: String?
 
     private func startAppTimer() {
         appTimer?.invalidate()
@@ -385,7 +390,7 @@ final class NowPlayingService: ObservableObject {
         if lesend { nochmal = true; return }
         lesend = true
         let aufgegeben = coverFehlt.flatMap { $0.n >= 3 ? $0.id : nil }
-        MediaAppScripts.shared.read(app, knownID: aufgegeben ?? appArtwork?.id) { [weak self] state in
+        MediaAppScripts.shared.read(app, knownID: aufgegeben ?? appArtwork?.id) { [weak self] state, fehler in
             guard let self else { return }
             self.lesend = false
             if self.nochmal { self.nochmal = false; DispatchQueue.main.async { self.refreshApp() } }
@@ -396,16 +401,28 @@ final class NowPlayingService: ObservableObject {
                 self.podcast = false
             }
             guard let state else {
+                // Fehler ist nicht „gestoppt“ (Fehleranalyse 20.12.2026: Musik antwortete nicht oder der Titel lud
+                // noch, der Player wurde leer und blieb es bis zum nächsten Titel): Stand behalten, gleich noch
+                // einmal fragen, erst nach mehreren Fehlern in Folge leeren
+                if fehler, self.track != nil, self.leseFehler < 3 {
+                    self.leseFehler += 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.refreshApp() }
+                    return
+                }
+                self.leseFehler = 0
                 if self.track != nil { self.clear() }
                 return
             }
+            self.leseFehler = 0
             if state.artwork != nil || state.id == self.appArtwork?.id { self.coverFehlt = nil }
             else if self.coverFehlt?.id == state.id { self.coverFehlt?.n += 1 }
             else { self.coverFehlt = (state.id, 1) }
             // Ohne Änderung nichts neu setzen (alle 2 s käme sonst ein neuer Stand in die Ansicht)
             if let t = self.track, state.artwork == nil, t.title == state.title, t.artist == state.artist, t.album == state.album,
                t.playing == state.playing, abs(t.elapsed(at: Date()) - state.position) < 1.2,
-               abs(t.duration - state.duration) < 0.5, self.favorite == state.favorite || self.sternOffen {
+               abs(t.duration - state.duration) < 0.5, self.favorite == state.favorite || self.sternOffen,
+               // Nach einem Titelwechsel steht noch das alte Cover: dann erst die Cover-Behandlung unten
+               self.coverGeprueft == state.id {
                 return
             }
             var p: [String: Any] = [
@@ -425,6 +442,7 @@ final class NowPlayingService: ObservableObject {
                 self.artwork = nil; self.lastArtworkHash = nil; self.artworkColor = .white; self.artworkVerlauf = [.white, .white]
             }
             self.apply(p, prepared: art)
+            self.coverGeprueft = state.id
             if !self.sternOffen { self.favorite = state.favorite }
             if art == nil, p["artworkKey"] == nil, self.artworkRetry != state.id {
                 // Das Cover lädt in der App oft erst kurz nach dem Titelwechsel: einmal nachfragen
@@ -452,6 +470,14 @@ final class NowPlayingService: ObservableObject {
     }
 
     private func sternSetzen(_ on: Bool, versuch: Int) {
+        // Wiederholung: Das Skript trifft den Titel, der dann gerade läuft. Nur, wenn der Wunsch noch gilt und
+        // derselbe Titel läuft (sonst bekäme der nächste Titel den Stern, oder ein neuerer Klick würde überschrieben)
+        if versuch > 1 {
+            guard let w = sternWunsch, w.wert == on else { return }
+            guard track?.bundleID == MediaApp.music.bundleID, lastIdentity == w.titel else {
+                sternWunsch = nil; refreshFavorite(); return
+            }
+        }
         MediaAppScripts.shared.setFavorite(on) { [weak self] f in
             guard let self, let w = self.sternWunsch, w.wert == on else { return } // inzwischen neu geklickt
             // Anderer Titel läuft: nicht dem neuen den Stern geben
@@ -555,7 +581,9 @@ final class NowPlayingService: ObservableObject {
     }
     private func skip(_ d: Double) {
         guard let t = track else { return }
-        seek(to: max(0, min(t.duration, t.elapsed(at: Date()) + d)))
+        // Dauer unbekannt (Livestream, Web-Player): nicht auf 0 begrenzen, sonst spränge es an den Anfang
+        let ziel = max(0, t.elapsed(at: Date()) + d)
+        seek(to: t.duration > 0 ? min(t.duration, ziel) : ziel)
     }
     func seek(to seconds: Double) {
         if var t = track { t.elapsed = seconds; t.timestamp = Date(); track = t }

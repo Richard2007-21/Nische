@@ -277,7 +277,6 @@ struct CompactView: View {
     let notch: CGSize
 
     var body: some View {
-        let ai = model.agentIndicator
         let kind = model.compactKind
         // Jede Seite bleibt in ihrem sichtbaren Flügel, nichts rutscht unter die Kamera-Aussparung
         let wing = kind == .ai ? model.aiWing : model.musikWing
@@ -302,7 +301,7 @@ struct CompactView: View {
             Group {
                 if kind == .ai {
                     KIFluegel(links: false, agents: model.agents)
-                } else if let ai, ai != .done {
+                } else if model.kiDaneben {
                     // Musik und KI zugleich: rechts die eingestellte KI-Anzeige statt der Wellenform
                     KIPartner(lauf: model.agents.punkte, agents: model.agents)
                 } else {
@@ -760,7 +759,7 @@ struct ExpandedView: View {
             }
         case .media:
             if let track = media.track {
-                ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle)
+                ExpandedMediaView(media: media, track: track, notch: model.notchSize, idle: model.openIdle, halten: { model.festhalten = $0 })
             } else {
                 LeererPlayer(media: media, notch: model.notchSize)
             }
@@ -902,6 +901,8 @@ struct ExpandedMediaView: View {
     let notch: CGSize
     /// Ruhezustand (siehe NotchModel.openIdle): Cover klein, aber nicht abgedunkelt
     var idle = false
+    /// Ziehen auf der Zeitleiste: Die Notch bleibt so lange offen (NotchModel.festhalten)
+    var halten: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -936,7 +937,7 @@ struct ExpandedMediaView: View {
             .frame(height: 44)
             .padding(.leading, 18)
 
-            ProgressRow(media: media, track: track)
+            ProgressRow(media: media, track: track, halten: halten)
                 .padding(.horizontal, 21.5)
                 .padding(.top, 10.5)
 
@@ -1032,6 +1033,8 @@ struct ProgressRow: View {
     @Environment(\.notchActive) private var active
     @ObservedObject var media: NowPlayingService
     let track: Track
+    /// Solange gezogen wird, bleibt die Notch offen, auch wenn der Zeiger seitlich hinausgeht (wie beim Timer-Lineal)
+    var halten: (Bool) -> Void = { _ in }
     @State private var dragValue: Double?
     @State private var hovering = false
     /// Beobachtet statt im Takt gelesen: So springt die Anzeige beim Klick sofort um
@@ -1064,11 +1067,13 @@ struct ProgressRow: View {
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { v in
                             guard track.duration > 0 else { return }
+                            if dragValue == nil { halten(true) }
                             dragValue = min(max(v.location.x / g.size.width, 0), 1) * track.duration
                         }
                         .onEnded { _ in
                             if let d = dragValue { media.seek(to: d) }
                             dragValue = nil
+                            halten(false)
                         })
                 }
                 .frame(height: 12)
@@ -1422,7 +1427,7 @@ struct NotchMenu: View {
         // Gerade gezeigte Funktion ausblenden; offen auf ihrer Seite wieder einblenden (Richard 09.12.2026)
         if let id = model.menuFunktion {
             let aus = model.ausgeblendet.contains(id)
-            Button("\(Funktionen.name(id)) \(aus ? "einblenden" : "ausblenden")") { model.ausblendenUmschalten(id) }
+            Button(aus ? L("%@ einblenden", Funktionen.name(id)) : L("%@ ausblenden", Funktionen.name(id))) { model.ausblendenUmschalten(id) }
         }
         Button(L("Einstellungen …")) { AppDelegate.shared?.openSettings() }
             .keyboardShortcut(",", modifiers: .command)

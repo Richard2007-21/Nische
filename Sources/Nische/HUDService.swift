@@ -283,7 +283,7 @@ final class HUDService {
         onChange?(HUDState(kind: .tastatur, level: target, muted: false), atLimit)
         tastaturTimer?.invalidate()
         let start = SystemTastaturLicht.brightness, began = Date(), duration = 0.12
-        tastaturTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] t in
+        tastaturTimer = Self.zeitgeber(1 / 60) { [weak self] t in
             MainActor.assumeIsolated {
                 guard t.isValid else { return }
                 let p = min(1, Date().timeIntervalSince(began) / duration)
@@ -293,6 +293,14 @@ final class HUDService {
         }
     }
 
+    /// Zeitgeber, der auch läuft, während ein Menü offen ist oder ein Regler gezogen wird (die Tasten kommen dann
+    /// auch an; sonst zählte die Anzeige weiter und die Helligkeit blieb stehen)
+    private static func zeitgeber(_ takt: TimeInterval, _ lauf: @escaping @Sendable (Timer) -> Void) -> Timer {
+        let t = Timer(timeInterval: takt, repeats: true, block: lauf)
+        RunLoop.main.add(t, forMode: .common)
+        return t
+    }
+
     private func animateBrightness(to target: Double) {
         brightnessTimer?.invalidate()
         // Immer zügig und weich übergehend (Richard 09.12.2026: keine eigene Einstellung, und das Tempo der
@@ -300,7 +308,7 @@ final class HUDService {
         let duration = 0.12
         let start = SystemBrightness.brightness
         let began = Date()
-        brightnessTimer = Timer.scheduledTimer(withTimeInterval: 1 / 120, repeats: true) { [weak self] t in
+        brightnessTimer = Self.zeitgeber(1 / 120) { [weak self] t in
             // Der Zeitgeber läuft schon im Hauptfaden. Über einen Task käme ein Takt des alten Zeitgebers noch nach
             // invalidate() an: Er schriebe einen alten Zwischenwert und löschte das Ziel der nächsten Bewegung.
             MainActor.assumeIsolated {

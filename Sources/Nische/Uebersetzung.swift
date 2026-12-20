@@ -4,6 +4,8 @@ enum Uebersetzung {
     static let englisch: [String: String] = [
         "Anzeigedauer": "Display duration",
         "Einzelne KIs": "Individual AIs",
+        "%@ einblenden": "Show %@",
+        "%@ ausblenden": "Hide %@",
         "Andere KIs": "Other AIs",
         "Für jede KI einzeln. An: Sie zeigt sich so, wie oben eingestellt. Aus: Sie taucht in Nische gar nicht auf, auch nicht mit Meldungen und Tönen, und hält den Mac nicht wach. Eigene: Sie bekommt eine eigene Anzeige; die gilt, solange diese KI vorn steht.": "For each AI individually. On: it shows as set above. Off: it doesn't appear in Nische at all, not with alerts or sounds either, and doesn't keep the Mac awake. Custom: it gets its own display, which applies while this AI is in front.",
         "Einfügen und kopieren": "Paste and copy",

@@ -161,6 +161,8 @@ final class Ablage: ObservableObject {
     }
     /// Eben abgelegt, die Dateien werden noch gelesen: Die leere Fläche zeigt so lange keinen Hinweis (sonst blitzte
     /// „Dateien hierher ziehen“ kurz auf, bevor das Abgelegte erschien)
+    /// Stand der Wahltaste beim Loslassen über einem Ziel (bis das Abgelegte gelesen und verarbeitet ist)
+    var wahltasteBeimLoslassen: Bool?
     @Published var ablegenLaeuft = false {
         didSet {
             guard ablegenLaeuft else { return }
@@ -1104,6 +1106,8 @@ final class Ablage: ObservableObject {
         let links = inhalt.compactMap { if case .link(let u) = $0 { return u } else { return nil } }
         let texte = inhalt.compactMap { if case .text(let t) = $0 { return t } else { return nil } }
         Diagnose.notiz("ablage", "Aktion \(aktion.art.rawValue): \(dateien.count) Dateien, \(links.count) Links, \(texte.count) Texte")
+        /// Was im Ordner nicht ankam: bleibt in der Ablage
+        var nichtAngekommen: [URL] = []
         let teilbar: [Any] = dateien.map { $0 as NSURL } + links.map { $0 as NSURL } + texte.map { $0 as NSString }
         switch aktion.art {
         case .airdrop: dienst(.sendViaAirDrop, dateien + links)
@@ -1133,7 +1137,7 @@ final class Ablage: ObservableObject {
             }
         case .ordner:
             guard let pfad = aktion.pfad, !dateien.isEmpty else { NSSound.beep(); return }
-            ablegenIn(URL(fileURLWithPath: pfad, isDirectory: true), dateien)
+            nichtAngekommen = ablegenIn(URL(fileURLWithPath: pfad, isDirectory: true), dateien)
         case .app:
             guard let pfad = aktion.pfad, !dateien.isEmpty else { NSSound.beep(); return }
             NSWorkspace.shared.open(dateien, withApplicationAt: URL(fileURLWithPath: pfad), configuration: NSWorkspace.OpenConfiguration())
@@ -1144,7 +1148,7 @@ final class Ablage: ObservableObject {
         // „Nach dem Verwenden“: was aus der Ablage kam, nach der Aktion herausnehmen (Papierkorb und Verschieben
         // nehmen es ohnehin heraus)
         if ["aktion", "beides"].contains(Pref.string(Pref.ablageNachVerwenden)) {
-            if aktion.art == .ordner { entfernen(urls: dateien + links) }
+            if aktion.art == .ordner { entfernen(urls: dateien.filter { !nichtAngekommen.contains($0) } + links) }
             // Eine App öffnet die Datei an ihrem Ort in der Ablage: aus der Ablage nehmen, Original erst später zurück
             if aktion.art == .app, moeglich(aktion, eingang) {
                 let weg = Set(dateien.map(\.standardizedFileURL))
@@ -1173,8 +1177,10 @@ final class Ablage: ObservableObject {
 
     /// In einen angehefteten Ordner: verschieben wie der Finder (auf einem anderen Laufwerk kopieren,
     /// mit gedrückter Wahltaste immer kopieren). Gleiche Namen bekommen eine Nummer.
-    private func ablegenIn(_ ziel: URL, _ dateien: [URL]) {
-        let kopieren = NSEvent.modifierFlags.contains(.option)
+    /// Gibt zurück, was nicht ankam (Ziel schreibgeschützt, Platte voll).
+    private func ablegenIn(_ ziel: URL, _ dateien: [URL]) -> [URL] {
+        let kopieren = wahltasteBeimLoslassen ?? NSEvent.modifierFlags.contains(.option)
+        var gescheitert: [URL] = []
         let fm = FileManager.default
         let zielVolume = try? ziel.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier as? NSObject
         var verschoben: [URL] = []
@@ -1193,10 +1199,12 @@ final class Ablage: ObservableObject {
             } catch {
                 Diagnose.notiz("ablage", "Ordner: \(error.localizedDescription)")
                 NSSound.beep()
+                gescheitert.append(u)
             }
         }
         entfernen(urls: verschoben)
         Haptics.tap()
+        return gescheitert
     }
 
     /// Lässt sich die Aktion mit diesem Inhalt ausführen? (Sonst bleibt bei „nach einer Aktion“ alles liegen)

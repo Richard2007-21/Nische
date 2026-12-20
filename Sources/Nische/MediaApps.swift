@@ -75,6 +75,8 @@ final class MediaAppScripts: @unchecked Sendable {
     static let shared = MediaAppScripts()
     private let queue = DispatchQueue(label: "Nische.MediaAppScripts", qos: .userInitiated)
     private var compiled: [String: NSAppleScript] = [:]
+    /// Das letzte Skript endete mit einem Fehler (nur in `queue` gelesen und gesetzt)
+    private var gescheitert = false
 
     private func run(_ app: MediaApp, _ body: String) -> NSAppleEventDescriptor? {
         guard app.running else { return nil }
@@ -89,6 +91,7 @@ final class MediaAppScripts: @unchecked Sendable {
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
         if let error {
+            gescheitert = true
             // -1728 („Can't get …“): Titel ohne Cover oder gerade kein Titel. Normal, kein Fehler (Fehleranalyse
             // 17.12.2026: stand dutzendfach im Protokoll)
             if (error[NSAppleScript.errorNumber] as? Int) == -1728 { return nil }
@@ -99,11 +102,14 @@ final class MediaAppScripts: @unchecked Sendable {
     }
 
     /// Stand der App. `knownID`: Titel, dessen Cover schon da ist (dann wird es nicht noch einmal geholt).
-    /// Ergebnis nil: App läuft nicht, spielt nichts oder die Freigabe fehlt.
-    func read(_ app: MediaApp, knownID: String?, done: @escaping @MainActor (MediaAppState?) -> Void) {
+    /// Ergebnis nil: App läuft nicht, spielt nichts oder die Freigabe fehlt. `fehler`: nil wegen eines Fehlers
+    /// (App antwortet nicht, Titel lädt noch), nicht weil nichts läuft.
+    func read(_ app: MediaApp, knownID: String?, done: @escaping @MainActor (MediaAppState?, _ fehler: Bool) -> Void) {
         queue.async {
+            self.gescheitert = false
             let state = self.state(app, knownID: knownID)
-            Task { @MainActor in done(state) }
+            let fehler = state == nil && self.gescheitert
+            Task { @MainActor in done(state, fehler) }
         }
     }
 

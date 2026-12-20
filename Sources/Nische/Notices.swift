@@ -113,7 +113,14 @@ final class BatteryWatcher {
     }
 
     private func changed() {
-        guard Pref.bool(Pref.enableBattery), let b = Self.read() else { return }
+        guard let b = Self.read() else { return }
+        guard Pref.bool(Pref.enableBattery) else {
+            // Aus: den Stand trotzdem mitführen. Sonst meldete das Einschalten später „Laden“, obwohl das Netzteil
+            // längst steckt
+            lastCharging = b.plugged; lastLevel = b.level
+            if b.plugged || b.level > Int(Pref.double(Pref.lowBatteryThreshold)) { warned = false }
+            return
+        }
         if let was = lastCharging, was != b.plugged, b.plugged {
             // iPhone: Stromsparmodus gelb, sonst unter 20 % rot, darüber grün
             onNotice?(Notice(symbol: "bolt.fill", label: L("Laden"), tint: Self.farbe(level: b.level, sonst: NotchFarbe.iosGruen),

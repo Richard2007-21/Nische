@@ -126,7 +126,11 @@ struct Fade {
 @MainActor
 final class NotchModel: ObservableObject {
     @Published private(set) var shown: Activity = .closed {
-        didSet { if shown == .media || shown == .ai { compactKind = shown } else if shown == .aiDemo { compactKind = .ai } }
+        didSet {
+            if shown == .media || shown == .ai { compactKind = shown } else if shown == .aiDemo { compactKind = .ai }
+            // Titelwechsel direkt nach der KI-Anzeige: Die Zeile gehört zur Musik (sonst fehlten Cover und Wellenform)
+            else if shown == .track { compactKind = .media }
+        }
     }
     @Published var hovering = false
     /// Wann zuletzt zugeklappt wurde: Die kompakte Anzeige blendet danach später ein (Motion.fadeInAfterClose)
@@ -571,7 +575,7 @@ final class NotchModel: ObservableObject {
     /// Doppelanzeige: mit KI so breit wie ihre Anzeige braucht, mit Musik wie die Musik-Anzeige
     var partnerWing: CGFloat { kleinPartner == .ki ? kiPartnerWing : mediaWing }
     /// Musik klein: arbeitet zugleich eine KI, steht rechts ihre Anzeige
-    var musikWing: CGFloat { agentIndicator.map { $0 != .done } == true ? kiPartnerWing : mediaWing }
+    var musikWing: CGFloat { kiDaneben ? kiPartnerWing : mediaWing }
     /// Plugin-Anzeige: so breit, wie der breitere Baustein braucht, zwischen der Musik-Anzeige und 110 pt
     var pluginWing: CGFloat {
         let g = PluginHost.shared.gezeigt, nm = PluginHost.nurMinuten(g?.id)
@@ -600,7 +604,9 @@ final class NotchModel: ObservableObject {
     /// Timer und Musik zugleich (ohne arbeitende KI): klein links die Uhr, rechts das Cover (Richard 14.12.2026)
     var timerMitMusik: Bool { !timerMitKI && showsCompactMedia && !aus("media") }
     /// Timer und KI zugleich: klein links die Uhr des Timers, rechts die Punkte der KI (wie Musik und KI)
-    var timerMitKI: Bool {
+    var timerMitKI: Bool { kiDaneben }
+    /// Eine KI arbeitet oder fragt und ist nicht ausgeblendet: Sie steht klein rechts neben Musik oder Timer
+    var kiDaneben: Bool {
         guard let ai = agentIndicator, ai != .done else { return false }
         return !aus("ai")
     }
